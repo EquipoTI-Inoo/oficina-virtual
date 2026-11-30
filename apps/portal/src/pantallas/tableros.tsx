@@ -4,7 +4,7 @@
  * su propio estilo y guarda cada cambio por la API de InooWork (src/servidor/tableros.ts). Vistas: tabla
  * (grupos, ítems y subítems, como Monday), kanban, calendario, línea de tiempo y gráfico.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type CSSProperties, type DragEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type CSSProperties, type DragEvent, type FormEvent, type ReactNode } from "react";
 import { LuArrowDown, LuArrowLeft, LuArrowRight, LuArrowUp, LuArrowUpDown, LuChevronDown, LuChevronLeft, LuChevronRight, LuCopy, LuEllipsis, LuGripVertical, LuLock, LuMessageSquare, LuPlus, LuTrash2, LuX, LuPencil } from "react-icons/lu";
 import { PanelItem } from "./panel-item";
 import { NuevoServicio, ProyectoEquipo } from "./proyecto-equipo";
@@ -17,7 +17,7 @@ import { info } from "../dominio/columnas";
 import { api, Enlace, fCorta, ProblemaApi, useConsulta, useNavegacion, type S, fDiaMes } from "../base";
 import { TextoConEnlaces, Barra, Cabecera, Cargando, ErrorCarga, Estructura, Modal, useAviso, usePortal, confirmar } from "../componentes";
 import { claveCliente, esClienteInterno } from "../dominio/clientes-tablero";
-import { COLOR_ESTADO, COLOR_PRIORIDAD, COLORES_GRUPO, columnaParaSubitems, ESTADOS_ITEM, ESTADOS_PROYECTO_IW, PRIORIDADES_ITEM, type EstadoItem, type PrioridadItem, fondoConTexto } from "../dominio/tableros";
+import { COLOR_ESTADO, COLOR_PRIORIDAD, COLORES_GRUPO, columnaParaSubitems, ESTADOS_ITEM, ESTADOS_PROYECTO_IW, nombreDuplicado, PRIORIDADES_ITEM, type EstadoItem, type PrioridadItem, fondoConTexto } from "../dominio/tableros";
 
 type Tablero = S<"TableroInooWork">;
 type Item = S<"ItemTablero">;
@@ -308,6 +308,46 @@ function EtapaDelGrupo({ servicioId, etapa, filas, editable, recargar }: { servi
       <span className={`chip texto-xs${etapa.estado === "COMPLETADO" ? " chip--ok" : ""}`} title="Lo que ve el cliente de esta etapa">Etapa: {NOMBRE_ESTADO_ETAPA[etapa.estado] ?? etapa.estado}</span>
       {lista && editable && <button type="button" className="boton boton--chico boton--primario" onClick={() => void cerrar()}>Marcar la etapa como completada</button>}
     </>
+  );
+}
+
+/** 30 nov (Arleth): duplicar un grupo. Sugiere el mes siguiente si el grupo es de un mes. */
+function DuplicarGrupo({ g, cambiar, alCerrar }: { g: { id: string; nombre: string }; cambiar: (ruta: string, metodo: "POST" | "PATCH" | "DELETE", cuerpo?: Record<string, unknown>) => Promise<boolean>; alCerrar: () => void }) {
+  const [nombre, setNombre] = useState(() => nombreDuplicado(g.nombre));
+  const [conDatos, setConDatos] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+  const duplicar = async (e: FormEvent) => {
+    e.preventDefault();
+    setEnviando(true);
+    if (await cambiar(`/grupos/${encodeURIComponent(g.id)}/duplicar`, "POST", { nombre, conDatos })) alCerrar();
+    setEnviando(false);
+  };
+  return (
+    <Modal abierto alCerrar={alCerrar} etiqueta="Duplicar grupo" ancho={460}>
+      <form className="pila" style={{ gap: 12 }} onSubmit={(e) => void duplicar(e)}>
+        <h2 className="tarjeta-titulo">Duplicar «{g.nombre}»</h2>
+        <label className="pila texto-sm" style={{ gap: 4 }}>
+          <span className="negrita">Nombre del grupo nuevo</span>
+          <input className="input" value={nombre} maxLength={80} onChange={(e) => setNombre(e.target.value)} autoFocus />
+        </label>
+        <fieldset className="pila" style={{ gap: 6, border: 0, padding: 0, margin: 0 }}>
+          <legend className="texto-sm negrita" style={{ marginBottom: 4 }}>Qué copiar</legend>
+          <label className="fila texto-sm" style={{ gap: 8, alignItems: "flex-start" }}>
+            <input type="radio" name="dup-datos" checked={!conDatos} onChange={() => setConDatos(false)} style={{ marginTop: 3 }} />
+            <span><strong>Solo las filas</strong> (y sus subítems): empiezan sin iniciar, sin fechas ni responsables.</span>
+          </label>
+          <label className="fila texto-sm" style={{ gap: 8, alignItems: "flex-start" }}>
+            <input type="radio" name="dup-datos" checked={conDatos} onChange={() => setConDatos(true)} style={{ marginTop: 3 }} />
+            <span><strong>Todo</strong>: también estado, fechas, responsables y columnas.</span>
+          </label>
+        </fieldset>
+        <p className="texto-xs texto-muted">Los archivos y los comentarios no se copian. El grupo nuevo queda justo debajo.</p>
+        <div className="fila" style={{ gap: 8, justifyContent: "flex-end" }}>
+          <button type="button" className="boton" onClick={alCerrar}>Cancelar</button>
+          <button type="submit" className="boton boton--primario" disabled={!nombre.trim() || enviando}>{enviando ? "Duplicando…" : "Duplicar"}</button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
@@ -639,6 +679,8 @@ function VistaTabla({ t, items, cambiar, editable, abrir, conteo, ultimas, nuevo
   };
   const item = (i: Item, b: Record<string, unknown>) => cambiar(`/items/${i.id}`, "PATCH", b);
   const nuevoGrupo = () => cambiar("/grupos", "POST", { nombre: "Nuevo grupo", color: COLORES_GRUPO[t.grupos.length % COLORES_GRUPO.length] });
+  // 30 nov (Arleth): duplicar un grupo con sus filas.
+  const [duplicando, setDuplicando] = useState<{ id: string; nombre: string } | null>(null);
   const borrarGrupo = async (g: Tablero["grupos"][number]) => {
     if (!(await confirmar(`¿Borrar el grupo «${g.nombre}»? Sus ítems pasan al primer grupo.`))) return;
     void cambiar(`/grupos/${g.id}`, "DELETE");
@@ -769,6 +811,7 @@ function VistaTabla({ t, items, cambiar, editable, abrir, conteo, ultimas, nuevo
                       <button key={c} className="muestra-color muestra-color--chica" aria-label={`Color ${c} para ${g.nombre}`} aria-pressed={g.color === c} style={{ background: c }} onClick={() => void cambiar(`/grupos/${g.id}`, "PATCH", { color: c })} />
                     ))}
                   </span>
+                  <button className="boton-icono" aria-label={`Duplicar el grupo ${g.nombre}`} title="Duplicar grupo" onClick={() => setDuplicando(g)}><LuCopy size={14} /></button>
                   {t.grupos.length > 1 && <button className="boton-icono" aria-label={`Borrar el grupo ${g.nombre}`} onClick={() => borrarGrupo(g)}><LuTrash2 size={14} /></button>}
                 </>
               )}
@@ -915,6 +958,7 @@ function VistaTabla({ t, items, cambiar, editable, abrir, conteo, ultimas, nuevo
         </button>
       )}
       {elegidos.length > 0 && <BarraLote t={t} ids={elegidos} cambiar={cambiar} limpiar={() => setSel(new Set())} />}
+      {duplicando && <DuplicarGrupo g={duplicando} cambiar={cambiar} alCerrar={() => setDuplicando(null)} />}
       {biblioteca && <BibliotecaColumnas t={t} cambiar={cambiar} antesDe={biblioteca.antesDe} cerrar={() => setBiblioteca(false)} />}
       {menuCol && <MenuColumna x={menuCol.x} y={menuCol.y} col={menuCol.col} columnas={enOrden} cerrar={() => setMenuCol(null)}
         configurar={() => setConfigurando(menuCol.col)} agregar={(antesDe) => setBiblioteca({ antesDe })} mover={(antesDe) => void cambiar(`/columnas/${menuCol.col.id}`, "PATCH", { antesDe })} />}

@@ -302,9 +302,22 @@ export function NuevoTablero({ equipo, clientes, cabecera, alCerrar, destino, cl
   const [err, setErr] = useState<Record<string, string>>({});
   const [enviando, setEnviando] = useState(false);
   const companeros = equipo.filter((p) => p.id !== yo);
+  // 30 nov («no se puede crear»): lo que falta se avisa arriba y el formulario sube hasta ese campo (antes el aviso
+  // quedaba fuera de la vista y parecía que el botón no hacía nada).
+  const marcarErrores = (xs: Record<string, string>) => {
+    setErr(xs);
+    const primero = ["nombre", "cliente"].find((c) => xs[c]) ?? Object.keys(xs)[0];
+    avisar({ titulo: "Falta un dato para crear el proyecto", texto: xs[primero] });
+    const el = document.getElementById(primero === "cliente" ? "tab-cliente" : primero === "nombre" ? "tab-nombre" : "");
+    if (el) { el.scrollIntoView({ block: "center" }); el.focus(); }
+  };
   const crear = async (e: FormEvent) => {
     e.preventDefault();
     setErr({});
+    const faltan: Record<string, string> = {};
+    if (!nombre.trim()) faltan.nombre = "Ponle un nombre al proyecto";
+    if (!cliente.trim()) faltan.cliente = otro ? "Escribe el nombre del cliente" : "Elige el cliente (si todavía no está en el portal, elige «Otro…» y escribe su nombre)";
+    if (Object.keys(faltan).length) return marcarErrores(faltan);
     setEnviando(true);
     try {
       const t = await api<S<"TableroInooWork">>("/tableros", { metodo: "POST", cuerpo: { nombre, cliente, ...(descripcion.trim() ? { descripcion } : {}), color, miembros, ...(plantilla ? { plantillaId: plantilla } : {}) } });
@@ -318,7 +331,7 @@ export function NuevoTablero({ equipo, clientes, cabecera, alCerrar, destino, cl
       avisar({ titulo: "Proyecto creado", texto: compartir && !esInterno ? "Ahora elige qué servicio ve el cliente." : "Ya está también en InooWork." });
       ir(compartir && !esInterno ? `/equipo/proyectos/tableros/${t.id}?parte=cliente&compartir=1` : `/equipo/proyectos/tableros/${t.id}`);
     } catch (x) {
-      if (x instanceof ProblemaApi && x.errores.length) setErr(Object.fromEntries(x.errores.map((y) => [y.campo, y.mensaje])));
+      if (x instanceof ProblemaApi && x.errores.length) marcarErrores(Object.fromEntries(x.errores.map((y) => [y.campo, y.mensaje])));
       else avisar({ titulo: "No pudimos crear el proyecto", texto: x instanceof ProblemaApi ? x.detalle ?? x.titulo : undefined });
     } finally {
       setEnviando(false);
@@ -334,7 +347,7 @@ export function NuevoTablero({ equipo, clientes, cabecera, alCerrar, destino, cl
       avisar({ titulo: "No se pudo borrar", texto: e instanceof ProblemaApi ? e.titulo : undefined });
     }
   };
-  const error = (c: string) => err[c] && <p className="texto-xs" style={{ color: "var(--c-alerta)" }}>{err[c]}</p>;
+  const error = (c: string) => err[c] && <p className="texto-sm negrita" role="alert" style={{ color: "var(--c-alerta)" }}>{err[c]}</p>;
   return (
     <Modal abierto alCerrar={alCerrar} etiqueta="Nuevo proyecto" ancho={520}>
       <form className="pila" style={{ gap: 14 }} onSubmit={(e) => void crear(e)}>

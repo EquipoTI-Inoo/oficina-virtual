@@ -312,6 +312,43 @@ export function pruebasTableros(nombre: string, manejar: Manejador, reiniciar: (
       assert.equal((await llamar("GET", `/clientes/${CASA_OLIVA}/requerimientos`, VALERIA)).json.datos.length, antes);
     });
 
+    test("30 nov (Arleth): duplicar un grupo, con o sin los datos de sus filas, sin archivos", async () => {
+      await reiniciar();
+      const t0 = (await llamar("GET", "/tableros/PROJ-OPS01", DIEGO)).json;
+      const g = t0.grupos[0];
+      const filas = t0.items.filter((i: any) => i.grupoId === g.id);
+      assert.ok(filas.length > 0);
+      // Una fila con estado, fecha y un archivo, y un subítem.
+      const f0 = filas[0].id;
+      await llamar("PATCH", `/tableros/PROJ-OPS01/items/${f0}`, DIEGO, { estado: "En Progreso", fecha: "2026-12-10" });
+      await llamar("POST", `/tableros/PROJ-OPS01/items/${f0}/subitems`, DIEGO, { nombre: "Revisar textos" });
+      const conCol = (await llamar("POST", "/tableros/PROJ-OPS01/columnas", ADMIN, { tipo: "file", nombre: "Archivos" })).json;
+      const col = conCol.columnas.find((c: any) => c.tipo === "file").id;
+      await llamar("POST", `/tableros/PROJ-OPS01/items/${f0}/columnas/${col}/archivos`, DIEGO, { nombre: "a.png", mime: "image/png", base64: Buffer.from("a").toString("base64") });
+
+      assert.equal((await llamar("POST", `/tableros/PROJ-OPS01/grupos/${g.id}/duplicar`, VALERIA, {})).status, 403, "un cliente no");
+      assert.equal((await llamar("POST", "/tableros/PROJ-OPS01/grupos/no-existe/duplicar", DIEGO, {})).status, 404);
+      assert.equal((await llamar("POST", `/tableros/PROJ-OPS01/grupos/${g.id}/duplicar`, DIEGO, { nombre: " " })).status, 422);
+
+      const solo = (await llamar("POST", `/tableros/PROJ-OPS01/grupos/${g.id}/duplicar`, DIEGO, { nombre: "Copia limpia" })).json;
+      const i = solo.grupos.findIndex((x: any) => x.id === g.id);
+      assert.equal(solo.grupos[i + 1].nombre, "Copia limpia", "queda justo debajo");
+      const limpias = solo.items.filter((x: any) => x.grupoId === solo.grupos[i + 1].id);
+      assert.deepEqual(limpias.map((x: any) => x.nombre), filas.map((x: any) => x.nombre), "las mismas filas");
+      const l0 = limpias[0];
+      assert.deepEqual([l0.estado, l0.fecha, l0.responsable, l0.subitems.map((x: any) => x.nombre)], ["Sin Iniciar", null, null, ["Revisar textos"]]);
+      assert.ok(!l0.datos?.[col], "sin archivos");
+      assert.ok(!limpias.some((x: any) => filas.some((y: any) => y.id === x.id)), "ids nuevos");
+
+      const todo = (await llamar("POST", `/tableros/PROJ-OPS01/grupos/${g.id}/duplicar`, DIEGO, { nombre: "Copia completa", conDatos: true })).json;
+      const c0 = todo.items.find((x: any) => x.grupoId === todo.grupos[i + 1].id && x.nombre === filas[0].nombre);
+      assert.equal(todo.grupos[i + 1].nombre, "Copia completa");
+      assert.deepEqual([c0.estado, c0.fecha], ["En Progreso", "2026-12-10"], "con sus datos");
+      assert.ok(!c0.datos?.[col], "pero nunca los archivos");
+      const original = todo.items.find((x: any) => x.id === f0);
+      assert.equal(original.datos[col].length, 1, "el original conserva su archivo");
+    });
+
     test("26 nov: borrar manda a la papelera y se restaura en su lugar (fila y subítem)", async () => {
       await reiniciar();
       const antes = (await llamar("GET", "/tableros/PROJ-OPS01", DIEGO)).json;

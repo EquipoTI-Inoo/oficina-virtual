@@ -413,7 +413,7 @@ export function validarTableroNuevo(b: TableroNuevo): Errores {
   const e: Errores = [];
   const texto = (v: unknown, max: number) => typeof v === "string" && v.trim().length >= 1 && v.trim().length <= max;
   if (!texto(b.nombre, 120)) e.push({ campo: "nombre", mensaje: "Ponle un nombre (hasta 120 caracteres)" });
-  if (!texto(b.cliente, 120)) e.push({ campo: "cliente", mensaje: "Escribe el nombre del cliente" });
+  if (!texto(b.cliente, 120)) e.push({ campo: "cliente", mensaje: "Elige el cliente (o escribe su nombre si todavía no está en el portal)" });
   if (b.descripcion !== undefined && !(typeof b.descripcion === "string" && b.descripcion.length <= 2000)) e.push({ campo: "descripcion", mensaje: "La descripción es muy larga" });
   if (b.color !== undefined && !(typeof b.color === "string" && /^#[0-9a-f]{6}$/i.test(b.color))) e.push({ campo: "color", mensaje: "Color no válido" });
   if (b.miembros !== undefined && !(Array.isArray(b.miembros) && b.miembros.length <= 50 && b.miembros.every((x) => typeof x === "string"))) e.push({ campo: "miembros", mensaje: "Elige a las personas de la lista" });
@@ -607,4 +607,54 @@ export function aplicarEstructura(p: ProyectoIW, e: EstructuraTablero) {
     id: nuevoId("item"), name: x.nombre.trim().slice(0, 300), status: "Sin Iniciar", assignee: "", assigneeName: "", assigneeAvatar: "", dueDate: "", priority: "Media", notes: "", createdAt: hoy(), groupId: ids[x.grupo],
     subitems: (x.subitems ?? []).filter((s) => typeof s === "string" && s.trim()).slice(0, 50).map((s) => ({ id: nuevoId("sub"), name: s.trim().slice(0, 300), status: "Sin Iniciar", assignee: "", assigneeName: "", assigneeAvatar: "", dueDate: "", createdAt: hoy() })),
   }));
+}
+
+// ───────────────────────────── duplicar un grupo (30 nov, pedido de Arleth)
+
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+/** El nombre que se sugiere para la copia: el mes siguiente si el grupo es de un mes («NOVIEMBRE 2026» → «DICIEMBRE 2026»). */
+export function nombreDuplicado(nombre: string): string {
+  const m = nombre.match(/^(.*?)\b(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\b(\s+(\d{4}))?(.*)$/i);
+  if (!m) return `${nombre.trim()} (copia)`.slice(0, 80);
+  const i = MESES.indexOf(m[2].toLowerCase() === "setiembre" ? "septiembre" : m[2].toLowerCase());
+  let mes = MESES[(i + 1) % 12];
+  if (m[2] === m[2].toUpperCase()) mes = mes.toUpperCase();
+  else if (m[2][0] === m[2][0].toUpperCase()) mes = mes[0].toUpperCase() + mes.slice(1);
+  const anio = m[4] ? ` ${i === 11 ? Number(m[4]) + 1 : m[4]}` : "";
+  return `${m[1]}${mes}${anio}${m[5]}`.slice(0, 80);
+}
+
+/**
+ * Copia un grupo con sus filas y subítems, justo debajo del original. `conDatos`: también estado, fechas, responsables
+ * y columnas; si no, las filas empiezan sin iniciar y vacías. Nunca se copian archivos (quedarían compartidos entre dos
+ * filas) ni comentarios. Devuelve el id del grupo nuevo.
+ */
+export function duplicarGrupo(p: ProyectoIW, grupoId: string, o: { nombre: string; conDatos: boolean }, quien?: Quien): string {
+  p.groups ??= [];
+  const i = p.groups.findIndex((g) => g.id === grupoId);
+  const g = p.groups[i];
+  const nuevo: GrupoIW = { id: nuevoId("group"), name: o.nombre.trim(), color: g.color, collapsed: false };
+  p.groups.splice(i + 1, 0, nuevo);
+  const archivos = new Set(columnasPersonalizadas(p).filter((c) => c.type === "file").map((c) => c.id));
+  const sinArchivos = <T extends Record<string, unknown>>(x: T) => {
+    for (const k of Object.keys(x)) if (archivos.has(k.replace(/__d$/, ""))) delete x[k];
+    return x;
+  };
+  let n = 0;
+  const id = (prefijo: string) => `${nuevoId(prefijo)}${(n++).toString(36)}`;
+  p.items ??= [];
+  for (const it of p.items.filter((x) => x.groupId === grupoId)) {
+    const copia: ItemIW = o.conDatos
+      ? sinArchivos(structuredClone(it))
+      : { id: "", name: it.name, status: "Sin Iniciar", assignee: "", assigneeName: "", assigneeAvatar: "", dueDate: "", priority: it.priority || "Media", notes: "", createdAt: "", groupId: "" };
+    delete copia.mondayId;
+    Object.assign(copia, { id: id("item"), groupId: nuevo.id, createdAt: hoy() });
+    if (quien?.nombre) copia.creadoPorNombre = quien.nombre;
+    copia.subitems = (it.subitems ?? []).map((s) => (o.conDatos
+      ? { ...sinArchivos(structuredClone(s)), id: id("sub") }
+      : { id: id("sub"), name: s.name, status: "Sin Iniciar" }));
+    marcarCambio(copia, quien);
+    p.items.push(copia);
+  }
+  return nuevo.id;
 }

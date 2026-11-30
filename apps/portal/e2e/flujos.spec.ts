@@ -993,7 +993,10 @@ test("tableros: Diego crea un proyecto con Camila desde el portal y entra a su t
   await page.getByRole("button", { name: "Nuevo proyecto" }).click({ timeout: 30_000 });
   // 25 nov (fusión): un solo «Nuevo proyecto», que crea el tablero; el cliente sale de una lista.
   await page.getByRole("button", { name: "Crear proyecto" }).click();
-  await expect(page.getByText("Escribe el nombre del cliente")).toBeVisible();
+  // 30 nov: lo que falta se avisa (aviso arriba y el campo marcado), sin llamar a la API.
+  await expect(page.getByText("Falta un dato para crear el proyecto")).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Ponle un nombre al proyecto" })).toBeVisible();
+  await expect(page.locator("#tab-nombre")).toBeFocused();
   await page.getByLabel("Nombre del proyecto").fill("Web institucional 2027");
   await page.getByLabel("Cliente", { exact: true }).selectOption("Casa Oliva");
   await page.getByRole("group", { name: "Miembros" }).getByText("Camila Paredes").click();

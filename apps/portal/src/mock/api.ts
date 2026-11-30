@@ -2264,6 +2264,10 @@ ruta("DELETE", "/tableros/:id/miembros/:empleado", async (ctx, p) => {
   soloEquipo(ctx);
   return TABLEROS.quitarMiembro(p.id, p.empleado, yoTablero(ctx));
 });
+ruta("POST", "/tableros/:id/grupos/:grupo/duplicar", async (ctx, p, _q, req) => {
+  soloEquipo(ctx);
+  return TABLEROS.duplicarGrupo(p.id, p.grupo, yoTablero(ctx), (await cuerpo<Record<string, unknown>>(req)) ?? {});
+});
 ruta("POST", "/tableros/:id/grupos", async (ctx, p, _q, req) => {
   soloEquipo(ctx);
   return TABLEROS.crearGrupo(p.id, yoTablero(ctx), await cuerpo<Record<string, unknown>>(req));

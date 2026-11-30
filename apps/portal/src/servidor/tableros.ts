@@ -11,7 +11,7 @@
  */
 import { esNuevo } from "../dominio/novedades";
 import {
-  aplicarEstadoProyecto, aplicarGrupo, aplicarItem, aplicarSubitem, borrarGrupo, ESTADOS_PROYECTO_IW, columnasPersonalizadas, editaProyecto, itemVencido, nuevoProyecto, personasDelProyecto, resumenProyecto,
+  aplicarEstadoProyecto, aplicarGrupo, duplicarGrupo, nombreDuplicado, aplicarItem, aplicarSubitem, borrarGrupo, ESTADOS_PROYECTO_IW, columnasPersonalizadas, editaProyecto, itemVencido, nuevoProyecto, personasDelProyecto, resumenProyecto,
   validarGrupo, validarItem, validarSubitem, validarTableroNuevo, columnasDeSubitems, validarColumnasSubitems, veProyecto, type CambioItem, type ItemIW, type PersonaIW, type ProyectoIW, type TableroNuevo, fechasDelProyecto, aplicarEstructura, estructuraDe, type EstructuraTablero } from "../dominio/tableros";
 import { culminadoArchivado } from "../dominio/proyectos";
 import { alinearGruposConEtapas, etapaDeGrupo, type EtapaParaGrupo } from "../dominio/etapas-tablero";
@@ -880,6 +880,15 @@ export function crearTableros(fallar: Fallar) {
       const p = await visible(id, yo);
       const ya = new Set(personasDelProyecto(p).map((x) => x.id));
       return candidatos.filter((c) => !ya.has(c.empleado));
+    }),
+    /** 30 nov (Arleth): copiar un grupo con sus filas, justo debajo. Sin archivos ni comentarios. */
+    duplicarGrupo: (id: string, grupoId: string, yo: Yo, b: { nombre?: unknown; conDatos?: unknown }) => cambiar(id, yo, (p) => {
+      const g = (p.groups ?? []).find((x) => x.id === grupoId);
+      if (!g) throw fallar(404, "NO_ENCONTRADO", "No encontramos ese grupo");
+      const nombre = b.nombre === undefined ? nombreDuplicado(g.name) : b.nombre;
+      validar(validarGrupo({ nombre }, true));
+      if (b.conDatos !== undefined && typeof b.conDatos !== "boolean") validar([{ campo: "conDatos", mensaje: "Di si se copian también los datos de las filas" }]);
+      duplicarGrupo(p, grupoId, { nombre: nombre as string, conDatos: b.conDatos === true }, quienDe(yo));
     }),
     crearGrupo: (id: string, yo: Yo, b: { nombre?: unknown; color?: unknown }) => cambiar(id, yo, (p) => {
       validar(validarGrupo(b, true));

@@ -4511,6 +4511,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tableros/{proyectoId}/grupos/{grupoId}/duplicar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proyectoId: string;
+                grupoId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Copia un grupo con sus filas y subítems, justo debajo (30 nov). Sin conDatos, las filas empiezan sin iniciar y vacías. Nunca copia archivos ni comentarios */
+        post: operations["duplicarGrupoTablero"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tableros/{proyectoId}/grupos/{grupoId}": {
         parameters: {
             query?: never;
@@ -19725,6 +19745,48 @@ export interface operations {
                 "application/json": {
                     nombre?: string;
                     color?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableroInooWork"];
+                };
+            };
+            403: components["responses"]["SinPermiso"];
+            404: components["responses"]["NoEncontrado"];
+            422: components["responses"]["Validacion"];
+            /** @description InooWork no respondió */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    duplicarGrupoTablero: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proyectoId: string;
+                grupoId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Si falta: el mes siguiente si el grupo es de un mes, o «(copia)» */
+                    nombre?: string;
+                    /** @description También estado, fechas, responsables y columnas */
+                    conDatos?: boolean;
                 };
             };
         };

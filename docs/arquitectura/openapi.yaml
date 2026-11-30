@@ -6065,6 +6065,29 @@ paths:
         '422': { $ref: '#/components/responses/Validacion' }
         '502': { description: InooWork no respondió }
 
+  /tableros/{proyectoId}/grupos/{grupoId}/duplicar:
+    parameters:
+      - { name: proyectoId, in: path, required: true, schema: { type: string } }
+      - { name: grupoId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Tableros]
+      operationId: duplicarGrupoTablero
+      summary: 'Copia un grupo con sus filas y subítems, justo debajo (30 nov). Sin conDatos, las filas empiezan sin iniciar y vacías. Nunca copia archivos ni comentarios'
+      x-roles: [EQUIPO]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nombre: { type: string, maxLength: 80, description: 'Si falta: el mes siguiente si el grupo es de un mes, o «(copia)»' }
+                conDatos: { type: boolean, description: 'También estado, fechas, responsables y columnas' }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/TableroInooWork' } } } }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '422': { $ref: '#/components/responses/Validacion' }
+        '502': { description: InooWork no respondió }
   /tableros/{proyectoId}/grupos/{grupoId}:
     parameters:
       - { name: proyectoId, in: path, required: true, schema: { type: string } }
