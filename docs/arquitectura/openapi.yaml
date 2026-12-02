@@ -6051,7 +6051,7 @@ paths:
     post:
       tags: [Tableros]
       operationId: crearGrupoTablero
-      summary: 'Agrega un grupo'
+      summary: 'Agrega un grupo al inicio de la lista (2 dic)'
       x-roles: [EQUIPO]
       requestBody:
         required: true
@@ -6092,6 +6092,31 @@ paths:
         '404': { $ref: '#/components/responses/NoEncontrado' }
         '422': { $ref: '#/components/responses/Validacion' }
         '502': { description: InooWork no respondió }
+
+  /tableros/{proyectoId}/grupos/{grupoId}/mover:
+    parameters:
+      - { name: proyectoId, in: path, required: true, schema: { type: string } }
+      - { name: grupoId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Tableros]
+      operationId: moverGrupoTablero
+      summary: 'Arrastrar y soltar (2 dic): mueve el grupo antes de otro, o al final sin antesDe. El orden es el del arreglo de InooWork, así que se ve igual en la app y en el celular'
+      x-roles: [EQUIPO]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                antesDe: { type: [string, 'null'], description: 'Id del grupo que queda después. null o ausente: al final' }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/TableroInooWork' } } } }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '422': { $ref: '#/components/responses/Validacion' }
+        '502': { description: InooWork no respondió }
+
   /tableros/{proyectoId}/grupos/{grupoId}:
     parameters:
       - { name: proyectoId, in: path, required: true, schema: { type: string } }

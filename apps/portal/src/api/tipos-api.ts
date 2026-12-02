@@ -4503,7 +4503,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Agrega un grupo */
+        /** Agrega un grupo al inicio de la lista (2 dic) */
         post: operations["crearGrupoTablero"];
         delete?: never;
         options?: never;
@@ -4525,6 +4525,26 @@ export interface paths {
         put?: never;
         /** Copia un grupo con sus filas y subítems, justo debajo (30 nov). Sin conDatos, las filas empiezan sin iniciar y vacías. Nunca copia archivos ni comentarios */
         post: operations["duplicarGrupoTablero"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tableros/{proyectoId}/grupos/{grupoId}/mover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proyectoId: string;
+                grupoId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Arrastrar y soltar (2 dic): mueve el grupo antes de otro, o al final sin antesDe. El orden es el del arreglo de InooWork, así que se ve igual en la app y en el celular */
+        post: operations["moverGrupoTablero"];
         delete?: never;
         options?: never;
         head?: never;
@@ -19787,6 +19807,46 @@ export interface operations {
                     nombre?: string;
                     /** @description También estado, fechas, responsables y columnas */
                     conDatos?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableroInooWork"];
+                };
+            };
+            403: components["responses"]["SinPermiso"];
+            404: components["responses"]["NoEncontrado"];
+            422: components["responses"]["Validacion"];
+            /** @description InooWork no respondió */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    moverGrupoTablero: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proyectoId: string;
+                grupoId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Id del grupo que queda después. null o ausente: al final */
+                    antesDe?: string | null;
                 };
             };
         };

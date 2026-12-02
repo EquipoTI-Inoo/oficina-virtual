@@ -389,11 +389,25 @@ export function aplicarGrupo(p: ProyectoIW, b: { nombre?: unknown; color?: unkno
   let g = grupoId ? p.groups.find((x) => x.id === grupoId) : undefined;
   if (!g) {
     g = { id: nuevoId("group"), name: "", color: COLORES_GRUPO[p.groups.length % COLORES_GRUPO.length], collapsed: false };
-    p.groups.push(g);
+    // 2 dic (Ernesto): el grupo nuevo queda al inicio. Duplicar sigue insertando justo debajo.
+    p.groups.unshift(g);
   }
   if (typeof b.nombre === "string") g.name = b.nombre.trim();
   if (typeof b.color === "string") g.color = b.color;
   return g.id;
+}
+
+/**
+ * 2 dic (Ernesto): reordena un grupo. No hay campo de posición: el orden es el del arreglo `groups` de InooWork,
+ * que la app muestra tal cual. `antesDe` es el grupo que queda después, o null para dejarlo al final.
+ */
+export function moverGrupo(p: ProyectoIW, grupoId: string, antesDe: string | null) {
+  const groups = p.groups ?? [];
+  const g = groups.find((x) => x.id === grupoId);
+  if (!g) return;
+  const resto = groups.filter((x) => x.id !== grupoId);
+  const i = antesDe ? resto.findIndex((x) => x.id === antesDe) : -1;
+  p.groups = i < 0 ? [...resto, g] : [...resto.slice(0, i), g, ...resto.slice(i)];
 }
 
 /** Borrar un grupo pasa sus ítems al primer grupo que queda (nunca se borran ítems sin querer). */
