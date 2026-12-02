@@ -1214,15 +1214,31 @@ function VistaCalendario({ t, items, abrir }: { t: Tablero; items: Item[]; abrir
   const [gruposOcultos, setGruposOcultos] = useState<Set<string>>(new Set());
   const [conSubitems, setConSubitems] = useState(false);
   const [colorPor, setColorPor] = useState<"ESTADO" | "GRUPO">("ESTADO");
+  // 2 dic (Ernesto): qué fecha usa el calendario: la fecha límite o una columna de fecha o cronograma del tablero.
+  // Si la fecha límite está vacía y alguna columna tiene fechas, arranca en la que más tenga.
+  const columnasFecha = t.columnas.filter((c) => c.tipo === "date" || c.tipo === "timeline");
+  const fechaDe = (fuente: string, x: { fecha?: string | null; valores?: Record<string, unknown>; datos?: Record<string, unknown> }): string | null => {
+    if (fuente === "") return x.fecha ?? null;
+    const col = columnasFecha.find((c) => c.id === fuente);
+    if (col?.tipo === "timeline") { const d = x.datos?.[fuente] as { desde?: unknown } | undefined; return typeof d?.desde === "string" ? d.desde : null; }
+    const v = x.valores?.[fuente];
+    return typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
+  };
+  const [fuente, setFuente] = useState(() => {
+    if (items.some((i) => i.fecha)) return "";
+    const conteo = columnasFecha.map((c) => [c.id, items.filter((i) => fechaDe(c.id, i)).length] as const).sort((a, b) => b[1] - a[1]);
+    return conteo[0]?.[1] ? conteo[0][0] : "";
+  });
+  const terminado = (estado: string) => estado === "Completado";
   const color = (estado: string, grupoId: string) =>
     colorPor === "GRUPO" ? t.grupos.find((g) => g.id === grupoId)?.color ?? "var(--c-borde)" : COLOR_ESTADO[estado as EstadoItem] ?? "var(--c-borde)";
   const visibles = items.filter((i) => !gruposOcultos.has(i.grupoId));
   type Entrada = { id: string; fecha: string; nombre: string; estado: string; grupoId: string; fila: Item; subitem: boolean; vencido: boolean };
   const entradas: Entrada[] = [
-    ...visibles.filter((i) => i.fecha).map((i) => ({ id: i.id, fecha: i.fecha!, nombre: i.nombre, estado: i.estado, grupoId: i.grupoId, fila: i, subitem: false, vencido: i.vencido })),
-    ...(conSubitems ? visibles.flatMap((i) => i.subitems.filter((s) => s.fecha).map((s) => ({ id: s.id, fecha: s.fecha!, nombre: s.nombre, estado: s.estado, grupoId: i.grupoId, fila: i, subitem: true, vencido: s.vencido }))) : []),
+    ...visibles.flatMap((i) => { const f = fechaDe(fuente, i); return f ? [{ id: i.id, fecha: f, nombre: i.nombre, estado: i.estado, grupoId: i.grupoId, fila: i, subitem: false, vencido: fuente === "" ? i.vencido : f < hoy && !terminado(i.estado) }] : []; }),
+    ...(conSubitems ? visibles.flatMap((i) => i.subitems.flatMap((s) => { const f = fechaDe(fuente, s as Parameters<typeof fechaDe>[1]); return f ? [{ id: s.id, fecha: f, nombre: s.nombre, estado: s.estado, grupoId: i.grupoId, fila: i, subitem: true, vencido: fuente === "" ? s.vencido : f < hoy && !terminado(s.estado) }] : []; })) : []),
   ];
-  const sinFecha = visibles.filter((i) => !i.fecha).length;
+  const sinFecha = visibles.filter((i) => !fechaDe(fuente, i)).length;
   const [a, m] = mes.split("-").map(Number);
   const dias = new Date(Date.UTC(a, m, 0)).getUTCDate();
   const inicio = (new Date(Date.UTC(a, m - 1, 1)).getUTCDay() + 6) % 7;
@@ -1241,6 +1257,14 @@ function VistaCalendario({ t, items, abrir }: { t: Tablero; items: Item[]; abrir
           <span className="texto-xs texto-muted">{delMes} {delMes === 1 ? "fecha" : "fechas"}{sinFecha ? ` · ${sinFecha} sin fecha` : ""}</span>
         </div>
         <div className="fila" style={{ gap: 10, flexWrap: "wrap" }}>
+          {columnasFecha.length > 0 && (
+            <label className="fila texto-sm" style={{ gap: 6 }}>Fecha
+              <select className="input" style={{ width: "auto", padding: "4px 8px" }} aria-label="Qué fecha usa el calendario" value={fuente} onChange={(e) => setFuente(e.target.value)}>
+                <option value="">Fecha límite</option>
+                {columnasFecha.map((c) => <option key={c.id} value={c.id}>{c.nombre}{c.tipo === "timeline" ? " (inicio)" : ""}</option>)}
+              </select>
+            </label>
+          )}
           <label className="fila texto-sm" style={{ gap: 6 }}>
             <input type="checkbox" checked={conSubitems} onChange={() => setConSubitems((x) => !x)} /> Subítems
           </label>

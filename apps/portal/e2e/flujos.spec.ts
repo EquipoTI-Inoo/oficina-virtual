@@ -1118,3 +1118,20 @@ test("tableros (25 nov, Ernesto): clic derecho en una columna para moverla o agr
   await page.getByRole("menuitem", { name: "Agregar columna a la izquierda" }).click();
   await expect(page.getByRole("dialog", { name: "Biblioteca de columnas" })).toBeVisible();
 });
+
+test("tableros (2 dic, Ernesto): el calendario elige qué columna de fecha usar", async ({ page, request }) => {
+  test.setTimeout(150_000);
+  await reiniciar(request);
+  const h = { authorization: "Bearer demo.00000000-0000-4000-8001-000000000003" };
+  const col = await (await request.post("/api/v1/tableros/PROJ-MKT01/columnas", { headers: h, data: { nombre: "Publicación", tipo: "date" } })).json();
+  const colId = col.columnas.find((c: any) => c.nombre === "Publicación").id;
+  const dia = `${new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 7)}-15`;
+  expect((await request.patch("/api/v1/tableros/PROJ-MKT01/items/item-mkt-1", { headers: h, data: { valores: { [colId]: dia } } })).ok()).toBe(true);
+  await entrarComo(page, "equipo");
+  await page.goto("/equipo/proyectos/tableros/PROJ-MKT01");
+  await page.getByRole("tab", { name: "Calendario" }).or(page.getByRole("button", { name: "Calendario", exact: true })).first().click({ timeout: 30_000 });
+  const cal = page.locator(".calendario-tablero");
+  await expect(cal.getByRole("button", { name: /Calendario de LinkedIn de octubre/ })).toHaveCount(0, { timeout: 20_000 }); // su fecha límite es de octubre
+  await page.getByLabel("Qué fecha usa el calendario").selectOption({ label: "Publicación" });
+  await expect(cal.getByRole("button", { name: /Calendario de LinkedIn de octubre/ })).toBeVisible();
+});
