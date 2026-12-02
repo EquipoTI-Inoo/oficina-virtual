@@ -366,7 +366,7 @@ test("usuarios: la administradora invita a su gente y quien solo lee no", async 
   await expect(form.getByLabel("Permiso").locator("option")).toHaveText(["Aprueba entregables", "Solo lectura"]);
   await form.getByLabel("Permiso").selectOption({ label: "Aprueba entregables" });
   await form.getByRole("button", { name: "Enviar invitación" }).click();
-  await expect(page.getByText("Rosa Paz")).toBeVisible();
+  await expect(page.getByText("Rosa Paz", { exact: true })).toBeVisible();
   await expect(page.getByText("Invitación pendiente")).toBeVisible();
   await expect(page.getByText("Aprueba entregables").first()).toBeVisible();
 

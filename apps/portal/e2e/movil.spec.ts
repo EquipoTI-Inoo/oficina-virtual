@@ -23,7 +23,7 @@ test("móvil: la administradora invita sin salirse de la pantalla", async ({ pag
   await form.getByLabel("Nombre").fill("Rosa Paz");
   await correo.fill("rosa.movil@casaoliva.pe");
   await form.getByRole("button", { name: "Enviar invitación" }).click();
-  await expect(page.getByText("Rosa Paz")).toBeVisible();
+  await expect(page.getByText("Rosa Paz", { exact: true })).toBeVisible();
   await expect(page.getByText("Invitación pendiente")).toBeVisible();
 });
 
