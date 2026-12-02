@@ -644,8 +644,8 @@ export interface paths {
         get: operations["listarMiembros"];
         put?: never;
         /**
-         * Invitar a un usuario (crea la cuenta en el pool de clientes y envía el correo)
-         * @description Solo el equipo. El cliente no crea usuarios; pide el alta a su equipo Inoo o usa el cambio de responsable.
+         * Invitar a un usuario de la cuenta (crea la cuenta si no existe y envía el correo de bienvenida)
+         * @description El equipo (account manager o admin) invita con cualquier rol del cliente. Quien administra la cuenta (ADMIN_CLIENTE) invita solo a su cliente y solo como APROBADOR o LECTOR: no nombra a otro administrador, no usa correos del equipo, de invitados de tablero ni de otras cuentas, y no quita accesos ni cambia roles. «Ver como cliente» no invita.
          */
         post: operations["invitarMiembro"];
         delete?: never;

@@ -22,8 +22,11 @@ Ninguna clave va en este documento ni en el repositorio: se dice en qué archivo
 
 - **Equipo:** con su usuario y contraseña de InooWork (`AUTH_EQUIPO=inoowork`). También desde InooWork con
   «Portal de Inoo», que manda un pase de 60 s y un solo uso. La contraseña se cambia en InooWork.
-- **Clientes:** correo y contraseña propios del portal (`AUTH_MODO=portal`). La crean con un enlace de un solo
-  uso que el equipo copia desde la ficha del cliente («Copiar enlace»).
+- **Clientes:** correo y contraseña propios del portal (`AUTH_MODO=portal`). La crean con el enlace del correo
+  de bienvenida, o con uno de un solo uso que el equipo copia desde la ficha del cliente («Copiar enlace»).
+  Quien administra la cuenta (`ADMIN_CLIENTE`) también invita desde Mi cuenta → Usuarios, solo a su empresa y
+  solo como aprobador o solo lectura. Otro administrador, quitar un acceso o cambiar un permiso lo hace el equipo.
+  Una cuenta nueva no ve los tableros compartidos hasta que el equipo la invite a cada uno.
 - **Invitados de afuera (17 nov):** un cliente o freelancer entra con el enlace de invitados de un tablero
   (Personas → «Para invitados de afuera»), crea su cuenta con su correo y su contraseña y solo ve los tableros
   donde lo invitaron. Usuarios `tipo = 'INVITADO'`; para todo lo de clientes son como un cliente sin cuentas.

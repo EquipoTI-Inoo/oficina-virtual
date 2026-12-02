@@ -47,8 +47,8 @@ La Fase 1 corre en el VPS de Hostinger, es solo interna y guarda todo en Google 
 | Paid media | Equipo de la agencia | Tomar piezas aprobadas y contenido del cliente para armar campañas |
 | Desarrollo web | Equipo de la agencia | Prototipos generados a partir de un brief, para iterar y entregar |
 | Admin | Equipo de la agencia | Gestionar clientes, servicios contratados, accesos, modelos y costos |
-| Cliente (administrador) | Responsable de la cuenta del cliente | Ver servicios, avance y entregables; responder requerimientos; aprobar o comentar; ver pagos; pedir cambio de responsable |
-| Cliente (usuario) | Otros contactos del cliente | Lo mismo que el administrador, sin pagos. El cliente no crea usuarios: los da de alta el equipo |
+| Cliente (administrador) | Responsable de la cuenta del cliente | Ver servicios, avance y entregables; responder requerimientos; aprobar o comentar; ver pagos; invitar a su gente como aprobador o solo lectura; pedir cambio de responsable |
+| Cliente (usuario) | Otros contactos del cliente | Lo mismo que el administrador, sin pagos y sin invitar. Otro administrador lo da de alta el equipo |
 | Agentes de IA | Oficina virtual | Leer el perfil y las referencias del cliente; escribir entregables en Drive y en la base |
 
 ## Fases
@@ -102,7 +102,7 @@ El cliente ve **qué tiene contratado y cómo avanza**, y solo opera en lo que l
 | Servicios (con su avance) | Una sola página. Cada servicio abre su **perfil de proyecto**: métricas de la plantilla arriba; etapas, reuniones y próximos pasos; entregables por revisar; comentarios; tickets si es soporte continuo | Lo mismo, más crear proyectos desde plantilla, avanzar etapas, registrar reuniones y responder comentarios |
 | Requerimientos | Lo que la agencia le pide (brief por tipo de servicio, accesos, catálogo de productos, etc.): formulario, fecha límite y estado de atraso | Crear requerimientos desde plantillas, revisarlos y ver los atrasos |
 | Entregables | Piezas listas para revisar; aprobar o pedir cambios | Bandeja de producción: borradores, versiones, quién (agente o persona) hizo qué |
-| Mi cuenta | Pestañas: Mi cuenta (datos, plan, contrato) · Pagos (solo el administrador) · Usuarios (y pedir cambio de responsable) · Notificaciones (correos automáticos) · Ayuda | Ficha del cliente: alta con acceso del responsable, pagos, aprobar cambios de responsable |
+| Mi cuenta | Pestañas: Mi cuenta (datos, plan, contrato) · Pagos (solo el administrador) · Usuarios (quien administra invita como aprobador o solo lectura, y puede pedir cambio de responsable) · Notificaciones (correos automáticos) · Ayuda | Ficha del cliente: alta con acceso del responsable, pagos, aprobar cambios de responsable, quitar accesos y nombrar administradores |
 | Ayuda | Burbuja discreta que deriva por WhatsApp a la persona o el área que corresponde. No hay módulo de soporte en el menú | Tickets dentro de cada servicio de soporte continuo |
 | Avisos | Banner en Inicio: feriados, días no laborables, aniversario del cliente. Nunca las vacaciones del equipo | Calendario de feriados y avisos |
 | Plan del mes | No lo ve | Plan mensual y calendario (lo aprueba el account manager) |

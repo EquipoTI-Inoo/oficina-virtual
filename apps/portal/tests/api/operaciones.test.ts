@@ -105,8 +105,11 @@ describe("usuarios del cliente (POR-01)", () => {
     const r = await llamar("GET", `/clientes/${CASA_OLIVA}/miembros`, VALERIA);
     assert.deepEqual(r.json.datos.map((m: any) => m.rol), ["ADMIN_CLIENTE", "LECTOR"]);
   });
-  test("el cliente no crea, cambia ni quita usuarios", async () => {
-    assert.equal((await llamar("POST", `/clientes/${CASA_OLIVA}/miembros`, VALERIA, { email: "rosa@casaoliva.pe", nombre: "Rosa Paz", rol: "APROBADOR" })).status, 403);
+  test("la administradora invita; no nombra a otro administrador ni cambia ni quita usuarios", async () => {
+    const inv = await llamar("POST", `/clientes/${CASA_OLIVA}/miembros`, VALERIA, { email: "rosa@casaoliva.pe", nombre: "Rosa Paz", rol: "APROBADOR" });
+    assert.equal(inv.status, 201);
+    assert.equal(inv.json.rol, "APROBADOR");
+    assert.equal((await llamar("POST", `/clientes/${CASA_OLIVA}/miembros`, VALERIA, { email: "otra@casaoliva.pe", nombre: "Otra", rol: "ADMIN_CLIENTE" })).status, 422);
     assert.equal((await llamar("PATCH", `/clientes/${CASA_OLIVA}/miembros/${uid(1, 2)}`, VALERIA, { rol: "APROBADOR" })).status, 403);
     assert.equal((await llamar("DELETE", `/clientes/${CASA_OLIVA}/miembros/${uid(1, 2)}`, VALERIA)).status, 403);
   });

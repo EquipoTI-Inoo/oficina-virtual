@@ -353,13 +353,29 @@ test("mi cuenta: quien solo lee no ve pagos", async ({ page }) => {
   await expect(page.getByRole("menuitem", { name: "Pagos" })).toHaveCount(0);
 });
 
-test("usuarios: la administradora ve su equipo pero no puede invitar", async ({ page }) => {
+test("usuarios: la administradora invita a su gente y quien solo lee no", async ({ page, browser, baseURL }) => {
   await entrarComo(page, "cliente");
   await page.goto("/usuarios");
   await expect(page).toHaveURL(/\/cuenta\/usuarios$/);
   await expect(page.getByText("Martín Salas")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Invitar" })).toHaveCount(0);
-  await expect(page.getByText(/envíale los datos a tu equipo Inoo/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /Quitar/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Invitar" }).click();
+  const form = page.getByRole("form", { name: "Invitar a tu equipo" });
+  await form.getByLabel("Nombre").fill("Rosa Paz");
+  await form.getByLabel("Correo").fill("rosa@casaoliva.pe");
+  await expect(form.getByLabel("Permiso").locator("option")).toHaveText(["Aprueba entregables", "Solo lectura"]);
+  await form.getByLabel("Permiso").selectOption({ label: "Aprueba entregables" });
+  await form.getByRole("button", { name: "Enviar invitación" }).click();
+  await expect(page.getByText("Rosa Paz")).toBeVisible();
+  await expect(page.getByText("Invitación pendiente")).toBeVisible();
+  await expect(page.getByText("Aprueba entregables").first()).toBeVisible();
+
+  const lector = await (await browser.newContext({ baseURL })).newPage();
+  await entrarComo(lector, "lector");
+  await lector.goto("/cuenta/usuarios");
+  await expect(lector.getByText(/la ve la persona que administra la cuenta/)).toBeVisible();
+  await expect(lector.getByRole("button", { name: "Invitar" })).toHaveCount(0);
+  await lector.close();
 });
 
 test("calendario: semana con reuniones y pendientes, crea un evento con invitada y la vista de mes", async ({ page, browser }) => {

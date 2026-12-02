@@ -8,7 +8,7 @@
 import { SeccionDosPasos } from "./dos-pasos";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { LuFileText, LuMail, LuMessageCircle, LuTicket } from "react-icons/lu";
-import { descargarDesde, actualizarSesion, api, clienteActivo, Enlace, fCorta, fDiaHora, fDiaMes, type ProblemaApi, useConsulta, useNavegacion, type S, rolCliente, cuentaActiva } from "../base";
+import { descargarDesde, actualizarSesion, api, clienteActivo, Enlace, fCorta, fDiaHora, fDiaMes, type ProblemaApi, useConsulta, useNavegacion, type S, rolCliente, cuentaActiva, vistaClienteActiva } from "../base";
 import { Cabecera, Cargando, ErrorCarga, Estructura, Etiqueta, useAviso, usePortal } from "../componentes";
 
 export const PESTANAS_CUENTA = [
@@ -186,11 +186,42 @@ function Pagos() {
   );
 }
 
-// ───────────────────────────── Usuarios (solo lectura: los gestiona el equipo)
+// ───────────────────────────── Usuarios
+// Quien administra la cuenta invita a su gente (aprobador o solo lectura). Quitar y cambiar el permiso lo hace el equipo.
+
+const PERMISO_INVITABLE: Record<"APROBADOR" | "LECTOR", string> = { APROBADOR: "Aprueba entregables", LECTOR: "Solo lectura" };
 
 function Usuarios({ esAdmin }: { esAdmin: boolean }) {
   const { sesion } = usePortal();
+  const avisar = useAviso();
+  const puedeInvitar = esAdmin && !vistaClienteActiva();
   const miembros = useConsulta<{ datos: S<"Miembro">[] }>(esAdmin ? `/clientes/${clienteActivo()}/miembros` : null);
+  const [abierto, setAbierto] = useState(false);
+  const [nombre, setNombre] = useState("");
+  const [email, setEmail] = useState("");
+  const [rol, setRol] = useState<"APROBADOR" | "LECTOR">("LECTOR");
+  const [errores, setErrores] = useState<Record<string, string>>({});
+  const [enviando, setEnviando] = useState(false);
+  const invitar = async (e: FormEvent) => {
+    e.preventDefault();
+    setErrores({});
+    setEnviando(true);
+    try {
+      await api(`/clientes/${clienteActivo()}/miembros`, { metodo: "POST", idempotente: true, cuerpo: { nombre: nombre.trim(), email: email.trim(), rol } });
+      avisar({ titulo: `Invitamos a ${nombre.trim()}`, texto: "Le llega un correo para crear su contraseña." });
+      setAbierto(false);
+      setNombre("");
+      setEmail("");
+      setRol("LECTOR");
+      void miembros.recargar();
+    } catch (x) {
+      const p = x as ProblemaApi;
+      if (p.errores?.length) setErrores(Object.fromEntries(p.errores.map((y) => [y.campo, y.mensaje])));
+      else avisar({ titulo: p.titulo, texto: p.detalle });
+    } finally {
+      setEnviando(false);
+    }
+  };
   return (
     <Tarjeta titulo="Usuarios del portal">
       {!esAdmin ? (
@@ -201,6 +232,13 @@ function Usuarios({ esAdmin }: { esAdmin: boolean }) {
         <Cargando />
       ) : (
         <>
+          {puedeInvitar && (
+            <div className="fila" style={{ justifyContent: "flex-end" }}>
+              <button type="button" className="boton boton--chico boton--primario" aria-expanded={abierto} onClick={() => setAbierto((v) => !v)}>
+                Invitar
+              </button>
+            </div>
+          )}
           <div className="tabla-envoltura">
             <table className="tabla tabla--tarjetas" style={{ fontSize: "var(--t-xs)" }}>
               <thead>
@@ -220,13 +258,43 @@ function Usuarios({ esAdmin }: { esAdmin: boolean }) {
                         {m.email} {m.invitacionPendiente && <Etiqueta tono="ambar">Invitación pendiente</Etiqueta>}
                       </p>
                     </td>
-                    <td>{ROL_CLIENTE[m.rol] ?? m.rol}</td>
+                    <td data-etiqueta="Permiso">{ROL_CLIENTE[m.rol] ?? m.rol}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <p className="texto-xs texto-muted">Para dar acceso a alguien más de tu equipo o cambiar permisos, envíale los datos a tu equipo Inoo y lo hacemos por ti.</p>
+          {puedeInvitar && abierto && (
+            <form aria-label="Invitar a tu equipo" className="pila" style={{ gap: 12 }} onSubmit={(e) => void invitar(e)}>
+              <div className="campo">
+                <label htmlFor="inv-nombre">Nombre</label>
+                <div className="entrada"><input id="inv-nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} autoComplete="off" required /></div>
+                {errores.nombre && <p className="texto-xs" role="alert" style={{ color: "var(--c-alerta)" }}>{errores.nombre}</p>}
+              </div>
+              <div className="campo">
+                <label htmlFor="inv-email">Correo</label>
+                <div className="entrada"><input id="inv-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" required /></div>
+                {errores.email && <p className="texto-xs" role="alert" style={{ color: "var(--c-alerta)" }}>{errores.email}</p>}
+              </div>
+              <div className="campo">
+                <label htmlFor="inv-rol">Permiso</label>
+                <select id="inv-rol" className="input" value={rol} onChange={(e) => setRol(e.target.value as "APROBADOR" | "LECTOR")}>
+                  {(Object.keys(PERMISO_INVITABLE) as ("APROBADOR" | "LECTOR")[]).map((x) => <option key={x} value={x}>{PERMISO_INVITABLE[x]}</option>)}
+                </select>
+                {errores.rol && <p className="texto-xs" role="alert" style={{ color: "var(--c-alerta)" }}>{errores.rol}</p>}
+              </div>
+              <p className="texto-xs texto-muted">Le llega un correo para crear su contraseña. Todavía no ve los proyectos compartidos: eso lo activa tu equipo Inoo. No puedes quitar accesos ni nombrar a otro administrador.</p>
+              <div className="fila" style={{ gap: 10, flexWrap: "wrap" }}>
+                <button className="boton boton--primario" disabled={enviando || !nombre.trim() || !email.trim()}>Enviar invitación</button>
+                <button type="button" className="boton" onClick={() => { setAbierto(false); setErrores({}); }}>Cancelar</button>
+              </div>
+            </form>
+          )}
+          <p className="texto-xs texto-muted">
+            {puedeInvitar
+              ? "Puedes invitar a tu equipo como aprobador o solo lectura. Para quitar un acceso o cambiar un permiso, escríbele a tu equipo Inoo."
+              : "Desde esta vista no se invitan usuarios. Quien administra la cuenta lo hace desde su sesión."}
+          </p>
         </>
       )}
     </Tarjeta>

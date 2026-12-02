@@ -436,6 +436,10 @@ function autenticar(req: Request): Ctx {
   const id = token.startsWith("demo.") ? token.slice(5) : null;
   const usuario = E.usuarios.find((u) => u.id === id && u.activo !== false);
   if (!usuario) throw new ErrorApi(401, "NO_AUTENTICADO", "Inicia sesión para continuar");
+  // El primer ingreso cierra las invitaciones pendientes (igual que el backend real, migración 0015).
+  if (usuario.tipo === "CLIENTE") {
+    for (const m of E.miembros) if (m.usuarioId === usuario.id) m.invitacionPendiente = false;
+  }
   const enNombreDe = req.headers.get("x-en-nombre-de");
   if (enNombreDe && usuario.tipo === "EQUIPO") {
     // Solo las cuentas que la persona ve completas o donde tiene proyectos.
@@ -3203,18 +3207,35 @@ ruta("GET", "/clientes/:id/miembros", (ctx, p) => {
   exigirRol(ctx, p.id, ["EQUIPO", "ADMIN_CLIENTE"]);
   return { datos: E.miembros.filter((m) => m.clienteId === p.id).map(miembroVista) };
 });
+/** true solo si quien llama es un ADMIN_CLIENTE de esa cuenta, no el equipo ni «ver como cliente». */
+function invitaComoAdminCliente(ctx: Ctx, clienteId: string) {
+  return !ctx.esServicio && !ctx.esEquipo && !ctx.enNombreDe && ctx.usuario.tipo === "CLIENTE" && rolEn(ctx, clienteId) === "ADMIN_CLIENTE";
+}
+
+/** Un administrador de la cuenta no jala cuentas del equipo, invitados de tablero ni gente de otra empresa. */
+function impedirCuentaAjena(usuarioId: string, clienteId: string) {
+  const u = E.usuarios.find((x) => x.id === usuarioId);
+  if (u?.activo === false) throw new ErrorApi(409, "USUARIO_INACTIVO", "Esa cuenta está desactivada", "Escríbele a tu equipo Inoo.");
+  if (u?.tipo !== "CLIENTE") throw new ErrorApi(409, "CORREO_NO_DISPONIBLE", "Ese correo ya se usa en el portal", "Pídele a tu equipo Inoo que lo vincule.");
+  if (E.miembros.some((m) => m.usuarioId === usuarioId && m.clienteId !== clienteId)) {
+    throw new ErrorApi(409, "CORREO_DE_OTRA_CUENTA", "Esa persona ya pertenece a otra cuenta", "Pídele a tu equipo Inoo que la sume a la tuya.");
+  }
+}
+
 ruta("POST", "/clientes/:id/miembros", async (ctx, p, _q, req) => {
   accesoCliente(ctx, p.id, true);
-  exigirRol(ctx, p.id, ["ACCOUNT_MANAGER", "ADMIN"]);
+  const comoCliente = invitaComoAdminCliente(ctx, p.id);
+  if (!comoCliente) exigirRol(ctx, p.id, ["ACCOUNT_MANAGER", "ADMIN"]);
   const b = await cuerpo<{ email?: string; nombre?: string; rol?: D.RolCliente }>(req);
   const errores: { campo: string; mensaje: string }[] = [];
   const email = (b.email ?? "").trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) errores.push({ campo: "email", mensaje: "Escribe un correo válido" });
   if (!b.nombre?.trim()) errores.push({ campo: "nombre", mensaje: "Escribe el nombre" });
   if (!b.rol || !["ADMIN_CLIENTE", "APROBADOR", "LECTOR"].includes(b.rol)) errores.push({ campo: "rol", mensaje: "Elige un rol" });
+  else if (comoCliente && b.rol === "ADMIN_CLIENTE") errores.push({ campo: "rol", mensaje: "Puedes invitar como aprobador o solo lectura. Otro administrador lo da de alta el equipo de Inoo." });
   if (errores.length) throw new ErrorApi(422, "VALIDACION", "Revisa los campos marcados", undefined, errores);
   let u = E.usuarios.find((x) => x.email.toLowerCase() === email);
-  if (u?.tipo === "EQUIPO") throw new ErrorApi(409, "USUARIO_DE_EQUIPO", "Ese correo pertenece al equipo de Inoo");
+  if (u?.tipo === "EQUIPO" || u?.tipo === "SERVICIO") throw new ErrorApi(409, "USUARIO_DE_EQUIPO", "Ese correo pertenece al equipo de Inoo");
   if (u && E.miembros.some((m) => m.clienteId === p.id && m.usuarioId === u!.id)) throw new ErrorApi(409, "YA_ES_MIEMBRO", "Esa persona ya tiene acceso a esta cuenta");
   if (!u) {
     // En producción se crea en el pool de clientes de Cognito, que envía la invitación.
@@ -3222,6 +3243,7 @@ ruta("POST", "/clientes/:id/miembros", async (ctx, p, _q, req) => {
     u = { id: nuevoId(1), nombre, email, cargo: null, iniciales: nombre.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase(), tipo: "CLIENTE", rolEquipo: null, area: null, claveDemo: "" };
     E.usuarios.push(u);
   }
+  if (comoCliente) impedirCuentaAjena(u.id, p.id);
   const m = { clienteId: p.id, usuarioId: u.id, rol: b.rol!, invitacionPendiente: true };
   E.miembros.push(m);
   registrarCorreo(email, `${ctx.usuario.nombre} te invitó al portal de ${E.clientes.find((c) => c.id === p.id)!.nombre}`, "miembro.invitado");
