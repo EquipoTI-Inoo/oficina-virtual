@@ -366,7 +366,7 @@ test("usuarios: la administradora invita a su gente y quien solo lee no", async 
   await expect(form.getByLabel("Permiso").locator("option")).toHaveText(["Aprueba entregables", "Solo lectura"]);
   await form.getByLabel("Permiso").selectOption({ label: "Aprueba entregables" });
   await form.getByRole("button", { name: "Enviar invitación" }).click();
-  await expect(page.getByText("Rosa Paz")).toBeVisible();
+  await expect(page.getByText("Rosa Paz", { exact: true })).toBeVisible();
   await expect(page.getByText("Invitación pendiente")).toBeVisible();
   await expect(page.getByText("Aprueba entregables").first()).toBeVisible();
 
@@ -756,6 +756,58 @@ test("tableros (17 nov): una invitada de afuera crea su cuenta con el enlace y s
   await expect(ana.getByRole("heading", { name: "Tableros compartidos contigo" })).toBeVisible({ timeout: 20_000 });
   await expect(ana.locator(".tarjeta-tablero")).toHaveCount(1);
   await ana.close();
+});
+
+test("tableros (2 dic, Ernesto): reordenar grupos, el nuevo va primero y se contraen todos", async ({ page, browser, request }) => {
+  test.setTimeout(120_000);
+  await reiniciar(request);
+  await entrarComo(page, "equipo");
+  await page.goto("/equipo/proyectos/tableros/PROJ-MKT01");
+  const orden = () => page.locator("section.tablero-grupo").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
+  await expect.poll(orden, { timeout: 30_000 }).toEqual(["Grupo Octubre", "Grupo Noviembre"]);
+  await page.getByRole("tab", { name: /Para el cliente/ }).click();
+  await expect(page.getByText("Es un proyecto interno de Inoo")).toBeVisible();
+  await page.getByRole("tab", { name: "Tablero", exact: true }).click();
+  await page.getByRole("button", { name: "Nuevo grupo" }).click();
+  await expect.poll(orden, { timeout: 20_000 }).toEqual(["Grupo Nuevo grupo", "Grupo Octubre", "Grupo Noviembre"]);
+  await page.getByRole("button", { name: "Contraer grupos" }).click();
+  await expect(page.locator(".tabla-tablero")).toHaveCount(0);
+  await page.getByRole("button", { name: "Desplegar grupos" }).click();
+  await expect(page.locator(".tabla-tablero").first()).toBeVisible();
+  await page.getByRole("button", { name: "Contraer grupos" }).click();
+  const asa = page.getByRole("button", { name: "Arrastrar el grupo Noviembre" });
+  const destino = page.getByRole("region", { name: "Grupo Nuevo grupo" });
+  await asa.scrollIntoViewIfNeeded();
+  const a = (await asa.boundingBox())!;
+  const d = (await destino.boundingBox())!;
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(d.x + 28, d.y + 14, { steps: 18 });
+  await page.mouse.up();
+  const reordenado = ["Grupo Noviembre", "Grupo Nuevo grupo", "Grupo Octubre"];
+  await expect.poll(orden, { timeout: 20_000 }).toEqual(reordenado);
+  await page.reload();
+  await expect.poll(orden, { timeout: 30_000 }).toEqual(reordenado);
+  await page.getByRole("button", { name: "Duplicar el grupo Octubre" }).click();
+  const dialogo = page.getByRole("dialog", { name: "Duplicar grupo" });
+  await dialogo.getByLabel("Nombre del grupo nuevo").fill("Copia de octubre");
+  await dialogo.getByRole("button", { name: "Duplicar", exact: true }).click();
+  await expect.poll(orden, { timeout: 20_000 }).toEqual(["Grupo Noviembre", "Grupo Nuevo grupo", "Grupo Octubre", "Grupo Copia de octubre"]);
+  await request.patch("/api/v1/tableros/PROJ-MKT01/miembros/EMP-003", {
+    headers: { authorization: "Bearer demo.00000000-0000-4000-8001-000000000003" },
+    data: { permiso: "LECTOR" },
+  });
+  const camila = await browser.newPage();
+  await entrarComo(camila, "operativo");
+  await camila.goto("/equipo/proyectos/tableros/PROJ-MKT01");
+  await expect.poll(() => camila.locator("section.tablero-grupo").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label"))), { timeout: 30_000 }).toEqual(["Grupo Noviembre", "Grupo Nuevo grupo", "Grupo Octubre", "Grupo Copia de octubre"]);
+  await expect(camila.getByRole("button", { name: /Arrastrar el grupo/ })).toHaveCount(0);
+  await expect(camila.getByRole("button", { name: "Nuevo grupo", exact: true })).toHaveCount(0);
+  await camila.getByRole("button", { name: "Contraer grupos" }).click();
+  await expect(camila.locator(".tabla-tablero")).toHaveCount(0);
+  await camila.getByRole("button", { name: "Desplegar grupos" }).click();
+  await expect(camila.locator(".tabla-tablero").first()).toBeVisible();
+  await camila.close();
 });
 
 test("tableros (16 nov): arrastrar una fila la cambia de lugar; la fila de totales cuenta los ítems", async ({ page }) => {

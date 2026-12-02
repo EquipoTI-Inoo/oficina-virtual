@@ -11,7 +11,7 @@
  */
 import { esNuevo } from "../dominio/novedades";
 import {
-  aplicarEstadoProyecto, aplicarGrupo, duplicarGrupo, nombreDuplicado, aplicarItem, aplicarSubitem, borrarGrupo, ESTADOS_PROYECTO_IW, columnasPersonalizadas, editaProyecto, itemVencido, nuevoProyecto, personasDelProyecto, resumenProyecto,
+  aplicarEstadoProyecto, aplicarGrupo, duplicarGrupo, moverGrupo as reordenarGrupo, nombreDuplicado, aplicarItem, aplicarSubitem, borrarGrupo, ESTADOS_PROYECTO_IW, columnasPersonalizadas, editaProyecto, itemVencido, nuevoProyecto, personasDelProyecto, resumenProyecto,
   validarGrupo, validarItem, validarSubitem, validarTableroNuevo, columnasDeSubitems, validarColumnasSubitems, veProyecto, type CambioItem, type ItemIW, type PersonaIW, type ProyectoIW, type TableroNuevo, fechasDelProyecto, aplicarEstructura, estructuraDe, type EstructuraTablero } from "../dominio/tableros";
 import { culminadoArchivado } from "../dominio/proyectos";
 import { alinearGruposConEtapas, etapaDeGrupo, type EtapaParaGrupo } from "../dominio/etapas-tablero";
@@ -893,6 +893,15 @@ export function crearTableros(fallar: Fallar) {
     crearGrupo: (id: string, yo: Yo, b: { nombre?: unknown; color?: unknown }) => cambiar(id, yo, (p) => {
       validar(validarGrupo(b, true));
       aplicarGrupo(p, b, null);
+    }),
+    /** 2 dic (Ernesto): el orden queda en el arreglo de grupos de InooWork, así que la app y el celular lo ven igual. */
+    moverGrupo: (id: string, grupoId: string, yo: Yo, b: { antesDe?: unknown }) => cambiar(id, yo, (p) => {
+      if (!(p.groups ?? []).some((g) => g.id === grupoId)) throw fallar(404, "NO_ENCONTRADO", "No encontramos ese grupo");
+      const antesDe = b.antesDe === undefined ? null : b.antesDe;
+      if (antesDe !== null && (typeof antesDe !== "string" || antesDe === grupoId || !(p.groups ?? []).some((g) => g.id === antesDe))) {
+        validar([{ campo: "antesDe", mensaje: "Ese grupo no está en el proyecto" }]);
+      }
+      reordenarGrupo(p, grupoId, antesDe as string | null);
     }),
     cambiarGrupo: (id: string, grupoId: string, yo: Yo, b: { nombre?: unknown; color?: unknown }) => cambiar(id, yo, (p) => {
       if (!(p.groups ?? []).some((g) => g.id === grupoId)) throw fallar(404, "NO_ENCONTRADO", "No encontramos ese grupo");

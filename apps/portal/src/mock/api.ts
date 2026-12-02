@@ -2272,6 +2272,10 @@ ruta("POST", "/tableros/:id/grupos/:grupo/duplicar", async (ctx, p, _q, req) => 
   soloEquipo(ctx);
   return TABLEROS.duplicarGrupo(p.id, p.grupo, yoTablero(ctx), (await cuerpo<Record<string, unknown>>(req)) ?? {});
 });
+ruta("POST", "/tableros/:id/grupos/:grupo/mover", async (ctx, p, _q, req) => {
+  soloEquipo(ctx);
+  return TABLEROS.moverGrupo(p.id, p.grupo, yoTablero(ctx), (await cuerpo<{ antesDe?: unknown }>(req)) ?? {});
+});
 ruta("POST", "/tableros/:id/grupos", async (ctx, p, _q, req) => {
   soloEquipo(ctx);
   return TABLEROS.crearGrupo(p.id, yoTablero(ctx), await cuerpo<Record<string, unknown>>(req));

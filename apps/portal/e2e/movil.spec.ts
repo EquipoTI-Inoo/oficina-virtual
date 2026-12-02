@@ -23,8 +23,37 @@ test("móvil: la administradora invita sin salirse de la pantalla", async ({ pag
   await form.getByLabel("Nombre").fill("Rosa Paz");
   await correo.fill("rosa.movil@casaoliva.pe");
   await form.getByRole("button", { name: "Enviar invitación" }).click();
-  await expect(page.getByText("Rosa Paz")).toBeVisible();
+  await expect(page.getByText("Rosa Paz", { exact: true })).toBeVisible();
   await expect(page.getByText("Invitación pendiente")).toBeVisible();
+});
+
+test("móvil: los grupos se reordenan, el nuevo queda primero y se contraen todos", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  await reiniciar(request);
+  await entrarComo(page, "equipo");
+  await page.goto("/equipo/proyectos/tableros/PROJ-MKT01");
+  const orden = () => page.locator("section.tablero-grupo").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
+  await expect.poll(orden, { timeout: 30_000 }).toEqual(["Grupo Octubre", "Grupo Noviembre"]);
+  await page.getByRole("button", { name: "Nuevo grupo" }).click();
+  await expect.poll(orden, { timeout: 20_000 }).toEqual(["Grupo Nuevo grupo", "Grupo Octubre", "Grupo Noviembre"]);
+  await page.getByRole("button", { name: "Contraer grupos" }).click();
+  await expect(page.locator(".tabla-tablero")).toHaveCount(0);
+  const asa = page.getByRole("button", { name: "Arrastrar el grupo Noviembre" });
+  const destino = page.getByRole("region", { name: "Grupo Nuevo grupo" });
+  await asa.scrollIntoViewIfNeeded();
+  const a = (await asa.boundingBox())!;
+  const d = (await destino.boundingBox())!;
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(d.x + 28, d.y + 14, { steps: 18 });
+  await page.mouse.up();
+  const reordenado = ["Grupo Noviembre", "Grupo Nuevo grupo", "Grupo Octubre"];
+  await expect.poll(orden, { timeout: 20_000 }).toEqual(reordenado);
+  await page.reload();
+  await expect.poll(orden, { timeout: 30_000 }).toEqual(reordenado);
+  await page.getByRole("button", { name: "Contraer grupos" }).click();
+  await page.getByRole("button", { name: "Desplegar grupos" }).click();
+  await expect(page.locator(".tabla-tablero").first()).toBeVisible();
 });
 
 test("móvil: menú lateral y proyectos en una columna", async ({ page, request }) => {

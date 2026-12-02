@@ -4,7 +4,7 @@
  * su propio estilo y guarda cada cambio por la API de InooWork (src/servidor/tableros.ts). Vistas: tabla
  * (grupos, ítems y subítems, como Monday), kanban, calendario, línea de tiempo y gráfico.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type CSSProperties, type DragEvent, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type CSSProperties, type DragEvent, type FormEvent, type KeyboardEvent as Tecla, type PointerEvent as Puntero, type ReactNode } from "react";
 import { LuArrowDown, LuArrowLeft, LuArrowRight, LuArrowUp, LuArrowUpDown, LuChevronDown, LuChevronLeft, LuChevronRight, LuCopy, LuEllipsis, LuGripVertical, LuLock, LuMessageSquare, LuPlus, LuTrash2, LuX, LuPencil } from "react-icons/lu";
 import { PanelItem } from "./panel-item";
 import { NuevoServicio, ProyectoEquipo } from "./proyecto-equipo";
@@ -665,6 +665,14 @@ function VistaTabla({ t, items, cambiar, editable, abrir, conteo, ultimas, nuevo
   const perfil = useConsulta<S<"PerfilProyecto">>(t.servicioId && !t.soyInvitado && t.grupos.some((g) => g.etapaId) ? `/servicios-contratados/${t.servicioId}` : null);
   const [abiertos, setAbiertos] = useState<Set<string>>(new Set());
   const [plegados, setPlegados] = useState<Set<string>>(new Set());
+  const [arrastrandoGrupo, setArrastrandoGrupo] = useState<string | null>(null);
+  const [sobreGrupo, setSobreGrupo] = useState<string | null>(null);
+  const [verGrupoNuevo, setVerGrupoNuevo] = useState(false);
+  useEffect(() => {
+    if (!verGrupoNuevo) return;
+    setVerGrupoNuevo(false);
+    document.querySelector(".tablero-grupo")?.scrollIntoView({ block: "nearest" });
+  }, [verGrupoNuevo]);
   // 25 nov (Ernesto): la columna nueva puede ir a un lado de otra (clic derecho); `undefined` = al final.
   const [biblioteca, setBiblioteca] = useState<false | { antesDe?: string | null }>(false);
   const [menuCol, setMenuCol] = useState<{ x: number; y: number; col: Tablero["columnas"][number] } | null>(null);
@@ -678,7 +686,9 @@ function VistaTabla({ t, items, cambiar, editable, abrir, conteo, ultimas, nuevo
     return n;
   };
   const item = (i: Item, b: Record<string, unknown>) => cambiar(`/items/${i.id}`, "PATCH", b);
-  const nuevoGrupo = () => cambiar("/grupos", "POST", { nombre: "Nuevo grupo", color: COLORES_GRUPO[t.grupos.length % COLORES_GRUPO.length] });
+  const nuevoGrupo = async () => {
+    if (await cambiar("/grupos", "POST", { nombre: "Nuevo grupo", color: COLORES_GRUPO[t.grupos.length % COLORES_GRUPO.length] })) setVerGrupoNuevo(true);
+  };
   // 30 nov (Arleth): duplicar un grupo con sus filas.
   const [duplicando, setDuplicando] = useState<{ id: string; nombre: string } | null>(null);
   const borrarGrupo = async (g: Tablero["grupos"][number]) => {
@@ -710,6 +720,48 @@ function VistaTabla({ t, items, cambiar, editable, abrir, conteo, ultimas, nuevo
     setSobre(null);
     if (!id || id === antesDe) return;
     void cambiar(`/items/${id}/mover`, "POST", { grupoId, antesDe });
+  };
+  // 2 dic (Ernesto): arrastrar el grupo. El orden se guarda en InooWork (el mismo arreglo que ve la app y el celular).
+  const arrastrarGrupo = (e: Puntero<HTMLElement>, grupoId: string) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setArrastrandoGrupo(grupoId);
+    document.body.classList.add("arrastrando-grupo");
+    let ultimo: string | null = null;
+    const destinoDe = (ev: globalThis.PointerEvent) => document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>("[data-grupo-id]")?.dataset.grupoId ?? null;
+    const mover = (ev: globalThis.PointerEvent) => {
+      if (ev.clientY < 72) window.scrollBy(0, -18);
+      else if (ev.clientY > window.innerHeight - 72) window.scrollBy(0, 18);
+      const dest = destinoDe(ev);
+      if (dest !== ultimo) { ultimo = dest; setSobreGrupo(dest); }
+    };
+    const terminar = (ev: globalThis.PointerEvent) => {
+      window.removeEventListener("pointermove", mover);
+      window.removeEventListener("pointerup", terminar);
+      window.removeEventListener("pointercancel", terminar);
+      document.body.classList.remove("arrastrando-grupo");
+      const dest = ev.type === "pointercancel" ? null : (destinoDe(ev) ?? ultimo);
+      setArrastrandoGrupo(null);
+      setSobreGrupo(null);
+      if (!dest || dest === grupoId) return;
+      const ids = t.grupos.map((g) => g.id);
+      const i = ids.indexOf(grupoId);
+      const antesDe = dest === "__fin" ? null : dest;
+      if (antesDe === null ? i === ids.length - 1 : ids[i + 1] === antesDe) return;
+      void cambiar(`/grupos/${encodeURIComponent(grupoId)}/mover`, "POST", { antesDe });
+    };
+    window.addEventListener("pointermove", mover);
+    window.addEventListener("pointerup", terminar);
+    window.addEventListener("pointercancel", terminar);
+  };
+  const moverGrupoConTeclado = (e: Tecla<HTMLElement>, grupoId: string) => {
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    e.preventDefault();
+    const ids = t.grupos.map((g) => g.id);
+    const i = ids.indexOf(grupoId);
+    if (e.key === "ArrowUp" && i > 0) void cambiar(`/grupos/${encodeURIComponent(grupoId)}/mover`, "POST", { antesDe: ids[i - 1] });
+    if (e.key === "ArrowDown" && i >= 0 && i < ids.length - 1) void cambiar(`/grupos/${encodeURIComponent(grupoId)}/mover`, "POST", { antesDe: ids[i + 2] ?? null });
   };
   const sobreEn = (clave: string) => (e: DragEvent) => { if (arrastrado) { e.preventDefault(); if (sobre !== clave) setSobre(clave); } };
   const secciones = useMemo(() => seccionesDe(t, items, agrupar), [t, items, agrupar]);
@@ -786,6 +838,14 @@ function VistaTabla({ t, items, cambiar, editable, abrir, conteo, ultimas, nuevo
         </div>
         {Object.keys(altos).length > 0 && <button className="boton boton--chico" onClick={() => setAltos(() => ({}))}>Igualar filas</button>}
         {estructura && <ColumnasEnSubitems t={t} cambiar={cambiar} />}
+        {agrupar === "GRUPO" && secciones.length > 0 && (
+          <button type="button" className="boton boton--chico" onClick={() => {
+            const ids = secciones.map((g) => g.id);
+            setPlegados(ids.every((id) => plegados.has(id)) ? new Set() : new Set(ids));
+          }}>
+            {secciones.every((g) => plegados.has(g.id)) ? "Desplegar grupos" : "Contraer grupos"}
+          </button>
+        )}
         {orden && <button className="boton boton--chico" onClick={() => setOrden(null)}>Quitar orden</button>}
       </div>
       {secciones.map((g) => {
@@ -794,8 +854,14 @@ function VistaTabla({ t, items, cambiar, editable, abrir, conteo, ultimas, nuevo
         const real = g.real && agrupar === "GRUPO";
         const todos = estructura && suyos.length > 0 && suyos.every((i) => sel.has(i.id));
         return (
-          <section key={g.id} className="tablero-grupo" style={{ borderLeftColor: g.color }} aria-label={`Grupo ${g.nombre}`}>
-            <header className="fila" style={{ gap: 8, marginBottom: 6 }}>
+          <section key={g.id} className={`tablero-grupo${arrastrandoGrupo === g.id ? " tablero-grupo--arrastrando" : ""}${sobreGrupo === g.id && arrastrandoGrupo !== g.id ? " tablero-grupo--sobre" : ""}`} style={{ borderLeftColor: g.color }} aria-label={`Grupo ${g.nombre}`} data-grupo-id={real ? g.id : undefined}>
+            <header className="fila tablero-grupo-cabecera" style={{ gap: 8, marginBottom: 6 }}>
+              {estructura && real && (
+                <span className="asa-grupo" role="button" tabIndex={0} aria-label={`Arrastrar el grupo ${g.nombre}`} title="Arrastrar para reordenar. Flechas: subir o bajar" aria-keyshortcuts="ArrowUp ArrowDown"
+                  onPointerDown={(e) => arrastrarGrupo(e, g.id)} onKeyDown={(e) => moverGrupoConTeclado(e, g.id)}>
+                  <LuGripVertical size={14} />
+                </span>
+              )}
               <button className="boton-icono" aria-label={plegado ? `Mostrar ${g.nombre}` : `Ocultar ${g.nombre}`} aria-expanded={!plegado} onClick={() => setPlegados(alternar(plegados, g.id))} style={{ color: g.color }}>
                 <LuChevronDown size={16} style={{ transform: plegado ? "rotate(-90deg)" : undefined }} />
               </button>
@@ -952,6 +1018,9 @@ function VistaTabla({ t, items, cambiar, editable, abrir, conteo, ultimas, nuevo
           </section>
         );
       })}
+      {estructura && agrupar === "GRUPO" && arrastrandoGrupo && (
+        <div className={`grupo-soltar-fin${sobreGrupo === "__fin" ? " grupo-soltar-fin--sobre" : ""}`} data-grupo-id="__fin">Soltar al final</div>
+      )}
       {estructura && agrupar === "GRUPO" && (
         <button className="boton boton--chico" style={{ justifySelf: "start" }} onClick={() => void nuevoGrupo()}>
           <LuPlus size={14} /> Nuevo grupo

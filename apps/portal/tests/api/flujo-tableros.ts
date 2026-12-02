@@ -578,8 +578,9 @@ export function pruebasTableros(nombre: string, manejar: Manejador, reiniciar: (
       assert.deepEqual([subs[0].estado, subs[0].responsable.nombre], ["Completado", "Diego Castro"]);
       assert.equal((await llamar("DELETE", `/tableros/PROJ-MKT01/items/${item.id}/subitems/${sub.id}`, DIEGO)).json.items.find((i: any) => i.id === item.id).subitems.length, 0);
 
-      const g = (await llamar("POST", "/tableros/PROJ-MKT01/grupos", DIEGO, { nombre: "Diciembre" })).json.grupos.at(-1);
-      assert.equal(g.nombre, "Diciembre");
+      const creado = (await llamar("POST", "/tableros/PROJ-MKT01/grupos", DIEGO, { nombre: "Diciembre" })).json;
+      assert.equal(creado.grupos[0].nombre, "Diciembre", "el grupo nuevo queda al inicio");
+      const g = creado.grupos[0];
       await llamar("PATCH", `/tableros/PROJ-MKT01/items/${item.id}`, DIEGO, { grupoId: g.id });
       const sinGrupo = (await llamar("DELETE", `/tableros/PROJ-MKT01/grupos/${g.id}`, DIEGO)).json;
       assert.equal(sinGrupo.items.find((i: any) => i.id === item.id).grupoId, "g-mkt-mes", "sus ítems pasan al primer grupo");
@@ -588,6 +589,40 @@ export function pruebasTableros(nombre: string, manejar: Manejador, reiniciar: (
       assert.equal((await llamar("DELETE", `/tableros/PROJ-MKT01/items/${item.id}`, DIEGO)).json.items.some((i: any) => i.id === item.id), false);
       assert.equal((await llamar("POST", "/tableros/PROJ-OPS01/items", CAMILA, { nombre: "x", grupoId: "g-ops-1" })).status, 404, "Camila no es de Operaciones");
       assert.equal((await llamar("POST", "/tableros/PROJ-MKT01/items", ROSA, { nombre: "Revisar presupuesto", grupoId: "g-mkt-mes" })).status, 200, "el nivel ADMIN edita todo, como el admin de InooWork");
+    });
+
+    test("2 dic (Ernesto): el grupo nuevo va al inicio y el orden se guarda para todos", async () => {
+      await reiniciar();
+      const nombres = (t: { grupos: { nombre: string }[] }) => t.grupos.map((g) => g.nombre);
+      const de = (t: { items: { id: string; grupoId: string }[] }, grupoId: string) => t.items.filter((i) => i.grupoId === grupoId).map((i) => i.id).sort();
+      const inicial = (await llamar("GET", "/tableros/PROJ-MKT01", DIEGO)).json;
+      assert.deepEqual(nombres(inicial), ["Octubre", "Noviembre"]);
+      const filasOctubre = de(inicial, "g-mkt-mes");
+
+      const creado = (await llamar("POST", "/tableros/PROJ-MKT01/grupos", DIEGO, { nombre: "Diciembre" })).json;
+      assert.deepEqual(nombres(creado), ["Diciembre", "Octubre", "Noviembre"]);
+      const dic = creado.grupos[0].id;
+      assert.equal((await llamar("POST", "/tableros/PROJ-MKT01/grupos/g-mkt-sig/mover", VALERIA, { antesDe: dic })).status, 403, "un cliente no reordena");
+      assert.equal((await llamar("POST", "/tableros/PROJ-DIS01/grupos/g-dis-1/mover", DIEGO, { antesDe: null })).status, 404, "quien no está en el proyecto");
+      assert.equal((await llamar("POST", "/tableros/PROJ-MKT01/grupos/no-existe/mover", DIEGO, { antesDe: null })).status, 404);
+      assert.equal((await llamar("POST", "/tableros/PROJ-MKT01/grupos/g-mkt-mes/mover", DIEGO, { antesDe: "no" })).status, 422);
+      assert.equal((await llamar("POST", "/tableros/PROJ-MKT01/grupos/g-mkt-mes/mover", DIEGO, { antesDe: "g-mkt-mes" })).status, 422, "no antes de sí mismo");
+
+      const movido = (await llamar("POST", "/tableros/PROJ-MKT01/grupos/g-mkt-sig/mover", CAMILA, { antesDe: dic })).json;
+      assert.deepEqual(nombres(movido), ["Noviembre", "Diciembre", "Octubre"], "una miembro lo mueve y queda para todos");
+      assert.deepEqual(de(movido, "g-mkt-mes"), filasOctubre, "las filas no cambian de grupo");
+      const alFinal = (await llamar("POST", `/tableros/PROJ-MKT01/grupos/${dic}/mover`, DIEGO, { antesDe: null })).json;
+      assert.deepEqual(nombres(alFinal), ["Noviembre", "Octubre", "Diciembre"]);
+      assert.deepEqual(nombres((await llamar("GET", "/tableros/PROJ-MKT01", CAMILA)).json), nombres(alFinal), "otra persona ve el mismo orden");
+
+      await llamar("PATCH", "/tableros/PROJ-MKT01/miembros/EMP-003", DIEGO, { permiso: "LECTOR" });
+      assert.equal((await llamar("POST", "/tableros/PROJ-MKT01/grupos/g-mkt-mes/mover", CAMILA, { antesDe: null })).status, 403, "un lector no reordena");
+      assert.deepEqual(nombres((await llamar("GET", "/tableros/PROJ-MKT01", CAMILA)).json), nombres(alFinal), "sí lo ve");
+
+      const dup = (await llamar("POST", "/tableros/PROJ-MKT01/grupos/g-mkt-mes/duplicar", DIEGO, { nombre: "Copia de octubre" })).json;
+      const i = dup.grupos.findIndex((g: { id: string }) => g.id === "g-mkt-mes");
+      assert.equal(dup.grupos[i + 1].nombre, "Copia de octubre", "duplicar sigue quedando justo debajo");
+      assert.notEqual(dup.grupos[0].nombre, "Copia de octubre");
     });
 
     test("crear un proyecto: plantilla de InooWork, quien lo crea es líder y los miembros lo ven", async () => {

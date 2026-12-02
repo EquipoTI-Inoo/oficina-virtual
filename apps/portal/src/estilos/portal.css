@@ -2487,6 +2487,15 @@ button.cuenta { cursor: pointer; }
 .tablero-tarjeta { display: grid; gap: 8px; padding: 16px 18px; border-top: 4px solid; color: inherit; text-decoration: none; }
 .tablero-tarjeta:hover { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08); }
 .tablero-grupo { border-left: 4px solid; padding-left: 10px; }
+.tablero-grupo-cabecera { flex-wrap: wrap; }
+.tablero-grupo--arrastrando { opacity: 0.45; }
+.tablero-grupo--sobre { box-shadow: inset 0 3px 0 var(--c-primario); }
+.asa-grupo { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; min-height: 28px; color: var(--c-tenue); cursor: grab; touch-action: none; border-radius: var(--r-sm); }
+.asa-grupo:hover { color: var(--c-tinta); background: var(--c-fondo); }
+.asa-grupo:active { cursor: grabbing; }
+body.arrastrando-grupo { user-select: none; cursor: grabbing; }
+.grupo-soltar-fin { margin: 2px 0 8px; padding: 8px 12px; border: 1px dashed var(--c-borde-fuerte); border-radius: var(--r-sm); color: var(--c-muted); font-size: var(--t-xs); }
+.grupo-soltar-fin--sobre { border-color: var(--c-primario); background: var(--c-primario-suave); color: var(--c-tinta); }
 .tablero-grupo-nombre { font-weight: 700; font-size: var(--t-md); }
 .tablero-grupo-nombre .celda-texto { color: inherit; font-weight: 700; font-size: var(--t-md); }
 /* 26 nov: «Etapa 2 · Arquitectura y benchmark» entra completo. */
@@ -2599,7 +2608,7 @@ button.etiqueta-version { cursor: pointer; }
 /* En el celular: campos de 16 px (si no, iPhone acerca la pantalla al tocarlos) y botones cómodos para el dedo. */
 @media (max-width: 768px) {
   .input, .entrada input, .entrada textarea, .entrada select, select.input, textarea.input, .celda-texto, .celda-select, .celda-fecha { font-size: var(--t-lg); }
-  .boton-icono { min-width: 40px; min-height: 40px; }
+  .boton-icono, .asa-grupo { min-width: 40px; min-height: 40px; }
   .boton, .chip { min-height: 40px; }
 }
 
