@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { manejarSolicitud, reiniciarMock } from "../../src/mock/api";
 import { crearLlamar, DIEGO, VALERIA } from "./flujo-piezas";
+import { uid } from "../../src/mock/datos";
 import { aprobar, canjearCodigo, emitirRenovacion, leerRenovacion, metadatos, registrarCliente, revisarAutorizacion } from "../../src/servidor/oauth-mcp";
 import { atenderMcp, type Llamar } from "../../src/servidor/mcp-remoto";
 
@@ -81,6 +82,22 @@ test("MCP: herramientas con la sesión de la persona", async () => {
   const cambiado = (await usar("cambiar_fila", { proyectoId: "PROJ-OPS01", filaId: fila.id, estado: "Completado" })).datos;
   assert.equal(cambiado.grupos.flatMap((g: any) => g.filas).find((f: any) => f.id === fila.id).estado, "Completado");
   assert.equal((await usar("comentar_fila", { proyectoId: "PROJ-OPS01", filaId: fila.id, texto: "Listo" })).error, false);
+  // 2 dic (Ernesto): columnas personalizadas por su nombre, archivos de la fila y sus comentarios.
+  const ADMIN = `demo.${uid(1, 4)}`;
+  const conCols = (await llamar("POST", "/tableros/PROJ-OPS01/columnas", ADMIN, { tipo: "text", nombre: "Boceto/Guión" })).json;
+  const colArch = (await llamar("POST", "/tableros/PROJ-OPS01/columnas", ADMIN, { tipo: "file", nombre: "Pieza" })).json.columnas.find((c: any) => c.tipo === "file").id;
+  assert.ok(conCols.columnas.some((c: any) => c.nombre === "Boceto/Guión"));
+  const conValor = (await usar("cambiar_fila", { proyectoId: "PROJ-OPS01", filaId: fila.id, columnas: { "boceto/guión": "Listo para revisar" } })).datos;
+  assert.equal(conValor.grupos.flatMap((g: any) => g.filas).find((f: any) => f.id === fila.id).columnas["Boceto/Guión"], "Listo para revisar");
+  const mal = await usar("cambiar_fila", { proyectoId: "PROJ-OPS01", filaId: fila.id, columnas: { "No existe": "x" } });
+  assert.ok(mal.error && /No hay una columna «No existe»/.test(mal.datos));
+  const subida = (await llamar("POST", `/tableros/PROJ-OPS01/items/${fila.id}/columnas/${colArch}/archivos`, DIEGO, { nombre: "post.png", mime: "image/png", base64: Buffer.from("x").toString("base64") })).json;
+  const archivoId = subida.items.find((i: any) => i.id === fila.id).datos[colArch][0].id;
+  await llamar("POST", `/tableros/PROJ-OPS01/archivos/${archivoId}/comentarios`, DIEGO, { texto: "Subir el logo", version: 1, x: 40, y: 20 });
+  const conArchivo = (await usar("proyecto", { proyectoId: "PROJ-OPS01" })).datos.grupos.flatMap((g: any) => g.filas).find((f: any) => f.id === fila.id);
+  assert.deepEqual(conArchivo.archivos.map((x: any) => [x.nombre, x.columna]), [["post.png", "Pieza"]]);
+  const coms = (await usar("comentarios_archivo", { proyectoId: "PROJ-OPS01", archivoId })).datos;
+  assert.ok(JSON.stringify(coms).includes("Subir el logo"));
   const sinPermiso = await usar("proyecto", { proyectoId: "PROJ-DIS01" });
   assert.equal(sinPermiso.error, true, "un proyecto que no ve, tampoco por la IA");
   assert.ok(((await atenderMcp({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "no_existe" } }, como)) as any).error);

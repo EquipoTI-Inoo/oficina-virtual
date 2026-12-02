@@ -33,8 +33,29 @@ type Tablero = {
   id: string; nombre: string; cliente: string | null; estado: string | null; servicioId: string | null;
   grupos: { id: string; nombre: string; etapaId?: string | null }[];
   personas: { id: string; nombre: string }[];
-  items: { id: string; nombre: string; estado: string; grupoId: string; fecha: string | null; vencido: boolean; responsable: { id: string; nombre: string } | null; notas: string; subitems: { id: string; nombre: string; estado: string }[] }[];
+  columnas: { id: string; nombre: string; tipo: string }[];
+  items: {
+    id: string; nombre: string; estado: string; grupoId: string; fecha: string | null; vencido: boolean; responsable: { id: string; nombre: string } | null; notas: string;
+    valores?: Record<string, string | number>; datos?: Record<string, unknown>;
+    subitems: { id: string; nombre: string; estado: string }[];
+  }[];
 };
+
+/** 2 dic (Ernesto): las columnas personalizadas de una fila, por su nombre, y sus archivos (con el id para leer sus comentarios). */
+function columnasDe(t: Tablero, i: Tablero["items"][number]) {
+  const columnas: Record<string, string | number> = {};
+  const archivos: { id: string; nombre: string; version: number; columna: string }[] = [];
+  for (const c of t.columnas ?? []) {
+    if (c.tipo === "file") {
+      const xs = (i.datos?.[c.id] ?? []) as { id?: string; nombre?: string; version?: number }[];
+      if (Array.isArray(xs)) for (const a of xs) if (a?.id) archivos.push({ id: a.id, nombre: a.nombre ?? "archivo", version: a.version ?? 1, columna: c.nombre });
+      continue;
+    }
+    const v = i.valores?.[c.id];
+    if (v !== undefined && v !== "") columnas[c.nombre] = v;
+  }
+  return { ...(Object.keys(columnas).length ? { columnas } : {}), ...(archivos.length ? { archivos } : {}) };
+}
 
 /** Un tablero en corto: lo que una IA necesita para entenderlo y actuar (sin columnas ni configuración). */
 function resumenTablero(t: Tablero) {
@@ -46,6 +67,7 @@ function resumenTablero(t: Tablero) {
       filas: t.items.filter((i) => i.grupoId === g.id).map((i) => ({
         id: i.id, nombre: i.nombre, estado: i.estado, responsable: i.responsable?.nombre ?? null, fecha: i.fecha, vencida: i.vencido,
         ...(i.notas ? { notas: i.notas.slice(0, 300) } : {}),
+        ...columnasDe(t, i),
         ...(i.subitems.length ? { subitems: i.subitems.map((s) => ({ id: s.id, nombre: s.nombre, estado: s.estado })) } : {}),
       })),
     })),
@@ -84,10 +106,17 @@ export const HERRAMIENTAS: Herramienta[] = [
   },
   {
     name: "proyecto",
-    description: "Un proyecto (tablero) con sus grupos y filas: estado, responsable, fecha y subítems. Usa los ids que devuelve para crear o cambiar filas.",
+    description: "Un proyecto (tablero) con sus grupos y filas: estado, responsable, fecha, columnas personalizadas (por nombre), archivos y subítems. Usa los ids que devuelve para crear o cambiar filas o leer los comentarios de un archivo.",
     inputSchema: { type: "object", properties: { proyectoId: texto("Id del proyecto (de «proyectos»)") }, required: ["proyectoId"] },
     annotations: { readOnlyHint: true },
     run: async (a, l) => resumenTablero((await pedir(l, "GET", `/tableros/${enc(String(a.proyectoId))}`)) as Tablero),
+  },
+  {
+    name: "comentarios_archivo",
+    description: "Los comentarios de un archivo de una fila (diseños, videos), con su versión y, si los hay, el punto marcado sobre la imagen (x, y en %) o el segundo del video. El id del archivo sale de «proyecto» (archivos de cada fila).",
+    inputSchema: { type: "object", properties: { proyectoId: texto("Id del proyecto"), archivoId: texto("Id del archivo") }, required: ["proyectoId", "archivoId"] },
+    annotations: { readOnlyHint: true },
+    run: (a, l) => pedir(l, "GET", `/tableros/${enc(String(a.proyectoId))}/archivos/${enc(String(a.archivoId))}/comentarios`),
   },
   {
     name: "conversacion_fila",
@@ -113,15 +142,32 @@ export const HERRAMIENTAS: Herramienta[] = [
   },
   {
     name: "cambiar_fila",
-    description: `Cambia una fila: nombre, estado (${ESTADOS.join(", ")}), fecha (AAAA-MM-DD o null), responsableId (o null), notas o grupoId (moverla de grupo). Solo manda lo que cambia.`,
+    description: `Cambia una fila: nombre, estado (${ESTADOS.join(", ")}), fecha (AAAA-MM-DD o null), responsableId (o null), notas, grupoId (moverla de grupo) o columnas personalizadas por su nombre (p. ej. {"Aprobación Marketing (grilla)": "Aprobado"}; para un estado o etiqueta, una de sus opciones). Solo manda lo que cambia.`,
     inputSchema: {
       type: "object",
-      properties: { proyectoId: texto("Id del proyecto"), filaId: texto("Id de la fila"), nombre: { type: "string" }, estado: { type: "string", enum: ESTADOS }, fecha: { type: ["string", "null"] }, responsableId: { type: ["string", "null"] }, notas: { type: "string" }, grupoId: { type: "string" } },
+      properties: {
+        proyectoId: texto("Id del proyecto"), filaId: texto("Id de la fila"), nombre: { type: "string" }, estado: { type: "string", enum: ESTADOS }, fecha: { type: ["string", "null"] },
+        responsableId: { type: ["string", "null"] }, notas: { type: "string" }, grupoId: { type: "string" },
+        columnas: { type: "object", additionalProperties: true, description: "Columnas personalizadas por su nombre (como las devuelve «proyecto»), con su valor nuevo o null para vaciar" },
+      },
       required: ["proyectoId", "filaId"],
     },
     run: async (a, l) => {
-      const { proyectoId, filaId, ...b } = a;
-      return resumenTablero((await pedir(l, "PATCH", `/tableros/${enc(String(proyectoId))}/items/${enc(String(filaId))}`, b)) as Tablero);
+      const { proyectoId, filaId, columnas, ...b } = a;
+      const ruta = `/tableros/${enc(String(proyectoId))}`;
+      // 2 dic (Ernesto): las columnas personalizadas se nombran como se ven; aquí se pasan a su id.
+      if (columnas && typeof columnas === "object" && Object.keys(columnas).length) {
+        const t = (await pedir(l, "GET", ruta)) as Tablero;
+        const valores: Record<string, unknown> = {};
+        for (const [nombre, v] of Object.entries(columnas as Record<string, unknown>)) {
+          const c = (t.columnas ?? []).find((x) => x.nombre.trim().toLowerCase() === nombre.trim().toLowerCase());
+          if (!c) throw new FalloPortal(`No hay una columna «${nombre}» en este proyecto. Las que hay: ${(t.columnas ?? []).filter((x) => x.tipo !== "file").map((x) => x.nombre).join(", ")}`);
+          if (c.tipo === "file") throw new FalloPortal(`«${c.nombre}» es de archivos: se suben desde el portal`);
+          valores[c.id] = v;
+        }
+        (b as Record<string, unknown>).valores = valores;
+      }
+      return resumenTablero((await pedir(l, "PATCH", `${ruta}/items/${enc(String(filaId))}`, b)) as Tablero);
     },
   },
   {

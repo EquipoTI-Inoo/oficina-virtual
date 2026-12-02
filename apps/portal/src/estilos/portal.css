@@ -3193,3 +3193,9 @@ tr:hover > td > .fila-asa-alto::after, .redimensionando-alto .fila-asa-alto::aft
 
 /* 26 nov (fusión completa): la etapa ya completada, en el encabezado de su grupo. */
 .chip--ok { background: var(--c-exito-suave); color: var(--c-exito); }
+
+/* 2 dic (Ernesto): calendario del tablero con filtros; cada fila se abre al tocarla. */
+.calendario-tablero-item { border-top: 0; border-right: 0; border-bottom: 0; text-align: left; cursor: pointer; color: var(--c-texto); }
+.calendario-tablero-item:hover { background: var(--c-fondo-hover, color-mix(in srgb, var(--c-primario) 8%, var(--c-blanco))); }
+.calendario-tablero-item--vencido { color: var(--c-semaforo-rojo); }
+.calendario-tablero-celda--hoy { border-color: var(--c-primario); box-shadow: inset 0 0 0 1px var(--c-primario); }

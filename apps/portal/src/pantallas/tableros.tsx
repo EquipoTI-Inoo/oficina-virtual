@@ -528,7 +528,8 @@ function TableroProyecto() {
     if (x === "CLIENTE") u.searchParams.set("parte", "cliente"); else { u.searchParams.delete("parte"); u.searchParams.delete("compartir"); u.searchParams.delete("pestana"); }
     window.history.replaceState(window.history.state, "", u);
   };
-  const vistas: Vista[] = [...new Set<Vista>(["TABLA", ...t.vistas.map((v) => v.tipo), "GRAFICO", "CARGA"])];
+  // 2 dic (Ernesto): el calendario está en todos los tableros (antes solo si InooWork tenía esa vista).
+  const vistas: Vista[] = [...new Set<Vista>(["TABLA", ...t.vistas.map((v) => v.tipo), "CALENDARIO", "GRAFICO", "CARGA"])];
   const ultimas = conteo.datos?.ultimas ?? {};
   // 16 nov (Ernesto): hay algo nuevo si la última actualización es de otra persona y es posterior a la última vez que abriste el ítem.
   const nuevos = new Set(Object.entries(ultimas).filter(([id, u]) => u.autorId !== yoId && (!vistos[id] || u.creadoEn > vistos[id])).map(([id]) => id));
@@ -603,7 +604,7 @@ function TableroProyecto() {
         </div>
         {vista === "TABLA" && <VistaTabla {...ctx} />}
         {vista === "KANBAN" && <VistaKanban {...ctx} />}
-        {vista === "CALENDARIO" && <VistaCalendario items={items} />}
+        {vista === "CALENDARIO" && <VistaCalendario t={t} items={items} abrir={ctx.abrir} />}
         {vista === "LINEA_TIEMPO" && <VistaLinea t={t} items={items} />}
         {vista === "GRAFICO" && <VistaGrafico items={items} />}
         {vista === "CARGA" && <VistaCarga t={t} items={items} />}
@@ -1202,34 +1203,79 @@ function VistaKanban({ t, items, cambiar, editable, abrir, conteo, nuevos }: Ctx
 
 // ───────────────────────────── calendario (por fecha límite)
 
-function VistaCalendario({ items }: { items: Item[] }) {
-  const conFecha = items.filter((i) => i.fecha);
-  const [mes, setMes] = useState(new Date().toISOString().slice(0, 7));
+/**
+ * Calendario del tablero: las filas (y si se quiere, los subítems) en el día de su fecha límite. 2 dic (Ernesto):
+ * con filtros por grupo, subítems y color por estado o por grupo; se suman a los de arriba (buscar, persona, estado).
+ * Tocar una fila abre su panel.
+ */
+function VistaCalendario({ t, items, abrir }: { t: Tablero; items: Item[]; abrir: (i: Item) => void }) {
+  const hoy = new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10);
+  const [mes, setMes] = useState(hoy.slice(0, 7));
+  const [gruposOcultos, setGruposOcultos] = useState<Set<string>>(new Set());
+  const [conSubitems, setConSubitems] = useState(false);
+  const [colorPor, setColorPor] = useState<"ESTADO" | "GRUPO">("ESTADO");
+  const color = (estado: string, grupoId: string) =>
+    colorPor === "GRUPO" ? t.grupos.find((g) => g.id === grupoId)?.color ?? "var(--c-borde)" : COLOR_ESTADO[estado as EstadoItem] ?? "var(--c-borde)";
+  const visibles = items.filter((i) => !gruposOcultos.has(i.grupoId));
+  type Entrada = { id: string; fecha: string; nombre: string; estado: string; grupoId: string; fila: Item; subitem: boolean; vencido: boolean };
+  const entradas: Entrada[] = [
+    ...visibles.filter((i) => i.fecha).map((i) => ({ id: i.id, fecha: i.fecha!, nombre: i.nombre, estado: i.estado, grupoId: i.grupoId, fila: i, subitem: false, vencido: i.vencido })),
+    ...(conSubitems ? visibles.flatMap((i) => i.subitems.filter((s) => s.fecha).map((s) => ({ id: s.id, fecha: s.fecha!, nombre: s.nombre, estado: s.estado, grupoId: i.grupoId, fila: i, subitem: true, vencido: s.vencido }))) : []),
+  ];
+  const sinFecha = visibles.filter((i) => !i.fecha).length;
   const [a, m] = mes.split("-").map(Number);
   const dias = new Date(Date.UTC(a, m, 0)).getUTCDate();
   const inicio = (new Date(Date.UTC(a, m - 1, 1)).getUTCDay() + 6) % 7;
-  const mover = (d: number) => {
-    const x = new Date(Date.UTC(a, m - 1 + d, 1));
-    setMes(x.toISOString().slice(0, 7));
-  };
-  const titulo = new Date(Date.UTC(a, m - 1, 15)).toLocaleDateString("es-PE", { month: "long", year: "numeric" });
+  const mover = (d: number) => setMes(new Date(Date.UTC(a, m - 1 + d, 1)).toISOString().slice(0, 7));
+  const titulo = ((x: string) => x.charAt(0).toUpperCase() + x.slice(1))(new Date(Date.UTC(a, m - 1, 15)).toLocaleDateString("es-PE", { month: "long", year: "numeric", timeZone: "UTC" }));
+  const delMes = entradas.filter((e) => e.fecha.startsWith(mes)).length;
+  const alternar = (id: string) => setGruposOcultos((x) => { const n = new Set(x); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   return (
-    <div className="tarjeta" style={{ padding: 14 }}>
-      <div className="fila entre" style={{ marginBottom: 10 }}>
-        <button className="boton-icono" aria-label="Mes anterior" onClick={() => mover(-1)}><LuChevronLeft size={16} /></button>
-        <span className="negrita" style={{ textTransform: "capitalize" }}>{titulo}</span>
-        <button className="boton-icono" aria-label="Mes siguiente" onClick={() => mover(1)}><LuChevronRight size={16} /></button>
+    <div className="tarjeta pila" style={{ padding: 14, gap: 10 }}>
+      <div className="fila entre" style={{ gap: 10, flexWrap: "wrap" }}>
+        <div className="fila" style={{ gap: 6 }}>
+          <button className="boton boton--chico" onClick={() => setMes(hoy.slice(0, 7))}>Hoy</button>
+          <button className="boton-icono" aria-label="Mes anterior" onClick={() => mover(-1)}><LuChevronLeft size={16} /></button>
+          <button className="boton-icono" aria-label="Mes siguiente" onClick={() => mover(1)}><LuChevronRight size={16} /></button>
+          <span className="negrita">{titulo}</span>
+          <span className="texto-xs texto-muted">{delMes} {delMes === 1 ? "fecha" : "fechas"}{sinFecha ? ` · ${sinFecha} sin fecha` : ""}</span>
+        </div>
+        <div className="fila" style={{ gap: 10, flexWrap: "wrap" }}>
+          <label className="fila texto-sm" style={{ gap: 6 }}>
+            <input type="checkbox" checked={conSubitems} onChange={() => setConSubitems((x) => !x)} /> Subítems
+          </label>
+          <div className="segmentado" role="radiogroup" aria-label="Color de cada fila">
+            <button role="radio" aria-checked={colorPor === "ESTADO"} className={colorPor === "ESTADO" ? "activo" : undefined} onClick={() => setColorPor("ESTADO")}>Por estado</button>
+            <button role="radio" aria-checked={colorPor === "GRUPO"} className={colorPor === "GRUPO" ? "activo" : undefined} onClick={() => setColorPor("GRUPO")}>Por grupo</button>
+          </div>
+        </div>
       </div>
+      {t.grupos.length > 1 && (
+        <div className="fila" role="group" aria-label="Grupos que se ven" style={{ gap: 6, flexWrap: "wrap" }}>
+          {t.grupos.map((g) => (
+            <button key={g.id} type="button" className="chip texto-xs" aria-pressed={!gruposOcultos.has(g.id)} onClick={() => alternar(g.id)}
+              style={{ gap: 6, opacity: gruposOcultos.has(g.id) ? 0.45 : 1 }}>
+              <span className="punto" style={{ background: g.color, width: 8, height: 8, borderRadius: 99, display: "inline-block" }} />{g.nombre}
+            </button>
+          ))}
+          {gruposOcultos.size > 0 && <button type="button" className="boton-texto texto-xs" onClick={() => setGruposOcultos(new Set())}>Ver todos</button>}
+        </div>
+      )}
       <div className="calendario-tablero">
         {["lun", "mar", "mié", "jue", "vie", "sáb", "dom"].map((d) => <span key={d} className="texto-xs texto-muted calendario-tablero-dia">{d}</span>)}
         {Array.from({ length: inicio }, (_, i) => <span key={`v${i}`} />)}
         {Array.from({ length: dias }, (_, i) => {
           const f = `${mes}-${String(i + 1).padStart(2, "0")}`;
-          const suyos = conFecha.filter((x) => x.fecha === f);
+          const suyos = entradas.filter((x) => x.fecha === f);
           return (
-            <div key={f} className="calendario-tablero-celda">
+            <div key={f} className={`calendario-tablero-celda${f === hoy ? " calendario-tablero-celda--hoy" : ""}`}>
               <span className="texto-xs texto-muted">{i + 1}</span>
-              {suyos.map((x) => <span key={x.id} className="calendario-tablero-item" style={{ borderLeftColor: COLOR_ESTADO[x.estado as EstadoItem] }} title={`${x.nombre} · ${x.estado}`}>{x.nombre}</span>)}
+              {suyos.map((x) => (
+                <button key={x.id} type="button" className={`calendario-tablero-item${x.vencido ? " calendario-tablero-item--vencido" : ""}`}
+                  style={{ borderLeftColor: color(x.estado, x.grupoId) }} title={`${x.subitem ? `Subítem de «${x.fila.nombre}» · ` : ""}${x.nombre} · ${x.estado}`} onClick={() => abrir(x.fila)}>
+                  {x.subitem ? "↳ " : ""}{x.nombre}
+                </button>
+              ))}
             </div>
           );
         })}
