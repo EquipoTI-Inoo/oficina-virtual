@@ -13,8 +13,9 @@ export const etapaDeGrupo = (g: { portalEtapaId?: unknown }) => (typeof g.portal
 const nuevoGrupoId = () => `group-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 /**
- * Deja un grupo por etapa, en el orden de las etapas y antes que los demás grupos. Crea los que faltan, renombra los
- * que cambiaron y suelta (sin borrar) los de etapas que ya no están. Devuelve si cambió algo.
+ * Deja un grupo por etapa. Crea los que faltan (junto a la etapa anterior; al inicio si no hay), renombra los que
+ * cambiaron y suelta (sin borrar) los de etapas que ya no están. 2 dic: no mueve los que ya existen, así respeta el
+ * orden que el equipo les dio a mano. Devuelve si cambió algo.
  */
 export function alinearGruposConEtapas(p: ProyectoIW, etapas: EtapaParaGrupo[]): boolean {
   const antes = JSON.stringify(p.groups ?? []);
@@ -22,18 +23,19 @@ export function alinearGruposConEtapas(p: ProyectoIW, etapas: EtapaParaGrupo[]):
   const ids = new Set(etapas.map((e) => e.id));
   for (const g of p.groups) if (etapaDeGrupo(g) && !ids.has(etapaDeGrupo(g)!)) delete (g as { portalEtapaId?: string }).portalEtapaId;
   const ordenadas = [...etapas].sort((a, b) => a.orden - b.orden);
-  const deEtapa = ordenadas.map((e, i) => {
+  let pos = 0; // dónde va el próximo grupo de etapa que falte: justo después del de la etapa anterior
+  ordenadas.forEach((e, i) => {
     let g = p.groups!.find((x) => etapaDeGrupo(x) === e.id);
-    if (!g) {
+    if (g) pos = p.groups!.indexOf(g) + 1;
+    else {
       g = { id: nuevoGrupoId(), name: "", color: COLORES_GRUPO[i % COLORES_GRUPO.length], collapsed: false, portalEtapaId: e.id } as (typeof p.groups)[number];
-      p.groups!.push(g);
+      p.groups!.splice(pos, 0, g);
+      pos++;
     }
     g.name = nombreGrupoEtapa(i + 1, e.nombre);
-    return g;
   });
   // El «To-Do» vacío con que nace un tablero sobra cuando ya están las etapas.
-  const otros = p.groups.filter((g) => !deEtapa.includes(g) && !(g.id === "default" && g.name === "To-Do" && !(p.items ?? []).some((i) => i.groupId === g.id)));
-  p.groups = [...deEtapa, ...otros];
+  if (ordenadas.length) p.groups = p.groups.filter((g) => !(g.id === "default" && g.name === "To-Do" && !(p.items ?? []).some((i) => i.groupId === g.id)));
   return JSON.stringify(p.groups) !== antes;
 }
 

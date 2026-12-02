@@ -293,6 +293,13 @@ export function pruebasTableros(nombre: string, manejar: Manejador, reiniciar: (
       const g2 = (await llamar("GET", `/tableros/${t.id}`, DIEGO)).json.grupos;
       assert.equal(g2.find((g: any) => g.etapaId === etapas[1].id).nombre, "Etapa 2 · Diseño visual");
       assert.equal(g2.filter((g: any) => g.etapaId).length, etapas.length + 1);
+      // 2 dic: el orden que el equipo les da a mano se respeta cuando cambian las etapas.
+      const [primera, segunda] = g2.filter((g: any) => g.etapaId);
+      await llamar("POST", `/tableros/${t.id}/grupos/${primera.id}/mover`, DIEGO, { antesDe: null });
+      await llamar("PATCH", `/servicios-contratados/${sid}/etapas/${etapas[0].id}`, DIEGO, { nombre: "Kickoff" });
+      const g3 = (await llamar("GET", `/tableros/${t.id}`, DIEGO)).json.grupos;
+      assert.equal(g3[0].id, segunda.id, "la etapa 2 sigue arriba");
+      assert.deepEqual([g3.at(-1).id, g3.at(-1).nombre], [primera.id, "Etapa 1 · Kickoff"], "la 1 sigue al final, con su nombre nuevo");
 
       // Lo de Inoo que queda de una reunión entra como fila en el grupo de la etapa en curso.
       const r = (await llamar("POST", `/servicios-contratados/${sid}/reuniones`, DIEGO, { titulo: "Revisión de wireframes", fecha: "2026-10-20T15:00:00Z" })).json;
