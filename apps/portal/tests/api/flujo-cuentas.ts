@@ -188,18 +188,41 @@ export function pruebasCuentas(nombre: string, manejar: Manejador, reiniciar: ()
       assert.equal((await llamar("PATCH", `/clientes/${CASA_OLIVA}`, DIEGO, { fechaAniversario: "7 de octubre" })).status, 422);
     });
 
-    test("usuarios: el equipo invita, cambia rol y quita; el cliente solo mira; nunca sin administradora", async () => {
+    test("usuarios: la administradora invita a su cuenta; no sube de rol, no sale de su cliente ni borra", async () => {
       await reiniciar();
+      const CAMILA = `demo.${uid(1, 6)}`;
       assert.equal((await llamar("GET", `/clientes/${CASA_OLIVA}/miembros`, MARTIN_LECTOR)).status, 403);
       assert.deepEqual((await llamar("GET", `/clientes/${CASA_OLIVA}/miembros`, VALERIA)).json.datos.map((m: any) => m.rol), ["ADMIN_CLIENTE", "LECTOR"]);
-      assert.equal((await llamar("POST", `/clientes/${CASA_OLIVA}/miembros`, VALERIA, { email: "rosa@casaoliva.pe", nombre: "Rosa Paz", rol: "APROBADOR" })).status, 403);
-      const inv = await llamar("POST", `/clientes/${CASA_OLIVA}/miembros`, DIEGO, { email: "rosa@casaoliva.pe", nombre: "Rosa Paz", rol: "APROBADOR" });
+      // Solo su cliente. El equipo mirando como cliente no invita por esta vía, y un correo del equipo tampoco.
+      assert.equal((await llamar("POST", `/clientes/${NATIVA}/miembros`, VALERIA, { email: "rosa@casaoliva.pe", nombre: "Rosa Paz", rol: "LECTOR" })).status, 404);
+      assert.equal((await llamar("POST", `/clientes/${CASA_OLIVA}/miembros`, CAMILA, { email: "rosa@casaoliva.pe", nombre: "Rosa Paz", rol: "LECTOR" }, { "x-en-nombre-de": CASA_OLIVA })).status, 403);
+      assert.equal((await llamar("POST", `/clientes/${CASA_OLIVA}/miembros`, VALERIA, { email: "diego.castro@inoo.pe", nombre: "D", rol: "LECTOR" })).json.codigo, "USUARIO_DE_EQUIPO");
+      const alto = await llamar("POST", `/clientes/${CASA_OLIVA}/miembros`, VALERIA, { email: "otra@casaoliva.pe", nombre: "Otra Admin", rol: "ADMIN_CLIENTE" });
+      assert.equal(alto.status, 422);
+      assert.equal(alto.json.errores[0].campo, "rol");
+      assert.equal((await llamar("POST", `/clientes/${CASA_OLIVA}/miembros`, VALERIA, { email: "x", rol: "JEFE" })).status, 422);
+
+      const inv = await llamar("POST", `/clientes/${CASA_OLIVA}/miembros`, VALERIA, { email: "rosa@casaoliva.pe", nombre: "Rosa Paz", rol: "APROBADOR" });
       assert.equal(inv.status, 201);
+      assert.equal(inv.json.rol, "APROBADOR");
       assert.equal(inv.json.invitacionPendiente, true);
-      assert.equal((await llamar("POST", `/clientes/${CASA_OLIVA}/miembros`, DIEGO, { email: "rosa@casaoliva.pe", nombre: "Rosa", rol: "LECTOR" })).json.codigo, "YA_ES_MIEMBRO");
-      assert.equal((await llamar("POST", `/clientes/${CASA_OLIVA}/miembros`, DIEGO, { email: "diego.castro@inoo.pe", nombre: "D", rol: "LECTOR" })).json.codigo, "USUARIO_DE_EQUIPO");
-      assert.equal((await llamar("POST", `/clientes/${CASA_OLIVA}/miembros`, DIEGO, { email: "x", rol: "JEFE" })).status, 422);
+      assert.equal((await llamar("POST", `/clientes/${CASA_OLIVA}/miembros`, VALERIA, { email: "rosa@casaoliva.pe", nombre: "Rosa", rol: "LECTOR" })).json.codigo, "YA_ES_MIEMBRO");
       assert.ok((await eventos()).some((e) => e.tipo === "miembro.invitado" && e.datos.email === "rosa@casaoliva.pe"));
+      // Quien entra con un rol menor no invita, y la administradora no cambia permisos ni quita.
+      const ROSA = `demo.${inv.json.usuarioId}`;
+      assert.equal((await llamar("GET", "/me", ROSA)).json.clientes[0].rol, "APROBADOR");
+      assert.equal((await llamar("POST", `/clientes/${CASA_OLIVA}/miembros`, ROSA, { email: "mas@casaoliva.pe", nombre: "Más Gente", rol: "LECTOR" })).status, 403);
+      assert.equal((await llamar("PATCH", `/clientes/${CASA_OLIVA}/miembros/${inv.json.usuarioId}`, VALERIA, { rol: "LECTOR" })).status, 403);
+      assert.equal((await llamar("DELETE", `/clientes/${CASA_OLIVA}/miembros/${uid(1, 2)}`, VALERIA)).status, 403);
+
+      // Un correo de otra cuenta no se jala; el equipo sí puede sumarlo, y sigue nombrando administradores.
+      const otra = await llamar("POST", "/clientes", DIEGO, { nombre: "Hidráulica Sur", contacto: { nombre: "Ana Quispe", email: "ana@hidraulicasur.pe" } });
+      assert.equal(otra.status, 201, JSON.stringify(otra.json.errores ?? otra.json.title));
+      assert.equal((await llamar("POST", `/clientes/${CASA_OLIVA}/miembros`, VALERIA, { email: "ana@hidraulicasur.pe", nombre: "Ana Quispe", rol: "LECTOR" })).json.codigo, "CORREO_DE_OTRA_CUENTA");
+      assert.equal((await llamar("POST", `/clientes/${CASA_OLIVA}/miembros`, DIEGO, { email: "ana@hidraulicasur.pe", nombre: "Ana Quispe", rol: "LECTOR" })).status, 201);
+      const adminInv = await llamar("POST", `/clientes/${CASA_OLIVA}/miembros`, DIEGO, { email: "lucia@casaoliva.pe", nombre: "Lucía Admin", rol: "ADMIN_CLIENTE" });
+      assert.deepEqual([adminInv.status, adminInv.json.rol], [201, "ADMIN_CLIENTE"]);
+
       const martin = uid(1, 2);
       assert.equal((await llamar("PATCH", `/clientes/${CASA_OLIVA}/miembros/${martin}`, DIEGO, { rol: "APROBADOR" })).json.rol, "APROBADOR");
       assert.equal((await llamar("GET", `/piezas/${TU_RITUAL}`, MARTIN_LECTOR)).json.acciones[0], "APROBAR", "el nuevo rol aplica de inmediato");
@@ -209,6 +232,22 @@ export function pruebasCuentas(nombre: string, manejar: Manejador, reiniciar: ()
       assert.equal((await llamar("DELETE", `/clientes/${CASA_OLIVA}/miembros/${martin}`, DIEGO)).status, 204);
       assert.equal((await llamar("GET", `/clientes/${CASA_OLIVA}/inicio`, MARTIN_LECTOR)).status, 404, "sin acceso tras quitarlo");
       assert.equal((await llamar("DELETE", `/clientes/${CASA_OLIVA}/miembros/${martin}`, DIEGO)).status, 404);
+    });
+
+    test("la administradora no invita el correo de un invitado de tablero", async () => {
+      await reiniciar();
+      const antes = process.env.SESION_SECRETO;
+      process.env.SESION_SECRETO ??= "s".repeat(40);
+      try {
+        const t = await llamar("POST", "/tableros/PROJ-OPS01/enlaces", DIEGO, { audiencia: "INVITADO", permiso: "COMENTADOR" });
+        assert.equal(t.status, 200, JSON.stringify(t.json));
+        const token = t.json.enlaces.find((e: any) => e.audiencia === "INVITADO").token;
+        const r = await llamar("POST", "/sesion/invitado", undefined, { token, nombre: "Ana Libre", email: "ana@libre.pe", clave: "ClaveSegura123" });
+        assert.equal(r.status, 200, JSON.stringify(r.json));
+        assert.equal((await llamar("POST", `/clientes/${CASA_OLIVA}/miembros`, VALERIA, { email: "ana@libre.pe", nombre: "Ana Libre", rol: "LECTOR" })).json.codigo, "CORREO_NO_DISPONIBLE");
+      } finally {
+        if (antes === undefined) delete process.env.SESION_SECRETO;
+      }
     });
   });
 

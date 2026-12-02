@@ -7958,9 +7958,19 @@ ruta("PATCH", "/clientes/:id", async (ctx, p, _q, cuerpo) => {
   return clienteVista(ctx, p.id);
 });
 
-// ───────────────────────────────────────────── usuarios del cliente (POR-01): los gestiona el equipo
+// ───────────────────────────────────────────── usuarios del cliente (POR-01)
+//
+// Regla de invitación (2 dic 2026):
+// - El equipo (ACCOUNT_MANAGER o ADMIN, y las llaves de integración) invita con cualquier rol de cliente.
+// - Un ADMIN_CLIENTE real invita solo a SU cliente, y solo como APROBADOR o LECTOR. No puede nombrar a otro
+//   administrador (ese alta la hace el equipo, o el cambio de responsable que el equipo aprueba), ni usar un
+//   correo del equipo, de un invitado de tablero o de alguien que ya está en otra cuenta.
+// - «Ver como cliente» no invita. Quitar un acceso y cambiar el rol siguen siendo del equipo.
+//   No cambia lo que puede borrar en los tableros.
 
 const ROLES_CLIENTE = ["ADMIN_CLIENTE", "APROBADOR", "LECTOR"];
+/** Lo más alto que puede dar quien administra la cuenta: por debajo de ADMIN_CLIENTE. */
+const ROLES_QUE_INVITA_EL_CLIENTE = ["APROBADOR", "LECTOR"];
 const SELECT_MIEMBRO = `SELECT u.id AS "usuarioId", u.nombre, u.email::text AS email, m.rol, m.invitacion_pendiente AS "invitacionPendiente"
   FROM miembro_cliente m JOIN usuario u ON u.id = m.usuario_id`;
 
@@ -7978,19 +7988,36 @@ async function protegerUltimoAdmin(ctx: Ctx, clienteId: string, usuarioId: strin
   if (rows.length === 1 && rows[0].usuario_id === usuarioId) throw new ErrorApi(409, "ULTIMO_ADMINISTRADOR", "La cuenta necesita al menos una persona administradora");
 }
 
+/** true solo si quien llama es un ADMIN_CLIENTE de esa cuenta, no el equipo ni «ver como cliente». */
+function invitaComoAdminCliente(ctx: Ctx, clienteId: string) {
+  return !ctx.esServicio && !ctx.esEquipo && !ctx.enNombreDe && ctx.u.tipo === "CLIENTE" && ctx.u.roles[clienteId] === "ADMIN_CLIENTE";
+}
+
+/** Un administrador de la cuenta no jala cuentas del equipo, invitados de tablero ni gente de otra empresa. */
+async function impedirCuentaAjena(ctx: Ctx, clienteId: string, usuarioId: string) {
+  const u = (await ctx.c.query<{ tipo: string; activo: boolean }>("SELECT tipo::text AS tipo, activo FROM usuario WHERE id = $1", [usuarioId])).rows[0];
+  if (!u?.activo) throw new ErrorApi(409, "USUARIO_INACTIVO", "Esa cuenta está desactivada", "Escríbele a tu equipo Inoo.");
+  if (u.tipo !== "CLIENTE") throw new ErrorApi(409, "CORREO_NO_DISPONIBLE", "Ese correo ya se usa en el portal", "Pídele a tu equipo Inoo que lo vincule.");
+  const otra = await ctx.c.query("SELECT 1 FROM miembro_cliente WHERE usuario_id = $1 AND cliente_id <> $2 LIMIT 1", [usuarioId, clienteId]);
+  if (otra.rows.length) throw new ErrorApi(409, "CORREO_DE_OTRA_CUENTA", "Esa persona ya pertenece a otra cuenta", "Pídele a tu equipo Inoo que la sume a la tuya.");
+}
+
 ruta("POST", "/clientes/:id/miembros", async (ctx, p, _q, cuerpo) => {
   await accesoCliente(ctx, p.id, true);
-  exigirRol(ctx, p.id, ["ACCOUNT_MANAGER", "ADMIN"]);
+  const comoCliente = invitaComoAdminCliente(ctx, p.id);
+  if (!comoCliente) exigirRol(ctx, p.id, ["ACCOUNT_MANAGER", "ADMIN"]);
   const b = (await cuerpo()) as { email?: string; nombre?: string; rol?: string };
   const errores: { campo: string; mensaje: string }[] = [];
   if (!correoValido(b.email)) errores.push({ campo: "email", mensaje: "Escribe un correo válido" });
   if (!b.nombre?.trim()) errores.push({ campo: "nombre", mensaje: "Escribe el nombre" });
   if (!b.rol || !ROLES_CLIENTE.includes(b.rol)) errores.push({ campo: "rol", mensaje: "Elige un rol" });
+  else if (comoCliente && !ROLES_QUE_INVITA_EL_CLIENTE.includes(b.rol)) errores.push({ campo: "rol", mensaje: "Puedes invitar como aprobador o solo lectura. Otro administrador lo da de alta el equipo de Inoo." });
   validacion(errores);
   const usuarioId = await usuarioCliente(ctx, b.email!.trim().toLowerCase(), b.nombre!.trim(), null);
   if ((await ctx.c.query("SELECT 1 FROM miembro_cliente WHERE cliente_id = $1 AND usuario_id = $2", [p.id, usuarioId])).rows.length) {
     throw new ErrorApi(409, "YA_ES_MIEMBRO", "Esa persona ya tiene acceso a esta cuenta");
   }
+  if (comoCliente) await impedirCuentaAjena(ctx, p.id, usuarioId);
   await invitarMiembro(ctx, p.id, usuarioId, b.rol!);
   return { __status: 201, ...(await buscarMiembro(ctx, p.id, usuarioId)) };
 });
