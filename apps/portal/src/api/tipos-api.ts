@@ -4396,6 +4396,25 @@ export interface paths {
         patch: operations["cambiarPermisoTablero"];
         trace?: never;
     };
+    "/tableros/{proyectoId}/lider": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proyectoId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pasa el liderazgo a otra persona del equipo que ya está en el proyecto (3 dic): el líder o un admin. El líder anterior queda como editor y al nuevo le llega un aviso */
+        post: operations["transferirLiderTablero"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tableros/{proyectoId}/enlaces": {
         parameters: {
             query?: never;
@@ -19483,6 +19502,46 @@ export interface operations {
             content: {
                 "application/json": {
                     permiso: components["schemas"]["PermisoTablero"];
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableroInooWork"];
+                };
+            };
+            403: components["responses"]["SinPermiso"];
+            404: components["responses"]["NoEncontrado"];
+            409: components["responses"]["Conflicto"];
+            422: components["responses"]["Validacion"];
+            /** @description InooWork no respondió */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    transferirLiderTablero: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proyectoId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Id de empleado de InooWork */
+                    empleadoId: string;
                 };
             };
         };

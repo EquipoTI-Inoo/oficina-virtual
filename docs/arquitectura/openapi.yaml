@@ -5931,6 +5931,27 @@ paths:
         '409': { $ref: '#/components/responses/Conflicto' }
         '502': { description: InooWork no respondió }
 
+  /tableros/{proyectoId}/lider:
+    parameters:
+      - { name: proyectoId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Tableros]
+      operationId: transferirLiderTablero
+      summary: 'Pasa el liderazgo a otra persona del equipo que ya está en el proyecto (3 dic): el líder o un admin. El líder anterior queda como editor y al nuevo le llega un aviso'
+      x-roles: [EQUIPO]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [empleadoId], properties: { empleadoId: { type: string, description: 'Id de empleado de InooWork' } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/TableroInooWork' } } } }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '422': { $ref: '#/components/responses/Validacion' }
+        '502': { description: InooWork no respondió }
+
   /tableros/{proyectoId}/enlaces:
     parameters:
       - { name: proyectoId, in: path, required: true, schema: { type: string } }

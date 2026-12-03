@@ -49,6 +49,27 @@ export function pruebasTableros(nombre: string, manejar: Manejador, reiniciar: (
       assert.equal(otra.personas.filter((p: any) => p.id === "EMP-003").length, 1, "vuelve a quedar activa, sin duplicarse");
     });
 
+    test("3 dic: el líder o un admin pasa el liderazgo; el anterior queda como editor y al nuevo le llega un aviso", async () => {
+      await reiniciar();
+      assert.equal((await llamar("POST", "/tableros/PROJ-OPS01/lider", DIEGO, { empleadoId: "EMP-002" })).status, 403, "un miembro no se lo da a sí mismo");
+      assert.equal((await llamar("POST", "/tableros/PROJ-OPS01/lider", ADMIN, { empleadoId: "EMP-999" })).status, 404, "tiene que estar en el proyecto");
+      assert.equal((await llamar("POST", "/tableros/PROJ-OPS01/lider", ADMIN, { empleadoId: "ADM-001" })).status, 409, "ya es líder");
+      assert.deepEqual((await llamar("POST", "/tableros/PROJ-OPS01/lider", ADMIN, {})).json.errores.map((e: any) => e.campo), ["empleadoId"]);
+      await llamar("PATCH", "/tableros/PROJ-OPS01/miembros/EMP-002", ADMIN, { permiso: "LECTOR" });
+      const r = await llamar("POST", "/tableros/PROJ-OPS01/lider", ADMIN, { empleadoId: "EMP-002" });
+      assert.equal(r.status, 200, JSON.stringify(r.json));
+      const t = r.json;
+      assert.equal(t.lider.id, "EMP-002");
+      assert.equal(t.personas.filter((p: any) => p.id === "EMP-002").length, 1, "no sale dos veces");
+      assert.ok(t.personas.some((p: any) => p.id === "ADM-001"), "el anterior sigue en el proyecto");
+      assert.equal(t.permisos["ADM-001"] ?? "EDITOR", "EDITOR");
+      assert.equal(t.permisos["EMP-002"], "EDITOR", "su permiso de lector ya no aplica");
+      const d = (await llamar("GET", "/tableros/PROJ-OPS01", DIEGO)).json;
+      assert.deepEqual([d.puedeBorrar, d.puedeHacerPrivado], [true, true], "ahora Diego es quien manda");
+      assert.equal((await llamar("DELETE", "/tableros/PROJ-OPS01/miembros/EMP-002", ADMIN)).status, 409, "al nuevo líder no se le quita");
+      assert.ok((await llamar("GET", "/me/notificaciones", DIEGO)).json.datos.some((n: any) => n.titulo === `Ahora lideras el proyecto: ${t.nombre}` && n.enlace === "/equipo/proyectos/tableros/PROJ-OPS01"));
+    });
+
     test("16 nov (tanda 5): IA del tablero; sin IA, el resumen y los ítems salen por reglas y no se crea nada solo", async () => {
       await reiniciar();
       const r = await llamar("POST", "/tableros/PROJ-OPS01/ia/resumen", DIEGO, {});

@@ -7067,6 +7067,19 @@ ruta("PATCH", "/tableros/:id/miembros/:empleado", async (ctx, p, _q, cuerpo) => 
   soloEquipo(ctx);
   return TABLEROS.cambiarPermiso(p.id, p.empleado, await yoTablero(ctx), ((await cuerpo()) as { permiso?: unknown })?.permiso);
 });
+/** 3 dic: pasar el liderazgo a otra persona del proyecto; a ella le llega un aviso. */
+ruta("POST", "/tableros/:id/lider", async (ctx, p, _q, cuerpo) => {
+  soloEquipo(ctx);
+  const empleadoId = ((await cuerpo()) as { empleadoId?: unknown } | null)?.empleadoId;
+  const t = (await TABLEROS.transferirLider(p.id, empleadoId, await yoTablero(ctx))) as { id?: string; nombre?: string };
+  const destino = (await equipoInooWork(ctx)).find((x) => x.empleado === empleadoId)?.id;
+  if (destino && esUuid(destino) && destino !== ctx.u.usuarioId && !ctx.esServicio && !ctx.u.esPrueba) {
+    await ctx.c.query("SELECT app_notificar($1::uuid, $2::uuid, NULL, $3, $4, $5)", [
+      destino, ctx.u.usuarioId, `Ahora lideras el proyecto: ${t.nombre ?? "sin nombre"}`.slice(0, 200), `${ctx.u.nombre} te pasó el liderazgo`, `/equipo/proyectos/tableros/${t.id}`,
+    ]);
+  }
+  return t;
+});
 ruta("POST", "/tableros/:id/enlaces", async (ctx, p, _q, cuerpo) => {
   soloEquipo(ctx);
   return TABLEROS.crearEnlace(p.id, await yoTablero(ctx), (await cuerpo()) as Record<string, unknown>);

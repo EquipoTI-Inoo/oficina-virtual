@@ -2,10 +2,11 @@
 /**
  * Personas del proyecto (16 nov 2026, Ernesto: «problemas al agregar personas»). Antes solo se elegían al crear el
  * tablero. Ahora el líder, un miembro o un admin agrega a cualquiera del equipo con ficha en InooWork; quitar es del
- * líder o de un admin (los mismos que pueden borrar el proyecto), y el líder no se quita.
+ * líder o de un admin (los mismos que pueden borrar el proyecto), y el líder no se quita. 3 dic: el líder o un admin
+ * pasa el liderazgo a otra persona de la lista («Hacer líder»); el anterior queda como editor.
  */
 import { useEffect, useState } from "react";
-import { LuCopy, LuLink, LuLock, LuUserMinus, LuUserPlus, LuUsers } from "react-icons/lu";
+import { LuCopy, LuCrown, LuLink, LuLock, LuUserMinus, LuUserPlus, LuUsers } from "react-icons/lu";
 import { api, ProblemaApi, useConsulta, useNavegacion, type S } from "../base";
 import { Cargando, Estructura, Modal, useAviso, confirmar } from "../componentes";
 
@@ -47,6 +48,10 @@ function Personas({ t, cambiar, alCerrar }: { t: Tablero; cambiar: Cambiar; alCe
     if (!(await confirmar(`¿Quitar a ${p.nombre} del proyecto? Deja de ver el tablero (salvo que sea admin); sus ítems siguen a su nombre.`))) return;
     if (await cambiar(`/miembros/${encodeURIComponent(p.id)}`, "DELETE")) candidatos.recargar();
   };
+  const hacerLider = async (p: { id: string; nombre: string }) => {
+    if (!(await confirmar(`¿Hacer a ${p.nombre} líder del proyecto? ${t.lider ? `${t.lider.nombre} se queda como editor.` : ""} Solo el líder (o un admin) puede borrar el proyecto, hacerlo privado y manejar las personas y permisos.`, { accion: "Hacer líder" }))) return;
+    await cambiar("/lider", "POST", { empleadoId: p.id });
+  };
   const nombreDe = (id: string) => candidatos.datos?.datos.find((c) => c.id === id)?.nombre ?? id;
 
   return (
@@ -83,6 +88,11 @@ function Personas({ t, cambiar, alCerrar }: { t: Tablero; cambiar: Cambiar; alCe
                   </select>
                 ) : (
                   <span className="texto-xs texto-muted">{lider ? "Editor" : PERMISOS.find(([k]) => k === (t.permisos[p.id] ?? "EDITOR"))?.[1]}</span>
+                )}
+                {t.puedeBorrar && !lider && editable && (
+                  <button className="boton-icono" aria-label={`Hacer líder a ${p.nombre}`} title="Hacer líder" onClick={() => void hacerLider(p)}>
+                    <LuCrown size={14} />
+                  </button>
                 )}
                 {t.puedeBorrar && !lider && editable && (
                   <button className="boton-icono" aria-label={`Quitar a ${p.nombre}`} title="Quitar del proyecto" onClick={() => void quitar(p)}>

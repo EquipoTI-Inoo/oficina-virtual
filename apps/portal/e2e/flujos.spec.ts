@@ -1135,3 +1135,16 @@ test("tableros (2 dic, Ernesto): el calendario elige qué columna de fecha usar"
   await page.getByLabel("Qué fecha usa el calendario").selectOption({ label: "Publicación" });
   await expect(cal.getByRole("button", { name: /Calendario de LinkedIn de octubre/ })).toBeVisible();
 });
+
+test("tableros (3 dic): el líder pasa el liderazgo desde Personas y el anterior queda como editor", async ({ page, request }) => {
+  test.setTimeout(150_000);
+  await reiniciar(request);
+  await entrarComo(page, "admin");
+  await page.goto("/equipo/proyectos/tableros/PROJ-OPS01");
+  await page.getByRole("button", { name: /^Personas \(/ }).click({ timeout: 30_000 });
+  const modal = page.getByRole("dialog", { name: "Personas del proyecto" });
+  await modal.getByRole("button", { name: /^Hacer líder a Diego/ }).click();
+  await page.getByRole("button", { name: "Hacer líder", exact: true }).click();
+  await expect(modal.getByRole("listitem").filter({ hasText: "Diego" })).toContainText("· líder", { timeout: 20_000 });
+  await expect(modal.getByRole("button", { name: /^Hacer líder a Diego/ })).toHaveCount(0);
+});

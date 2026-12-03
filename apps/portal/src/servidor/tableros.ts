@@ -779,6 +779,27 @@ export function crearTableros(fallar: Fallar) {
       if (!(p.members ?? []).some((m) => m.employeeId === empleadoId && (m.status ?? "active") === "active")) throw fallar(404, "NO_ENCONTRADO", "Esa persona no está en el proyecto");
       fijarPermiso(p, empleadoId, permiso as PermisoTablero);
     }),
+    /**
+     * 3 dic: pasar el liderazgo a otra persona del equipo que ya está en el proyecto. El líder o un admin. El líder
+     * anterior se queda como editor (no pierde el acceso); en InooWork se ve el nuevo líder.
+     */
+    transferirLider: (id: string, empleadoId: unknown, yo: Yo) => cambiar(id, yo, (p) => {
+      if (!(yo.esAdmin || (!!yo.empleadoId && p.leaderId === yo.empleadoId))) throw fallar(403, "SIN_PERMISO", "Solo el líder del proyecto o un admin pasa el liderazgo");
+      if (typeof empleadoId !== "string" || !empleadoId) validar([{ campo: "empleadoId", mensaje: "Elige a la persona que será líder" }]);
+      if (empleadoId === p.leaderId) throw fallar(409, "YA_ES_LIDER", "Esa persona ya es la líder del proyecto");
+      const m = (p.members ?? []).find((x) => x.employeeId === empleadoId && (x.status ?? "active") === "active");
+      if (!m || esIdInvitado(m.employeeId)) throw fallar(404, "NO_ENCONTRADO", "Primero agrega a esa persona del equipo al proyecto");
+      const anterior = p.leaderId ? { employeeId: p.leaderId, name: p.leaderName || p.leaderId, avatar: p.leaderAvatar ?? "" } : null;
+      p.leaderId = m.employeeId;
+      p.leaderName = m.name || m.employeeId;
+      p.leaderAvatar = m.avatar ?? "";
+      p.members = (p.members ?? []).filter((x) => x.employeeId !== m.employeeId);
+      fijarPermiso(p, m.employeeId, "EDITOR");
+      if (anterior && !p.members.some((x) => x.employeeId === anterior.employeeId)) {
+        p.members.push({ ...anterior, addedAt: new Date().toISOString().slice(0, 10), status: "active" });
+      }
+      if (anterior) fijarPermiso(p, anterior.employeeId, "EDITOR");
+    }),
     /** 16 nov: el enlace para compartir de una audiencia; crearlo de nuevo reemplaza al anterior (deja de funcionar). */
     crearEnlace: (id: string, yo: Yo, b: { audiencia?: unknown; permiso?: unknown }) => cambiar(id, yo, (p) => {
       const errores: { campo: string; mensaje: string }[] = [];
