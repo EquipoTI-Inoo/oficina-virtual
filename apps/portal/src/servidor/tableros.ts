@@ -12,7 +12,7 @@
 import { esNuevo } from "../dominio/novedades";
 import {
   aplicarEstadoProyecto, aplicarGrupo, duplicarGrupo, moverGrupo as reordenarGrupo, nombreDuplicado, aplicarItem, aplicarSubitem, borrarGrupo, ESTADOS_PROYECTO_IW, columnasPersonalizadas, editaProyecto, itemVencido, nuevoProyecto, personasDelProyecto, resumenProyecto,
-  validarGrupo, validarItem, validarSubitem, validarTableroNuevo, columnasDeSubitems, validarColumnasSubitems, veProyecto, type CambioItem, type ItemIW, type PersonaIW, type ProyectoIW, type TableroNuevo, fechasDelProyecto, aplicarEstructura, estructuraDe, type EstructuraTablero } from "../dominio/tableros";
+  validarGrupo, validarItem, validarSubitem, validarTableroNuevo, columnasDeSubitems, validarColumnasSubitems, columnasOcultasDe, validarColumnasOcultas, veProyecto, type CambioItem, type ItemIW, type PersonaIW, type ProyectoIW, type TableroNuevo, fechasDelProyecto, aplicarEstructura, estructuraDe, type EstructuraTablero } from "../dominio/tableros";
 import { culminadoArchivado } from "../dominio/proyectos";
 import { alinearGruposConEtapas, etapaDeGrupo, type EtapaParaGrupo } from "../dominio/etapas-tablero";
 import { filaAPapelera, papeleraDe, restaurarDePapelera, subitemAPapelera } from "../dominio/papelera-tablero";
@@ -288,6 +288,8 @@ function tableroVista(p: ProyectoIW, yo: Yo, conectados: Record<string, Proyecto
     etiquetas: etiquetasDe(p),
     // 20 nov: las columnas que se muestran (y se llenan) en los subítems.
     columnasSubitems: columnasDeSubitems(p),
+    // 3 dic: las columnas fijas que este tablero quitó de su tabla.
+    columnasOcultas: columnasOcultasDe(p),
     // 17 nov: su carpeta en Proyectos (la resuelve la API si se borró).
     carpetaId: invitado ? null : carpetaDe(p),
     puedeHacerPrivado: !!yo.empleadoId && p.leaderId === yo.empleadoId && !p.archived,
@@ -579,10 +581,11 @@ export function crearTableros(fallar: Fallar) {
      * `marcaId` y `servicioId` llegan ya revisados por la ruta (que son del mismo cliente); aquí solo se guardan.
      * Cambiar el cliente suelta la marca y el servicio, que eran del anterior.
      */
-    cambiarProyecto: (id: string, yo: Yo, b: { cliente?: unknown; estado?: unknown; privado?: unknown; marcaId?: string | null; servicioId?: string | null; etiquetas?: unknown; carpetaId?: string | null; nombre?: unknown; descripcion?: unknown; columnasSubitems?: unknown }) => cambiar(id, yo, (p) => {
+    cambiarProyecto: (id: string, yo: Yo, b: { cliente?: unknown; estado?: unknown; privado?: unknown; marcaId?: string | null; servicioId?: string | null; etiquetas?: unknown; carpetaId?: string | null; nombre?: unknown; descripcion?: unknown; columnasSubitems?: unknown; columnasOcultas?: unknown }) => cambiar(id, yo, (p) => {
       const errores: { campo: string; mensaje: string }[] = [];
       if (b.columnasSubitems !== undefined) errores.push(...validarColumnasSubitems(p, b.columnasSubitems));
-      if ([b.cliente, b.estado, b.privado, b.marcaId, b.servicioId, b.etiquetas, b.carpetaId, b.nombre, b.descripcion, b.columnasSubitems].every((x) => x === undefined)) errores.push({ campo: "cliente", mensaje: "Di qué cambiar: nombre, descripción, cliente, estado, privado, marca, carpeta, servicio o etiquetas" });
+      if (b.columnasOcultas !== undefined) errores.push(...validarColumnasOcultas(b.columnasOcultas));
+      if ([b.cliente, b.estado, b.privado, b.marcaId, b.servicioId, b.etiquetas, b.carpetaId, b.nombre, b.descripcion, b.columnasSubitems, b.columnasOcultas].every((x) => x === undefined)) errores.push({ campo: "cliente", mensaje: "Di qué cambiar: nombre, descripción, cliente, estado, privado, marca, carpeta, servicio o etiquetas" });
       // 17 nov: el nombre y la descripción se editan desde el portal (la descripción con sus enlaces).
       if (b.nombre !== undefined && !(typeof b.nombre === "string" && b.nombre.trim().length >= 1 && b.nombre.trim().length <= 120)) errores.push({ campo: "nombre", mensaje: "Ponle un nombre (hasta 120 caracteres)" });
       if (b.descripcion !== undefined && !(typeof b.descripcion === "string" && b.descripcion.length <= 2000)) errores.push({ campo: "descripcion", mensaje: "La descripción es muy larga (hasta 2000 caracteres)" });
@@ -611,6 +614,7 @@ export function crearTableros(fallar: Fallar) {
       if (b.servicioId !== undefined) { if (b.servicioId) p.portalServicioId = b.servicioId; else delete p.portalServicioId; }
       if (etiquetas) { if (etiquetas.length) p.portalEtiquetas = etiquetas; else delete p.portalEtiquetas; }
       if (Array.isArray(b.columnasSubitems)) { if (b.columnasSubitems.length) p.portalColumnasSubitems = b.columnasSubitems; else delete p.portalColumnasSubitems; }
+      if (Array.isArray(b.columnasOcultas)) { if (b.columnasOcultas.length) p.portalColumnasOcultas = [...new Set(b.columnasOcultas)]; else delete p.portalColumnasOcultas; }
     }),
     /**
      * Proceso diario (6 nov): los proyectos «Completado» reciben su fecha de culminado si no la tienen (los que se

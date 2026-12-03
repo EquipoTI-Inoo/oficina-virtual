@@ -1999,7 +1999,7 @@ ruta("PATCH", "/marcas/:id", async (ctx, p, _q, req) => {
 });
 ruta("PATCH", "/tableros/:id", async (ctx, p, _q, req) => {
   soloEquipo(ctx);
-  const b = await cuerpo<{ cliente?: unknown; estado?: unknown; privado?: unknown; marcaId?: unknown; servicioId?: unknown; etiquetas?: unknown; carpetaId?: unknown; nombre?: unknown; descripcion?: unknown; columnasSubitems?: unknown }>(req);
+  const b = await cuerpo<{ cliente?: unknown; estado?: unknown; privado?: unknown; marcaId?: unknown; servicioId?: unknown; etiquetas?: unknown; carpetaId?: unknown; nombre?: unknown; descripcion?: unknown; columnasSubitems?: unknown; columnasOcultas?: unknown }>(req);
   if (b.cliente !== undefined) b.cliente = asegurarClienteMock(ctx, b.cliente);
   const yo = yoTablero(ctx);
   let carpeta: { carpetaId?: string | null; marcaId?: string | null } = {};
@@ -2031,7 +2031,7 @@ ruta("PATCH", "/tableros/:id", async (ctx, p, _q, req) => {
     }
     if (errores.length) throw new ErrorApi(422, "VALIDACION", "Revisa los campos marcados", undefined, errores);
   }
-  const r = await TABLEROS.cambiarProyecto(p.id, yo, { cliente: b.cliente, estado: b.estado, privado: b.privado, etiquetas: b.etiquetas, nombre: b.nombre, descripcion: b.descripcion, columnasSubitems: b.columnasSubitems, ...vinculos, ...carpeta });
+  const r = await TABLEROS.cambiarProyecto(p.id, yo, { cliente: b.cliente, estado: b.estado, privado: b.privado, etiquetas: b.etiquetas, nombre: b.nombre, descripcion: b.descripcion, columnasSubitems: b.columnasSubitems, columnasOcultas: b.columnasOcultas, ...vinculos, ...carpeta });
   if (vinculos.servicioId !== undefined || b.cliente !== undefined) {
     const nuevo = vinculos.servicioId !== undefined ? vinculos.servicioId : null;
     for (const [sid, tid] of Object.entries(E.tableroDeServicio)) if (tid === p.id && sid !== nuevo) delete E.tableroDeServicio[sid];

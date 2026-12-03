@@ -8284,6 +8284,8 @@ export interface components {
             etiquetas: string[];
             /** @description Columnas que se muestran en los subítems (20 nov) */
             columnasSubitems?: string[];
+            /** @description Columnas fijas que el tablero quitó de su tabla (3 dic) */
+            columnasOcultas?: ("responsable" | "estado" | "prioridad" | "fecha" | "notas")[];
             /**
              * Format: uuid
              * @description El servicio contratado vinculado (16 nov)
@@ -18055,6 +18057,8 @@ export interface operations {
                     descripcion?: string;
                     /** @description Columnas que se muestran y se llenan en los subítems (20 nov). Las calculadas y las que conectan tableros no se pueden */
                     columnasSubitems?: string[];
+                    /** @description Columnas fijas que el tablero quita de su tabla (3 dic). Los datos no se borran; [] las vuelve a mostrar */
+                    columnasOcultas?: ("responsable" | "estado" | "prioridad" | "fecha" | "notas")[];
                 };
             };
         };

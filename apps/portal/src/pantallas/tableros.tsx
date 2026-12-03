@@ -17,7 +17,7 @@ import { info } from "../dominio/columnas";
 import { api, Enlace, fCorta, ProblemaApi, useConsulta, useNavegacion, type S, fDiaMes } from "../base";
 import { TextoConEnlaces, Barra, Cabecera, Cargando, ErrorCarga, Estructura, Modal, useAviso, usePortal, confirmar } from "../componentes";
 import { claveCliente, esClienteInterno } from "../dominio/clientes-tablero";
-import { COLOR_ESTADO, COLOR_PRIORIDAD, COLORES_GRUPO, columnaParaSubitems, ESTADOS_ITEM, ESTADOS_PROYECTO_IW, nombreDuplicado, PRIORIDADES_ITEM, type EstadoItem, type PrioridadItem, fondoConTexto } from "../dominio/tableros";
+import { COLOR_ESTADO, COLOR_PRIORIDAD, COLORES_GRUPO, COLUMNAS_QUITABLES, type ColumnaFija, columnaParaSubitems, ESTADOS_ITEM, ESTADOS_PROYECTO_IW, nombreDuplicado, PRIORIDADES_ITEM, type EstadoItem, type PrioridadItem, fondoConTexto } from "../dominio/tableros";
 
 type Tablero = S<"TableroInooWork">;
 type Item = S<"ItemTablero">;
@@ -26,6 +26,7 @@ type Vista = S<"TableroInooWork">["vistas"][number]["tipo"] | "CARGA";
 
 const NOMBRE_VISTA: Record<Vista, string> = { TABLA: "Tabla", KANBAN: "Kanban", CALENDARIO: "Calendario", LINEA_TIEMPO: "Línea de tiempo", GRAFICO: "Resumen", CARGA: "Carga" };
 const fecha = (f: string | null | undefined) => (f ? fDiaMes(f) : "—");
+const NOMBRE_FIJA: Record<ColumnaFija, string> = { responsable: "Responsable", estado: "Estado", prioridad: "Prioridad", fecha: "Fecha límite", notas: "Descripción" };
 
 // ═════════════════════════════════════════════ tablero
 
@@ -40,6 +41,19 @@ function BarraReparto({ valores, colores, etiqueta }: { valores: string[]; color
   return (
     <span className="barra-reparto" role="img" aria-label={`${etiqueta}: ${texto}`} title={texto}>
       {partes.map(([v, n]) => <span key={v} style={{ width: `${(n / total) * 100}%`, background: colores[v] ?? "var(--c-borde-fuerte)" }} />)}
+    </span>
+  );
+}
+
+/** 3 dic (Ernesto): el contador de un grupo: cuántos están completados y cuántos vencidos, con la barra de estados. */
+function ResumenGrupo({ items }: { items: Item[] }) {
+  const hechos = items.filter((i) => i.estado === "Completado").length;
+  const vencidos = items.filter((i) => i.vencido && i.estado !== "Completado").length;
+  return (
+    <span className="resumen-grupo texto-xs">
+      <BarraReparto valores={items.map((i) => i.estado)} colores={COLOR_ESTADO as Record<string, string>} etiqueta="Estados" />
+      <span>{hechos} de {items.length} completados</span>
+      {vencidos > 0 && <span style={{ color: "var(--c-semaforo-rojo-intenso)" }}>{vencidos} {vencidos === 1 ? "vencido" : "vencidos"}</span>}
     </span>
   );
 }
@@ -63,39 +77,37 @@ function useVistos(tableroId: string): [Record<string, string>, (itemId: string)
 /**
  * 20 nov (Alonso): qué columnas del tablero se usan también en los subítems (texto, estado, fecha, archivos, enlaces…).
  * Las calculadas y las que conectan tableros dependen del ítem completo, así que no aparecen.
+ * 3 dic (Ernesto): ya no es un botón encima de los grupos. Se pregunta al crear el primer subítem de una fila, y cada
+ * columna se activa también desde su celda en el subítem («+») o desde su configuración.
  */
-function ColumnasEnSubitems({ t, cambiar }: { t: Tablero; cambiar: (ruta: string, metodo: "POST" | "PATCH" | "DELETE", cuerpo?: Record<string, unknown>) => Promise<boolean> }) {
-  const [abierto, setAbierto] = useState(false);
+function ColumnasEnSubitems({ t, cambiar, cerrar }: { t: Tablero; cambiar: (ruta: string, metodo: "POST" | "PATCH" | "DELETE", cuerpo?: Record<string, unknown>) => Promise<boolean>; cerrar: () => void }) {
   const posibles = t.columnas.filter((c) => columnaParaSubitems(c.tipo));
   const [elegidas, setElegidas] = useState<string[]>(t.columnasSubitems ?? []);
-  if (!posibles.length) return null;
-  const guardar = async () => {
-    if (await cambiar("", "PATCH", { columnasSubitems: elegidas })) setAbierto(false);
+  const [noPreguntar, setNoPreguntar] = useState(false);
+  const terminar = async (guardar: boolean) => {
+    if (noPreguntar) { try { localStorage.setItem(`inoo.sinPreguntarSub.${t.id}`, "1"); } catch { /* sin almacenamiento */ } }
+    if (!guardar || (await cambiar("", "PATCH", { columnasSubitems: elegidas }))) cerrar();
   };
   return (
-    <>
-      <button className="boton boton--chico" onClick={() => { setElegidas(t.columnasSubitems ?? []); setAbierto(true); }}>
-        Columnas en subítems{(t.columnasSubitems ?? []).length ? ` (${(t.columnasSubitems ?? []).length})` : ""}
-      </button>
-      {abierto && (
-        <Modal abierto alCerrar={() => setAbierto(false)} etiqueta="Columnas en los subítems" ancho={460}>
-          <div className="pila" style={{ gap: 12 }}>
-            <h2 style={{ fontSize: "var(--t-lg)", fontWeight: 600 }}>Columnas en los subítems</h2>
-            <p className="texto-sm texto-muted">Los subítems siempre tienen nombre, responsable, estado, fecha y descripción. Elige qué otras columnas se llenan también en ellos.</p>
-            {posibles.map((c) => (
-              <label key={c.id} className="fila texto-sm" style={{ gap: 8 }}>
-                <input type="checkbox" checked={elegidas.includes(c.id)} onChange={(e) => setElegidas((xs) => (e.target.checked ? [...xs, c.id] : xs.filter((x) => x !== c.id)))} />
-                {c.nombre}
-              </label>
-            ))}
-            <div className="fila" style={{ gap: 8, justifyContent: "flex-end" }}>
-              <button className="boton" onClick={() => setAbierto(false)}>Cancelar</button>
-              <button className="boton boton--primario" onClick={() => void guardar()}>Guardar</button>
-            </div>
-          </div>
-        </Modal>
-      )}
-    </>
+    <Modal abierto alCerrar={() => void terminar(false)} etiqueta="Qué columnas usa el subítem" ancho={460}>
+      <div className="pila" style={{ gap: 12 }}>
+        <h2 style={{ fontSize: "var(--t-lg)", fontWeight: 600 }}>¿Qué columnas usa el subítem?</h2>
+        <p className="texto-sm texto-muted">Los subítems siempre tienen nombre, responsable, estado, fecha y descripción. Elige qué otras columnas del tablero se llenan también en ellos. Después lo cambias con el «+» de la celda o en la configuración de la columna.</p>
+        {posibles.map((c) => (
+          <label key={c.id} className="fila texto-sm" style={{ gap: 8 }}>
+            <input type="checkbox" checked={elegidas.includes(c.id)} onChange={(e) => setElegidas((xs) => (e.target.checked ? [...xs, c.id] : xs.filter((x) => x !== c.id)))} />
+            {c.nombre}
+          </label>
+        ))}
+        <label className="fila texto-xs texto-muted" style={{ gap: 8 }}>
+          <input type="checkbox" checked={noPreguntar} onChange={(e) => setNoPreguntar(e.target.checked)} /> No volver a preguntar en este tablero
+        </label>
+        <div className="fila" style={{ gap: 8, justifyContent: "flex-end" }}>
+          <button className="boton" onClick={() => void terminar(false)}>Ahora no</button>
+          <button className="boton boton--primario" onClick={() => void terminar(true)}>Guardar</button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 
@@ -582,7 +594,8 @@ function TableroProyecto() {
         )}
         <ProgresoTablero t={t} />
         {!t.soyInvitado && <DatosDelProyecto t={t} cambiar={cambiar} />}
-        <div className="fila entre" style={{ gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
+        {/* 3 dic (Ernesto): las vistas y los filtros quedan fijos arriba al bajar por el tablero. */}
+        <div className="fila entre tablero-controles" style={{ gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
           <div className="segmentado" role="tablist" aria-label="Vista del tablero">
             {vistas.map((v) => (
               <button key={v} role="tab" aria-selected={vista === v} className={vista === v ? "activo" : undefined} onClick={() => setVista(v)}>{NOMBRE_VISTA[v]}</button>
@@ -606,7 +619,7 @@ function TableroProyecto() {
         {vista === "KANBAN" && <VistaKanban {...ctx} />}
         {vista === "CALENDARIO" && <VistaCalendario t={t} items={items} abrir={ctx.abrir} />}
         {vista === "LINEA_TIEMPO" && <VistaLinea t={t} items={items} />}
-        {vista === "GRAFICO" && <VistaGrafico items={items} />}
+        {vista === "GRAFICO" && <VistaGrafico t={t} items={items} />}
         {vista === "CARGA" && <VistaCarga t={t} items={items} />}
         {enPanel && <PanelItem t={t} item={enPanel} cambiar={cambiar} cerrar={() => setPanel(null)} alActualizar={() => void conteo.recargar()} />}
       </>
@@ -665,7 +678,36 @@ function VistaTabla({ t, items, cambiar, editable, abrir, conteo, ultimas, nuevo
   // 26 nov (fusión completa): el estado de cada etapa va en el encabezado de su grupo.
   const perfil = useConsulta<S<"PerfilProyecto">>(t.servicioId && !t.soyInvitado && t.grupos.some((g) => g.etapaId) ? `/servicios-contratados/${t.servicioId}` : null);
   const [abiertos, setAbiertos] = useState<Set<string>>(new Set());
-  const [plegados, setPlegados] = useState<Set<string>>(new Set());
+  // 3 dic (Ernesto): al entrar, todos los grupos contraídos menos el primero.
+  const [plegados, setPlegados] = useState<Set<string>>(() => new Set(t.grupos.slice(1).map((g) => g.id)));
+  // 3 dic (Ernesto): un solo scroll horizontal para todo el tablero. Cada grupo tiene su tabla; al mover una, se mueven todas.
+  const deslizador = useRef<HTMLDivElement>(null);
+  const [anchoTotal, setAnchoTotal] = useState(0);
+  useEffect(() => {
+    const caja = deslizador.current;
+    if (!caja) return;
+    let moviendo = false;
+    const alDeslizar = (e: Event) => {
+      const origen = e.target as HTMLElement;
+      if (moviendo || !(origen.classList?.contains("tabla-envoltura") || origen.classList?.contains("deslizador-global"))) return;
+      moviendo = true;
+      caja.querySelectorAll<HTMLElement>(".tabla-envoltura, .deslizador-global").forEach((x) => { if (x !== origen) x.scrollLeft = origen.scrollLeft; });
+      requestAnimationFrame(() => { moviendo = false; });
+    };
+    // La barra única de abajo mide lo que mide la tabla más ancha; si todo entra, no aparece.
+    const medir = () => {
+      const tablas = [...caja.querySelectorAll<HTMLElement>(".tabla-envoltura")];
+      const ancho = Math.max(0, ...tablas.map((x) => x.scrollWidth));
+      setAnchoTotal(tablas.some((x) => x.scrollWidth > x.clientWidth + 1) ? ancho : 0);
+    };
+    const obs = new ResizeObserver(medir);
+    obs.observe(caja);
+    const mut = new MutationObserver(medir);
+    mut.observe(caja, { childList: true, subtree: true });
+    medir();
+    caja.addEventListener("scroll", alDeslizar, true);
+    return () => { caja.removeEventListener("scroll", alDeslizar, true); obs.disconnect(); mut.disconnect(); };
+  }, []);
   const [arrastrandoGrupo, setArrastrandoGrupo] = useState<string | null>(null);
   const [sobreGrupo, setSobreGrupo] = useState<string | null>(null);
   const [verGrupoNuevo, setVerGrupoNuevo] = useState(false);
@@ -690,6 +732,16 @@ function VistaTabla({ t, items, cambiar, editable, abrir, conteo, ultimas, nuevo
   const nuevoGrupo = async () => {
     if (await cambiar("/grupos", "POST", { nombre: "Nuevo grupo", color: COLORES_GRUPO[t.grupos.length % COLORES_GRUPO.length] })) setVerGrupoNuevo(true);
   };
+  // 3 dic (Ernesto): al crear el primer subítem de una fila se pregunta qué columnas usa el subítem.
+  const [preguntarSub, setPreguntarSub] = useState(false);
+  const crearSubitem = async (fila: Item, nombre: string) => {
+    const ok = await cambiar(`/items/${fila.id}/subitems`, "POST", { nombre });
+    let callar = false;
+    try { callar = localStorage.getItem(`inoo.sinPreguntarSub.${t.id}`) === "1"; } catch { /* sin almacenamiento */ }
+    const faltan = t.columnas.some((c) => columnaParaSubitems(c.tipo) && !(t.columnasSubitems ?? []).includes(c.id));
+    if (ok && estructura && !fila.subitems.length && faltan && !callar) setPreguntarSub(true);
+    return ok;
+  };
   // 30 nov (Arleth): duplicar un grupo con sus filas.
   const [duplicando, setDuplicando] = useState<{ id: string; nombre: string } | null>(null);
   const borrarGrupo = async (g: Tablero["grupos"][number]) => {
@@ -702,7 +754,14 @@ function VistaTabla({ t, items, cambiar, editable, abrir, conteo, ultimas, nuevo
   };
   // 17 nov: un invitado de afuera con permiso de editor cambia los ítems, no la estructura (grupos, columnas, borrar).
   const estructura = editable && !t.soyInvitado;
-  const columnas = 7 + t.columnas.length + (estructura ? 1 : 0);
+  // 3 dic (Ernesto): las columnas fijas se pueden quitar (todas menos «Ítem»); los datos quedan y se pueden volver a mostrar.
+  const ocultas = new Set<string>(t.columnasOcultas ?? []);
+  const ve = (c: ColumnaFija) => !ocultas.has(c);
+  const fijasVisibles = COLUMNAS_QUITABLES.filter(ve).length;
+  const quitarFija = async (c: ColumnaFija, nombre: string) => {
+    if (await confirmar(`¿Quitar la columna «${nombre}» de este tablero? Los datos no se borran: puedes volver a mostrarla.`)) void cambiar("", "PATCH", { columnasOcultas: [...ocultas, c] });
+  };
+  const columnas = 2 + fijasVisibles + t.columnas.length + (estructura ? 1 : 0);
   // 16 nov (Ernesto): «Última actualización» va siempre al final de la fila, como en Monday.
   const enOrden = [...t.columnas.filter((c) => c.tipo !== "last_updated"), ...t.columnas.filter((c) => c.tipo === "last_updated")];
   // 16 nov (Ernesto): la fila de totales va siempre (contadores de ítems, estados y prioridades), no solo con números.
@@ -811,11 +870,14 @@ function VistaTabla({ t, items, cambiar, editable, abrir, conteo, ultimas, nuevo
         window.addEventListener("pointerup", soltar);
       }} />
   );
-  const Th = ({ col, children, base }: { col: string; children: ReactNode; base: number }) => (
+  const Th = ({ col, children, base, quitable }: { col: string; children: ReactNode; base: number; quitable?: ColumnaFija }) => (
     <th style={ancho(col, base)} className="th-redimensionable" aria-sort={orden?.col === col ? (orden.dir === 1 ? "ascending" : "descending") : undefined}>
       <button type="button" className="th-orden" onClick={() => alOrdenar(col)} title="Ordenar">
         {children} {orden?.col === col ? (orden.dir === 1 ? <LuArrowUp size={11} /> : <LuArrowDown size={11} />) : <LuArrowUpDown size={11} className="th-orden-icono" />}
       </button>
+      {quitable && estructura && (
+        <button type="button" className="boton-icono th-quitar" aria-label={`Quitar la columna ${String(children)}`} title="Quitar columna" onClick={() => void quitarFija(quitable, String(children))}><LuX size={12} /></button>
+      )}
       <Asa col={col} />
     </th>
   );
@@ -823,7 +885,7 @@ function VistaTabla({ t, items, cambiar, editable, abrir, conteo, ultimas, nuevo
   const elegidos = [...sel].filter((id) => vivos.has(id));
 
   return (
-    <div className="pila" style={{ gap: 18 }}>
+    <div className="pila" style={{ gap: 18 }} ref={deslizador}>
       <div className="fila" style={{ gap: 10, flexWrap: "wrap" }}>
         <label className="fila texto-sm" style={{ gap: 6 }}>
           <span className="texto-muted">Agrupar por</span>
@@ -838,7 +900,11 @@ function VistaTabla({ t, items, cambiar, editable, abrir, conteo, ultimas, nuevo
           ))}
         </div>
         {Object.keys(altos).length > 0 && <button className="boton boton--chico" onClick={() => setAltos(() => ({}))}>Igualar filas</button>}
-        {estructura && <ColumnasEnSubitems t={t} cambiar={cambiar} />}
+        {estructura && COLUMNAS_QUITABLES.filter((c) => ocultas.has(c)).map((c) => (
+          <button key={c} type="button" className="boton boton--chico" onClick={() => void cambiar("", "PATCH", { columnasOcultas: [...ocultas].filter((x) => x !== c) })}>
+            <LuPlus size={13} /> Mostrar {NOMBRE_FIJA[c]}
+          </button>
+        ))}
         {agrupar === "GRUPO" && secciones.length > 0 && (
           <button type="button" className="boton boton--chico" onClick={() => {
             const ids = secciones.map((g) => g.id);
@@ -870,6 +936,8 @@ function VistaTabla({ t, items, cambiar, editable, abrir, conteo, ultimas, nuevo
                 {real ? <Texto valor={g.nombre} editable={estructura} etiqueta={`Nombre del grupo ${g.nombre}`} guardar={(nombre) => void cambiar(`/grupos/${g.id}`, "PATCH", { nombre })} /> : <span style={{ padding: "4px 6px" }}>{g.nombre}</span>}
               </span>
               <span className="texto-xs texto-muted">{suyos.length} {suyos.length === 1 ? "ítem" : "ítems"}</span>
+              {/* 3 dic (Ernesto): el grupo contraído muestra su resumen: cuántos hay de cada estado y los vencidos. */}
+              {plegado && suyos.length > 0 && <ResumenGrupo items={suyos} />}
               {g.etapaId && t.servicioId && <EtapaDelGrupo servicioId={t.servicioId} etapa={perfil.datos?.etapas.find((e) => e.id === g.etapaId)} filas={(t.items ?? []).filter((i) => i.grupoId === g.id)} editable={t.puedeEditar} recargar={() => void perfil.recargar()} />}
               {estructura && real && (
                 <>
@@ -893,11 +961,17 @@ function VistaTabla({ t, items, cambiar, editable, abrir, conteo, ultimas, nuevo
                           onChange={(e) => setSel((s) => { const n = new Set(s); for (const i of suyos) (e.target.checked ? n.add(i.id) : n.delete(i.id)); return n; })} />}
                       </th>
                       <Th col="nombre" base={280}>Ítem</Th>
-                      <Th col="responsable" base={170}>Responsable</Th>
-                      <Th col="estado" base={150}>Estado</Th>
-                      <Th col="prioridad" base={110}>Prioridad</Th>
-                      <Th col="fecha" base={140}>Fecha límite</Th>
-                      <th style={ancho("notas", 180)} className="th-redimensionable">Descripción<Asa col="notas" /></th>
+                      {ve("responsable") && <Th col="responsable" base={170} quitable="responsable">Responsable</Th>}
+                      {ve("estado") && <Th col="estado" base={150} quitable="estado">Estado</Th>}
+                      {ve("prioridad") && <Th col="prioridad" base={110} quitable="prioridad">Prioridad</Th>}
+                      {ve("fecha") && <Th col="fecha" base={140} quitable="fecha">Fecha límite</Th>}
+                      {ve("notas") && (
+                        <th style={ancho("notas", 180)} className="th-redimensionable">
+                          Descripción
+                          {estructura && <button type="button" className="boton-icono th-quitar" aria-label="Quitar la columna Descripción" title="Quitar columna" onClick={() => void quitarFija("notas", "Descripción")}><LuX size={12} /></button>}
+                          <Asa col="notas" />
+                        </th>
+                      )}
                       {enOrden.map((c) => (
                         <th key={c.id} style={ancho(c.id, c.tipo === "long_text" || c.tipo === "doc" || c.tipo === "people" ? 160 : 120)}
                           className={`th-redimensionable${sobreCol === c.id && arrastrandoCol !== c.id ? " th-soltar" : ""}${arrastrandoCol === c.id ? " th-arrastrando" : ""}`} title={info(c.tipo)?.nombre ?? c.tipo}
@@ -953,11 +1027,11 @@ function VistaTabla({ t, items, cambiar, editable, abrir, conteo, ultimas, nuevo
                               </button>
                             </span>
                           </td>
-                          <td><Persona t={t} valor={i.responsable} editable={editable} etiqueta={`Responsable de ${i.nombre}`} guardar={(responsableId) => void item(i, { responsableId })} /></td>
-                          <td><Pildora valor={i.estado as EstadoItem} opciones={ESTADOS_ITEM} color={(v) => COLOR_ESTADO[v]} editable={editable} etiqueta={`Estado de ${i.nombre}`} guardar={(estado) => void item(i, { estado })} /></td>
-                          <td><Pildora valor={i.prioridad as PrioridadItem} opciones={PRIORIDADES_ITEM} color={(v) => COLOR_PRIORIDAD[v]} editable={editable} etiqueta={`Prioridad de ${i.nombre}`} guardar={(prioridad) => void item(i, { prioridad })} /></td>
-                          <td><Fecha valor={i.fecha ?? null} vencido={i.vencido} editable={editable} etiqueta={`Fecha límite de ${i.nombre}`} guardar={(fecha) => void item(i, { fecha })} /></td>
-                          <td><Texto valor={i.notas} editable={editable} etiqueta={`Descripción de ${i.nombre}`} placeholder="Agregar" guardar={(notas) => void item(i, { notas })} /></td>
+                          {ve("responsable") && <td><Persona t={t} valor={i.responsable} editable={editable} etiqueta={`Responsable de ${i.nombre}`} guardar={(responsableId) => void item(i, { responsableId })} /></td>}
+                          {ve("estado") && <td><Pildora valor={i.estado as EstadoItem} opciones={ESTADOS_ITEM} color={(v) => COLOR_ESTADO[v]} editable={editable} etiqueta={`Estado de ${i.nombre}`} guardar={(estado) => void item(i, { estado })} /></td>}
+                          {ve("prioridad") && <td><Pildora valor={i.prioridad as PrioridadItem} opciones={PRIORIDADES_ITEM} color={(v) => COLOR_PRIORIDAD[v]} editable={editable} etiqueta={`Prioridad de ${i.nombre}`} guardar={(prioridad) => void item(i, { prioridad })} /></td>}
+                          {ve("fecha") && <td><Fecha valor={i.fecha ?? null} vencido={i.vencido} editable={editable} etiqueta={`Fecha límite de ${i.nombre}`} guardar={(fecha) => void item(i, { fecha })} /></td>}
+                          {ve("notas") && <td><Texto valor={i.notas} editable={editable} etiqueta={`Descripción de ${i.nombre}`} placeholder="Agregar" guardar={(notas) => void item(i, { notas })} /></td>}
                           {enOrden.map((c) => (
                             <td key={c.id}><CeldaColumna t={t} col={c} item={i} cambiar={cambiar} editable={editable} /></td>
                           ))}
@@ -970,25 +1044,28 @@ function VistaTabla({ t, items, cambiar, editable, abrir, conteo, ultimas, nuevo
                                 <tr key={s.id} className="fila-subitem">
                                   <td />
                                   <td><Texto valor={s.nombre} editable={editable} etiqueta={`Nombre del subítem ${s.nombre}`} guardar={(nombre) => void cambiar(`/items/${i.id}/subitems/${s.id}`, "PATCH", { nombre })} /></td>
-                                  <td><Persona t={t} valor={s.responsable} editable={editable} etiqueta={`Responsable de ${s.nombre}`} guardar={(responsableId) => void cambiar(`/items/${i.id}/subitems/${s.id}`, "PATCH", { responsableId })} /></td>
-                                  <td><Pildora valor={s.estado as EstadoItem} opciones={ESTADOS_ITEM} color={(v) => COLOR_ESTADO[v]} editable={editable} etiqueta={`Estado de ${s.nombre}`} guardar={(estado) => void cambiar(`/items/${i.id}/subitems/${s.id}`, "PATCH", { estado })} /></td>
-                                  <td />
-                                  <td><Fecha valor={s.fecha ?? null} vencido={s.vencido} editable={editable} etiqueta={`Fecha límite de ${s.nombre}`} guardar={(fecha) => void cambiar(`/items/${i.id}/subitems/${s.id}`, "PATCH", { fecha })} /></td>
+                                  {ve("responsable") && <td><Persona t={t} valor={s.responsable} editable={editable} etiqueta={`Responsable de ${s.nombre}`} guardar={(responsableId) => void cambiar(`/items/${i.id}/subitems/${s.id}`, "PATCH", { responsableId })} /></td>}
+                                  {ve("estado") && <td><Pildora valor={s.estado as EstadoItem} opciones={ESTADOS_ITEM} color={(v) => COLOR_ESTADO[v]} editable={editable} etiqueta={`Estado de ${s.nombre}`} guardar={(estado) => void cambiar(`/items/${i.id}/subitems/${s.id}`, "PATCH", { estado })} /></td>}
+                                  {ve("prioridad") && <td />}
+                                  {ve("fecha") && <td><Fecha valor={s.fecha ?? null} vencido={s.vencido} editable={editable} etiqueta={`Fecha límite de ${s.nombre}`} guardar={(fecha) => void cambiar(`/items/${i.id}/subitems/${s.id}`, "PATCH", { fecha })} /></td>}
                                   {/* 20 nov (Alonso): la descripción y las columnas habilitadas para los subítems. */}
-                                  <td><Texto valor={s.notas ?? ""} editable={editable} etiqueta={`Descripción de ${s.nombre}`} placeholder="Agregar" guardar={(notas) => void cambiar(`/items/${i.id}/subitems/${s.id}`, "PATCH", { notas })} /></td>
+                                  {ve("notas") && <td><Texto valor={s.notas ?? ""} editable={editable} etiqueta={`Descripción de ${s.nombre}`} placeholder="Agregar" guardar={(notas) => void cambiar(`/items/${i.id}/subitems/${s.id}`, "PATCH", { notas })} /></td>}
                                   {enOrden.map((c) => (
                                     <td key={c.id}>
-                                      {(t.columnasSubitems ?? []).includes(c.id) && (
+                                      {(t.columnasSubitems ?? []).includes(c.id) ? (
                                         <CeldaColumna t={t} col={c} editable={editable} cambiar={cambiar} rutaValores={`/items/${i.id}/subitems/${s.id}`}
                                           item={{ ...i, id: s.id, nombre: s.nombre, valores: (s.valores ?? {}) as Record<string, string | number>, datos: s.datos ?? {}, subitems: [] }} />
-                                      )}
+                                      ) : estructura && columnaParaSubitems(c.tipo) ? (
+                                        <button type="button" className="boton-icono celda-usar-sub" aria-label={`Usar ${c.nombre} en los subítems`} title={`Usar «${c.nombre}» en los subítems`}
+                                          onClick={() => void cambiar("", "PATCH", { columnasSubitems: [...(t.columnasSubitems ?? []), c.id] })}><LuPlus size={12} /></button>
+                                      ) : null}
                                     </td>
                                   ))}
                                   {estructura && <td />}
                                   {estructura && <td><button className="boton-icono" aria-label={`Borrar el subítem ${s.nombre}`} onClick={async () => (await confirmar(`¿Borrar el subítem «${s.nombre}»? Queda 30 días en la papelera del tablero.`)) && void cambiar(`/items/${i.id}/subitems/${s.id}`, "DELETE")}><LuTrash2 size={13} /></button></td>}
                                 </tr>
                               )),
-                              ...(editable ? [<FilaNueva key={`${i.id}-nuevo`} columnas={columnas} sangria etiqueta={`Nuevo subítem en ${i.nombre}`} texto="+ Agregar subítem" crear={(nombre) => cambiar(`/items/${i.id}/subitems`, "POST", { nombre })} />] : []),
+                              ...(editable ? [<FilaNueva key={`${i.id}-nuevo`} columnas={columnas} sangria etiqueta={`Nuevo subítem en ${i.nombre}`} texto="+ Agregar subítem" crear={(nombre) => crearSubitem(i, nombre)} />] : []),
                             ]
                           : []),
                       ];
@@ -1003,11 +1080,14 @@ function VistaTabla({ t, items, cambiar, editable, abrir, conteo, ultimas, nuevo
                       <tr className="fila-pie" aria-label={`Totales de ${g.nombre}`}>
                         <td />
                         <td><span className="texto-xs negrita">{suyos.length} {suyos.length === 1 ? "ítem" : "ítems"}</span></td>
-                        <td />
-                        <td><BarraReparto valores={suyos.map((i) => i.estado)} colores={COLOR_ESTADO as Record<string, string>} etiqueta="Estados" /></td>
-                        <td><BarraReparto valores={suyos.map((i) => i.prioridad ?? "")} colores={COLOR_PRIORIDAD as Record<string, string>} etiqueta="Prioridades" /></td>
-                        <td>{(() => { const n = suyos.filter((i) => i.vencido).length; return n ? <span className="texto-xs" style={{ color: "var(--c-semaforo-rojo-intenso)" }}>{n} {n === 1 ? "vencido" : "vencidos"}</span> : null; })()}</td>
-                        <td />
+                        {ve("responsable") && <td />}
+                        {ve("estado") && <td>
+                          <BarraReparto valores={suyos.map((i) => i.estado)} colores={COLOR_ESTADO as Record<string, string>} etiqueta="Estados" />
+                          <span className="texto-xs texto-muted">{suyos.filter((i) => i.estado === "Completado").length}/{suyos.length} completados</span>
+                        </td>}
+                        {ve("prioridad") && <td><BarraReparto valores={suyos.map((i) => i.prioridad ?? "")} colores={COLOR_PRIORIDAD as Record<string, string>} etiqueta="Prioridades" /></td>}
+                        {ve("fecha") && <td>{(() => { const n = suyos.filter((i) => i.vencido).length; return n ? <span className="texto-xs" style={{ color: "var(--c-semaforo-rojo-intenso)" }}>{n} {n === 1 ? "vencido" : "vencidos"}</span> : null; })()}</td>}
+                        {ve("notas") && <td />}
                         {enOrden.map((c) => <td key={c.id}><PieNumeros col={c} items={suyos} /></td>)}
                         {estructura && <td colSpan={2} />}
                       </tr>
@@ -1019,6 +1099,7 @@ function VistaTabla({ t, items, cambiar, editable, abrir, conteo, ultimas, nuevo
           </section>
         );
       })}
+      {anchoTotal > 0 && <div className="deslizador-global" aria-hidden="true"><div style={{ width: anchoTotal }} /></div>}
       {estructura && agrupar === "GRUPO" && arrastrandoGrupo && (
         <div className={`grupo-soltar-fin${sobreGrupo === "__fin" ? " grupo-soltar-fin--sobre" : ""}`} data-grupo-id="__fin">Soltar al final</div>
       )}
@@ -1028,6 +1109,7 @@ function VistaTabla({ t, items, cambiar, editable, abrir, conteo, ultimas, nuevo
         </button>
       )}
       {elegidos.length > 0 && <BarraLote t={t} ids={elegidos} cambiar={cambiar} limpiar={() => setSel(new Set())} />}
+      {preguntarSub && <ColumnasEnSubitems t={t} cambiar={cambiar} cerrar={() => setPreguntarSub(false)} />}
       {duplicando && <DuplicarGrupo g={duplicando} cambiar={cambiar} alCerrar={() => setDuplicando(null)} />}
       {biblioteca && <BibliotecaColumnas t={t} cambiar={cambiar} antesDe={biblioteca.antesDe} cerrar={() => setBiblioteca(false)} />}
       {menuCol && <MenuColumna x={menuCol.x} y={menuCol.y} col={menuCol.col} columnas={enOrden} cerrar={() => setMenuCol(null)}
@@ -1354,7 +1436,7 @@ const masDiasT = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`)
 const hoyT = () => new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10);
 
 /** 13 nov: «Resumen» (antes «Gráfico»), como un dashboard de Monday: cifras clave y cómo se reparte el trabajo. */
-function VistaGrafico({ items }: { items: Item[] }) {
+function VistaGrafico({ t, items }: { t: Tablero; items: Item[] }) {
   const hoy = hoyT();
   const abiertos = items.filter((i) => i.estado !== "Completado");
   const completados = items.length - abiertos.length;
@@ -1385,6 +1467,8 @@ function VistaGrafico({ items }: { items: Item[] }) {
         <Barras titulo="Ítems por estado" filas={porEstado} />
         <Barras titulo="Abiertos por persona" filas={porPersona} />
         <Barras titulo="Abiertos por prioridad" filas={porPrioridad} />
+        {/* 3 dic (Ernesto): un contador por grupo. */}
+        <Barras titulo="Abiertos por grupo" filas={t.grupos.map((g) => ({ nombre: g.nombre, n: abiertos.filter((i) => i.grupoId === g.id).length, color: g.color }))} />
       </div>
     </div>
   );

@@ -3089,13 +3089,20 @@ tr:hover > td > .fila-asa-alto::after, .redimensionando-alto .fila-asa-alto::aft
 /* 20 nov (feedback del equipo): en grupos largos la barra para deslizar a la derecha salía recién al final del grupo.
    Ahora cada grupo tiene un alto máximo con su propio desplazamiento (como Monday): la barra siempre se ve y los
    encabezados quedan fijos arriba. */
-.tablero-grupo .tabla-envoltura { max-height: 72vh; overflow: auto; }
+/* 3 dic (Ernesto): el grupo ya no tiene alto fijo; se baja con la página y el desplazamiento horizontal es uno solo para
+   todo el tablero (las tablas de los grupos se mueven juntas y hay una barra única pegada abajo de la pantalla). */
+.tablero-grupo .tabla-envoltura { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.tablero-grupo .tabla-envoltura::-webkit-scrollbar { display: none; }
+.deslizador-global { position: sticky; bottom: 0; z-index: 5; overflow-x: auto; overflow-y: hidden; height: 16px; background: var(--c-blanco); border-top: 1px solid var(--c-borde); }
+.deslizador-global > div { height: 1px; }
+.tablero-controles { position: sticky; top: var(--alto-superior); z-index: 6; background: var(--c-fondo); padding: 8px 0; margin-top: -8px; }
+.resumen-grupo { display: inline-flex; align-items: center; gap: 8px; }
+.resumen-grupo .barra-reparto { width: 120px; height: 10px; }
 .tabla-tablero thead th { position: sticky; top: 0; z-index: 2; background: var(--c-blanco); }
 .tabla-tablero thead th:nth-child(-n+2) { z-index: 4; }
 /* En el celular la casilla y el nombre fijos ocupaban todo el ancho: la tabla se deslizaba por debajo y parecía
    trabada. Solo el nombre queda fijo, y más angosto. */
 @media (max-width: 720px) {
-  .tablero-grupo .tabla-envoltura { max-height: 65vh; }
   .tabla-tablero tbody tr:not(.fila-pie):not(.fila-nueva) td:nth-child(1) { position: static; }
   .tabla-tablero thead th:nth-child(1) { left: auto; z-index: 2; }
   .tabla-tablero thead th:nth-child(2),
@@ -3199,3 +3206,11 @@ tr:hover > td > .fila-asa-alto::after, .redimensionando-alto .fila-asa-alto::aft
 .calendario-tablero-item:hover { background: var(--c-fondo-hover, color-mix(in srgb, var(--c-primario) 8%, var(--c-blanco))); }
 .calendario-tablero-item--vencido { color: var(--c-semaforo-rojo); }
 .calendario-tablero-celda--hoy { border-color: var(--c-primario); box-shadow: inset 0 0 0 1px var(--c-primario); }
+/* 3 dic (Ernesto): quitar una columna fija desde su encabezado (aparece al pasar el mouse). */
+.tabla-tablero th .th-quitar { opacity: 0; padding: 2px; margin-left: 2px; vertical-align: middle; }
+.tabla-tablero th:hover .th-quitar, .tabla-tablero th .th-quitar:focus-visible { opacity: 1; }
+@media (hover: none) { .tabla-tablero th .th-quitar { opacity: 0.6; } }
+/* 3 dic (Ernesto): en el subítem, el «+» de una columna que todavía no usa (se ve al pasar el mouse por la fila). */
+.tabla-tablero .celda-usar-sub { opacity: 0; color: var(--c-muted); }
+.tabla-tablero tr:hover .celda-usar-sub, .tabla-tablero .celda-usar-sub:focus-visible { opacity: 1; }
+@media (hover: none) { .tabla-tablero .celda-usar-sub { opacity: 0.5; } }

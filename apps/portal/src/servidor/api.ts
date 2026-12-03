@@ -6849,7 +6849,7 @@ ruta("DELETE", "/carpetas/:id", async (ctx, p) => {
 
 ruta("PATCH", "/tableros/:id", async (ctx, p, _q, cuerpo) => {
   soloEquipo(ctx);
-  const b = (await cuerpo()) as { cliente?: unknown; estado?: unknown; privado?: unknown; marcaId?: unknown; servicioId?: unknown; etiquetas?: unknown; carpetaId?: unknown; nombre?: unknown; descripcion?: unknown; columnasSubitems?: unknown };
+  const b = (await cuerpo()) as { cliente?: unknown; estado?: unknown; privado?: unknown; marcaId?: unknown; servicioId?: unknown; etiquetas?: unknown; carpetaId?: unknown; nombre?: unknown; descripcion?: unknown; columnasSubitems?: unknown; columnasOcultas?: unknown };
   if (b.cliente !== undefined) b.cliente = await asegurarClienteDb(ctx, b.cliente);
   const yo = await yoTablero(ctx);
   // 17 nov: la carpeta tiene que ser de la empresa del proyecto; el proyecto toma la marca de la carpeta.
@@ -6883,7 +6883,7 @@ ruta("PATCH", "/tableros/:id", async (ctx, p, _q, cuerpo) => {
     }
     validacion(errores);
   }
-  const r = await TABLEROS.cambiarProyecto(p.id, yo, { cliente: b.cliente, estado: b.estado, privado: b.privado, etiquetas: b.etiquetas, nombre: b.nombre, descripcion: b.descripcion, columnasSubitems: b.columnasSubitems, ...vinculos, ...carpeta });
+  const r = await TABLEROS.cambiarProyecto(p.id, yo, { cliente: b.cliente, estado: b.estado, privado: b.privado, etiquetas: b.etiquetas, nombre: b.nombre, descripcion: b.descripcion, columnasSubitems: b.columnasSubitems, columnasOcultas: b.columnasOcultas, ...vinculos, ...carpeta });
   // 25 nov (fusión): el servicio también sabe cuál es su tablero. Cambiar el cliente sin decir el servicio lo desvincula.
   if (vinculos.servicioId !== undefined || b.cliente !== undefined) {
     const nuevo = vinculos.servicioId !== undefined ? vinculos.servicioId : null;

@@ -287,6 +287,18 @@ export function pruebasColumnas(nombre: string, manejar: Manejador, reiniciar: (
       assert.equal(it((await llamar("GET", `/tableros/${T}`, DIEGO)).json).valores[arch.id], undefined, "el archivo es del subítem, no del ítem");
     });
 
+    test("3 dic: las columnas fijas se quitan del tablero sin perder los datos y se vuelven a mostrar", async () => {
+      await reiniciar();
+      assert.deepEqual((await llamar("GET", `/tableros/${T}`, DIEGO)).json.columnasOcultas, []);
+      assert.equal((await llamar("PATCH", `/tableros/${T}`, DIEGO, { columnasOcultas: ["nombre"] })).status, 422, "la columna Ítem no se quita");
+      const r = await llamar("PATCH", `/tableros/${T}`, DIEGO, { columnasOcultas: ["prioridad", "notas", "notas"] });
+      assert.equal(r.status, 200, JSON.stringify(r.json.errores));
+      assert.deepEqual(r.json.columnasOcultas, ["prioridad", "notas"]);
+      assert.ok(it(r.json).prioridad, "el dato sigue ahí");
+      const vuelta = await llamar("PATCH", `/tableros/${T}`, DIEGO, { columnasOcultas: [] });
+      assert.deepEqual(vuelta.json.columnasOcultas, []);
+    });
+
     test("archivos en una celda: subir, bajar y quitar; conectar tableros y espejo", async () => {
       await reiniciar();
       const arch = await col("file", "Entregables");

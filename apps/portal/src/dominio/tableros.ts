@@ -335,6 +335,22 @@ export function columnasDeSubitems(p: ProyectoIW): string[] {
   return columnasPersonalizadas(p).filter((c) => elegidas.includes(c.id) && columnaParaSubitems(c.type)).map((c) => c.id);
 }
 
+/**
+ * 3 dic (Ernesto): las columnas fijas (todas menos «Ítem») se pueden quitar de la tabla de un tablero. Los datos no se
+ * borran: la columna se oculta y se puede volver a mostrar.
+ */
+export const COLUMNAS_QUITABLES = ["responsable", "estado", "prioridad", "fecha", "notas"] as const;
+export type ColumnaFija = (typeof COLUMNAS_QUITABLES)[number];
+export function columnasOcultasDe(p: ProyectoIW): ColumnaFija[] {
+  const xs = Array.isArray(p.portalColumnasOcultas) ? (p.portalColumnasOcultas as unknown[]) : [];
+  return COLUMNAS_QUITABLES.filter((c) => xs.includes(c));
+}
+export function validarColumnasOcultas(v: unknown): Errores {
+  return Array.isArray(v) && v.length <= COLUMNAS_QUITABLES.length && v.every((x) => (COLUMNAS_QUITABLES as readonly unknown[]).includes(x))
+    ? []
+    : [{ campo: "columnasOcultas", mensaje: "Solo se pueden quitar Responsable, Estado, Prioridad, Fecha límite y Descripción" }];
+}
+
 export function validarSubitem(b: CambioItem, p: ProyectoIW, nuevo: boolean): Errores {
   const errores = validarItem({ ...b, grupoId: undefined, prioridad: undefined }, p, false).concat(
     nuevo && !(typeof b.nombre === "string" && b.nombre.trim()) ? [{ campo: "nombre", mensaje: "Escribe el subítem" }] : [],

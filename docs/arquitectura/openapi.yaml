@@ -5140,6 +5140,7 @@ paths:
                 nombre: { type: string, maxLength: 120, description: 'El nombre del proyecto (17 nov)' }
                 descripcion: { type: string, maxLength: 2000, description: 'La descripción del proyecto (17 nov); los enlaces se ven como enlaces' }
                 columnasSubitems: { type: array, maxItems: 30, items: { type: string }, description: 'Columnas que se muestran y se llenan en los subítems (20 nov). Las calculadas y las que conectan tableros no se pueden' }
+                columnasOcultas: { type: array, maxItems: 5, items: { type: string, enum: [responsable, estado, prioridad, fecha, notas] }, description: 'Columnas fijas que el tablero quita de su tabla (3 dic). Los datos no se borran; [] las vuelve a mostrar' }
       responses:
         '200':
           description: OK
@@ -10058,6 +10059,7 @@ components:
               en: { type: string, format: date-time }
         etiquetas: { type: array, items: { type: string }, description: 'Etiquetas libres (16 nov)' }
         columnasSubitems: { type: array, items: { type: string }, description: 'Columnas que se muestran en los subítems (20 nov)' }
+        columnasOcultas: { type: array, items: { type: string, enum: [responsable, estado, prioridad, fecha, notas] }, description: 'Columnas fijas que el tablero quitó de su tabla (3 dic)' }
         servicioId: { type: [string, 'null'], format: uuid, description: 'El servicio contratado vinculado (16 nov)' }
         marcaId: { type: [string, 'null'], format: uuid, description: 'Su marca (16 nov)' }
         id: { type: string }

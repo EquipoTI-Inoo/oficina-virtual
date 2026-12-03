@@ -16,7 +16,7 @@ import {
   COLORES_ETIQUETA, configInicial, FUNCIONES_FORMULA, info, LISTA_PAISES, resumenNumeros, textoDuracion, TIPOS_COLUMNA, ZONAS_HORARIAS,
   type ConfigColumna, type EtiquetaColumna, type TipoColumna,
 } from "../dominio/columnas";
-import { ESTADOS_ITEM, fondoConTexto } from "../dominio/tableros";
+import { columnaParaSubitems, ESTADOS_ITEM, fondoConTexto } from "../dominio/tableros";
 
 type Tablero = S<"TableroInooWork">;
 type Item = S<"ItemTablero">;
@@ -863,6 +863,14 @@ export function ConfigurarColumna({ t, col, cambiar, cerrar }: { t: Tablero; col
   const puedeBorrarColumnas = !!usePortal().sesion?.usuario.permisos?.includes("BORRAR_COLUMNAS");
   return (
     <Modal abierto alCerrar={cerrar} etiqueta={`Configurar ${col.nombre}`} ancho={680}>
+      {/* 3 dic (Ernesto): si la columna se usa también en los subítems se elige en la misma columna. */}
+      {columnaParaSubitems(col.tipo) && !t.soyInvitado && (
+        <label className="fila texto-sm" style={{ gap: 8, marginBottom: 12 }}>
+          <input type="checkbox" checked={(t.columnasSubitems ?? []).includes(col.id)}
+            onChange={(e) => void cambiar("", "PATCH", { columnasSubitems: e.target.checked ? [...(t.columnasSubitems ?? []), col.id] : (t.columnasSubitems ?? []).filter((x) => x !== col.id) })} />
+          Usar esta columna también en los subítems
+        </label>
+      )}
       <FormColumna t={t} tipo={col.tipo as TipoColumna} col={col}
         guardar={async (nombre, config) => { if (await cambiar(`/columnas/${col.id}`, "PATCH", { nombre, ...(info(col.tipo) ? { config } : {}) })) cerrar(); }}
         borrar={puedeBorrarColumnas ? async () => {

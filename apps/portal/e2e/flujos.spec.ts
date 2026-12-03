@@ -704,6 +704,8 @@ test("tableros de InooWork: Diego cambia el estado de un ítem y agrega uno; el 
   await expect(page.getByText("Biblioteca de diseño")).toHaveCount(0);
   await tablero.click();
   await page.getByLabel("Estado de Caso de éxito: Casa Oliva").selectOption("En Progreso", { timeout: 30_000 });
+  // 3 dic (Ernesto): al entrar solo el primer grupo está abierto.
+  await page.getByRole("button", { name: "Mostrar Noviembre" }).click();
   await page.getByLabel("Nuevo ítem en Noviembre").fill("Brief de la campaña");
   await page.getByLabel("Nuevo ítem en Noviembre").press("Enter");
   await expect(page.getByLabel("Nombre de Brief de la campaña")).toBeVisible({ timeout: 20_000 });
