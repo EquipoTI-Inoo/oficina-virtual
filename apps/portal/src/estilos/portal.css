@@ -3230,3 +3230,4 @@ tr:hover > td > .fila-asa-alto::after, .redimensionando-alto .fila-asa-alto::aft
 /* 3 dic: el avance de la vista previa de un archivo pesado. */
 .barra-progreso-archivo { display: block; width: 220px; height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--c-sobre-oscuro, #fff) 25%, transparent); overflow: hidden; }
 .barra-progreso-archivo > span { display: block; height: 100%; background: var(--c-primario-solido); transition: width 0.2s; }
+.linea-tablero-grupo .linea-proyectos-nombre { background: var(--c-fondo); }

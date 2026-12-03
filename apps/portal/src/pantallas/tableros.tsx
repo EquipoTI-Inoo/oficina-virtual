@@ -630,20 +630,20 @@ function TableroProyecto() {
             <div className="entrada" style={{ width: 200 }}>
               <input aria-label="Buscar ítem" placeholder="Buscar ítem" value={texto} onChange={(e) => setTexto(e.target.value)} />
             </div>
-            <select className="input" style={{ width: 170 }} aria-label="Filtrar por persona" value={responsable} onChange={(e) => setResponsable(e.target.value)}>
+            <select className="input" style={{ width: 190 }} aria-label="Filtrar por persona" value={responsable} onChange={(e) => setResponsable(e.target.value)}>
               <option value="">Todas las personas</option>
               {t.personas.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
             </select>
-            <select className="input" style={{ width: 160 }} aria-label="Filtrar por estado" value={estado} onChange={(e) => setEstado(e.target.value)}>
+            <select className="input" style={{ width: 180 }} aria-label="Filtrar por estado" value={estado} onChange={(e) => setEstado(e.target.value)}>
               <option value="">Todos los estados</option>
               {ESTADOS_ITEM.map((x) => <option key={x}>{x}</option>)}
             </select>
-            <select className="input" style={{ width: 150 }} aria-label="Filtrar por prioridad" value={prioridad} onChange={(e) => setPrioridad(e.target.value)}>
+            <select className="input" style={{ width: 170 }} aria-label="Filtrar por prioridad" value={prioridad} onChange={(e) => setPrioridad(e.target.value)}>
               <option value="">Toda prioridad</option>
               {PRIORIDADES_ITEM.map((x) => <option key={x}>{x}</option>)}
             </select>
             {t.grupos.length > 1 && (
-              <select className="input" style={{ width: 160 }} aria-label="Filtrar por grupo" value={grupo} onChange={(e) => setGrupo(e.target.value)}>
+              <select className="input" style={{ width: 180 }} aria-label="Filtrar por grupo" value={grupo} onChange={(e) => setGrupo(e.target.value)}>
                 <option value="">Todos los grupos</option>
                 {t.grupos.map((g) => <option key={g.id} value={g.id}>{g.nombre}</option>)}
               </select>
