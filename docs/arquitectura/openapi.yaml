@@ -6362,6 +6362,26 @@ paths:
         '403': { $ref: '#/components/responses/SinPermiso' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
 
+  /tableros/{proyectoId}/favorito:
+    parameters:
+      - { name: proyectoId, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [Tableros]
+      operationId: favoritoTablero
+      summary: 'Marca o desmarca un proyecto como favorito de quien llama (3 dic, Ernesto). Basta con poder verlo'
+      x-roles: [EQUIPO]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [favorito], properties: { favorito: { type: boolean } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, required: [favorito], properties: { favorito: { type: boolean } } } } } }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '422': { $ref: '#/components/responses/Validacion' }
+        '502': { description: InooWork no respondió }
+
   /tableros/{proyectoId}/archivar:
     parameters:
       - { name: proyectoId, in: path, required: true, schema: { type: string } }
@@ -9784,6 +9804,7 @@ components:
         carpetaId: { type: [string, 'null'], format: uuid, description: 'Su carpeta en Proyectos (17 nov); si se borró, la de arriba' }
         personaIds: { type: array, items: { type: string }, description: 'Ids de InooWork del líder y los miembros (17 nov, filtro por persona)' }
         actualizadoEn: { type: [string, 'null'], description: 'La última vez que algo del tablero cambió (17 nov, filtro por actividad)' }
+        favorito: { type: boolean, description: 'Si quien llama lo tiene en sus favoritos (3 dic, Ernesto)' }
         fechas:
           type: object
           description: '25 nov (Gantt en Proyectos): de su creación o primer ítem a su última fecha límite'
@@ -10060,6 +10081,7 @@ components:
         etiquetas: { type: array, items: { type: string }, description: 'Etiquetas libres (16 nov)' }
         columnasSubitems: { type: array, items: { type: string }, description: 'Columnas que se muestran en los subítems (20 nov)' }
         columnasOcultas: { type: array, items: { type: string, enum: [responsable, estado, prioridad, fecha, notas] }, description: 'Columnas fijas que el tablero quitó de su tabla (3 dic)' }
+        favorito: { type: boolean, description: 'Si quien llama lo tiene en sus favoritos (3 dic)' }
         servicioId: { type: [string, 'null'], format: uuid, description: 'El servicio contratado vinculado (16 nov)' }
         marcaId: { type: [string, 'null'], format: uuid, description: 'Su marca (16 nov)' }
         id: { type: string }

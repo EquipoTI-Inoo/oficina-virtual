@@ -6,7 +6,7 @@
  * Desde el 6 nov también trae los tableros de InooWork, con el nombre de su cliente: InooWork sigue siendo su fuente.
  */
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { LuArchive, LuClipboardList, LuFolderTree, LuListTodo, LuLock, LuPlus, LuSearch, LuSquareKanban, LuTag, LuColumns3, LuChartGantt, LuPanelLeftClose, LuPanelLeftOpen } from "react-icons/lu";
+import { LuArchive, LuStar, LuClipboardList, LuFolderTree, LuListTodo, LuLock, LuPlus, LuSearch, LuSquareKanban, LuTag, LuColumns3, LuChartGantt, LuPanelLeftClose, LuPanelLeftOpen } from "react-icons/lu";
 import { api, Enlace, fMesAnio, ProblemaApi, useConsulta, useNavegacion, type S } from "../base";
 import { COLORES_GRUPO, columnaDeTablero } from "../dominio/tableros";
 import { esClienteInterno } from "../dominio/clientes-tablero";
@@ -49,6 +49,8 @@ function PipelineProyectos() {
   const { ir: irA } = useNavegacion();
   const { sesion } = usePortal();
   const [mios, setMios] = useState(false);
+  // 3 dic (Ernesto): la «carpeta» de favoritos: solo los proyectos marcados con la estrella (cada persona los suyos).
+  const [favoritos, setFavoritos] = useState(false);
   const [texto, setTexto] = useState("");
   const params = new URLSearchParams();
   if (mios && sesion) params.set("responsableId", sesion.usuario.id);
@@ -67,7 +69,7 @@ function PipelineProyectos() {
   const yoId = sesion?.usuario.id;
   // ¿Hay algo en «Todos» que no sea suyo? Con los datos sin filtro por persona.
   const veMas = !mios && (!!(r.datos?.datos ?? []).some((t) => !t.esMio) || !!(d?.datos ?? []).some((p) => p.responsable?.id !== yoId));
-  const tablerosTodos = (r.datos?.datos ?? []).filter((t) => (!mios || t.esMio) && (!q || `${t.cliente ?? ""} ${t.nombre} ${t.area ?? ""} ${t.lider?.nombre ?? ""} ${t.etiquetas.join(" ")}`.toLowerCase().includes(q)));
+  const tablerosTodos = (r.datos?.datos ?? []).filter((t) => (!mios || t.esMio) && (!favoritos || t.favorito) && (!q || `${t.cliente ?? ""} ${t.nombre} ${t.area ?? ""} ${t.lider?.nombre ?? ""} ${t.etiquetas.join(" ")}`.toLowerCase().includes(q)));
   // 16 nov (tanda 4, Ernesto): Proyectos (tableros) y Servicios (lo que el cliente compró) separados en la misma sección,
   // con el mismo filtro de Empresa → Marca a la izquierda y etiquetas libres para los tableros.
   const [pestana, setPestana] = useState<"PROYECTOS" | "SERVICIOS">("PROYECTOS");
@@ -173,6 +175,9 @@ function PipelineProyectos() {
             Mis proyectos
           </button>
         </div>}
+        <button type="button" className="chip" aria-pressed={favoritos} onClick={() => setFavoritos(!favoritos)} title="Los proyectos que marcaste con la estrella">
+          <LuStar size={14} fill={favoritos ? "currentColor" : "none"} /> Favoritos ({(r.datos?.datos ?? []).filter((t) => t.favorito).length})
+        </button>
         <div className="entrada" style={{ flex: "1 1 220px", maxWidth: 320 }}>
           <input id="buscar-proyecto" aria-label="Buscar proyecto" placeholder="Buscar cliente o servicio" value={texto} onChange={(e) => setTexto(e.target.value)} />
           <span className="icono-campo" aria-hidden>
@@ -480,7 +485,7 @@ function TarjetaTablero({ t, marca }: { t: S<"TableroResumen">; marca?: string }
           <LuSquareKanban size={16} />
         </span>
       </span>
-      <span className="negrita" style={{ fontSize: "var(--t-sm)", lineHeight: 1.35 }}>{t.privado && <LuLock size={12} aria-label="Privado" style={{ marginRight: 4, verticalAlign: "-1px" }} />}{t.nombre}{t.nuevo && <span className="etiqueta-nuevo">Nuevo</span>}</span>
+      <span className="negrita" style={{ fontSize: "var(--t-sm)", lineHeight: 1.35 }}>{t.favorito && <LuStar size={12} fill="currentColor" aria-label="Favorito" style={{ marginRight: 4, verticalAlign: "-1px", color: "var(--c-primario)" }} />}{t.privado && <LuLock size={12} aria-label="Privado" style={{ marginRight: 4, verticalAlign: "-1px" }} />}{t.nombre}{t.nuevo && <span className="etiqueta-nuevo">Nuevo</span>}</span>
       <span className="texto-xs texto-muted">{t.items.completados} de {t.items.total} completados{t.area ? ` · ${t.area}` : ""}</span>
       {t.etiquetas.length > 0 && <span className="fila" style={{ gap: 4, flexWrap: "wrap" }}>{t.etiquetas.map((x) => <span key={x} className="etiqueta-libre">{x}</span>)}</span>}
       <span className="fila" style={{ gap: 8 }}>

@@ -2174,6 +2174,11 @@ ruta("DELETE", "/tableros/:id", async (ctx, p) => {
   for (const [sid, tid] of Object.entries(E.tableroDeServicio)) if (tid === p.id) delete E.tableroDeServicio[sid];
   return r;
 });
+/** 3 dic (Ernesto): marcar un proyecto como favorito (es de cada persona). */
+ruta("PUT", "/tableros/:id/favorito", async (ctx, p, _q, req) => {
+  soloEquipo(ctx);
+  return TABLEROS.favorito(p.id, yoTablero(ctx), (await cuerpo<{ favorito?: unknown }>(req))?.favorito);
+});
 ruta("POST", "/tableros/:id/archivar", async (ctx, p) => {
   soloEquipo(ctx);
   return TABLEROS.archivar(p.id, yoTablero(ctx));

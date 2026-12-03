@@ -295,6 +295,33 @@ async function pedir<T>(
   return (tipo.includes("json") ? res.json() : tipo.startsWith("text/") ? res.text() : res.blob()) as Promise<T>;
 }
 
+/**
+ * 3 dic (Ernesto: «la vista previa de los archivos pesados no carga»): baja un archivo avisando cuánto lleva, para que el
+ * visor muestre el avance de un video de 50 MB en vez de quedarse en «Cargando…».
+ */
+export async function bajarConProgreso(camino: string, alProgreso: (bajado: number, total: number | null) => void, senal?: AbortSignal): Promise<Blob> {
+  const sesion = leerSesion();
+  const headers: Record<string, string> = {};
+  if (sesion) headers.authorization = `Bearer ${sesion.token}`;
+  const comoCliente = vistaClienteActiva();
+  if (comoCliente) headers["x-en-nombre-de"] = comoCliente;
+  const res = await fetch(`${BASE}${camino}`, { headers, signal: senal });
+  if (!res.ok) throw new ProblemaApi(res.status, "ERROR", "No pudimos bajar el archivo", undefined, []);
+  const total = Number(res.headers.get("content-length")) || null;
+  const lector = res.body?.getReader();
+  if (!lector) return res.blob();
+  const partes: Uint8Array[] = [];
+  let bajado = 0;
+  for (;;) {
+    const { done, value } = await lector.read();
+    if (done) break;
+    partes.push(value);
+    bajado += value.byteLength;
+    alProgreso(bajado, total);
+  }
+  return new Blob(partes as BlobPart[], { type: res.headers.get("content-type") ?? "" });
+}
+
 export function useConsulta<T>(camino: string | null) {
   const [datos, setDatos] = useState<T | null>(null);
   const [error, setError] = useState<ProblemaApi | null>(null);

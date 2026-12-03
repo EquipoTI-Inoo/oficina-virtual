@@ -461,7 +461,7 @@ export function useVistaProyectos(): [VistaProyectos, (v: VistaProyectos) => voi
 
 // ───────────────────────────── línea de tiempo de todos los proyectos (25 nov, Ernesto: «Gantt en Proyectos»)
 
-const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "set", "oct", "nov", "dic"];
+export const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "set", "oct", "nov", "dic"];
 const aDia = (f: string) => Date.UTC(+f.slice(0, 4), +f.slice(5, 7) - 1, +f.slice(8, 10)) / 86_400_000;
 
 /**

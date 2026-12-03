@@ -261,17 +261,6 @@ p {
   color: var(--c-muted);
   display: inline-flex;
 }
-.campana[data-sin-leer="true"]::after {
-  content: "";
-  position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--c-primario-solido);
-  box-shadow: 0 0 0 2px var(--c-blanco);
-}
 .contenido {
   padding: 36px 40px 56px;
   width: 100%;
@@ -2521,22 +2510,11 @@ body.arrastrando-grupo { user-select: none; cursor: grabbing; }
 .kanban-columna--sobre { outline: 2px dashed var(--c-primario); }
 .kanban-cabecera { display: flex; justify-content: space-between; padding: 6px 10px; border-radius: var(--r-sm); color: var(--c-sobre-color); font-size: var(--t-sm); font-weight: 700; }
 .kanban-item { display: grid; gap: 6px; padding: 10px 12px; cursor: grab; }
-.calendario-tablero { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
-.calendario-tablero-dia { text-align: center; text-transform: capitalize; }
-.calendario-tablero-celda { display: grid; align-content: start; gap: 3px; min-height: 84px; padding: 4px; border: 1px solid var(--c-borde); border-radius: var(--r-sm); overflow: hidden; }
-.calendario-tablero-item { padding: 2px 5px; border-left: 3px solid; border-radius: var(--r-xs); background: var(--c-fondo); font-size: var(--t-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.linea-fila { display: flex; align-items: center; gap: 10px; }
-.linea-nombre { width: 180px; flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.linea-pista { position: relative; flex: 1; height: 18px; border-radius: var(--r-xs); background: var(--c-fondo); }
-.linea-barra { position: absolute; top: 3px; bottom: 3px; border-radius: var(--r-xs); }
-.linea-hoy { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--c-alerta); }
 .grafico-fila { display: grid; grid-template-columns: 130px 1fr auto; align-items: center; gap: 10px; }
 .grafico-pista { height: 12px; border-radius: var(--r-xs); background: var(--c-fondo); overflow: hidden; }
 .grafico-pista > span { display: block; height: 100%; border-radius: var(--r-xs); }
 @media (max-width: 720px) {
   .grid-2:has(.grafico-fila) { grid-template-columns: 1fr; }
-  .linea-nombre { width: 110px; }
-  .calendario-tablero-celda { min-height: 56px; }
 }
 
 /* Móvil (6 nov): las etapas del proyecto no ensanchan la página. */
@@ -3202,10 +3180,6 @@ tr:hover > td > .fila-asa-alto::after, .redimensionando-alto .fila-asa-alto::aft
 .chip--ok { background: var(--c-exito-suave); color: var(--c-exito); }
 
 /* 2 dic (Ernesto): calendario del tablero con filtros; cada fila se abre al tocarla. */
-.calendario-tablero-item { border-top: 0; border-right: 0; border-bottom: 0; text-align: left; cursor: pointer; color: var(--c-texto); }
-.calendario-tablero-item:hover { background: var(--c-fondo-hover, color-mix(in srgb, var(--c-primario) 8%, var(--c-blanco))); }
-.calendario-tablero-item--vencido { color: var(--c-semaforo-rojo); }
-.calendario-tablero-celda--hoy { border-color: var(--c-primario); box-shadow: inset 0 0 0 1px var(--c-primario); }
 /* 3 dic (Ernesto): quitar una columna fija desde su encabezado (aparece al pasar el mouse). */
 .tabla-tablero th .th-quitar { opacity: 0; padding: 2px; margin-left: 2px; vertical-align: middle; }
 .tabla-tablero th:hover .th-quitar, .tabla-tablero th .th-quitar:focus-visible { opacity: 1; }
@@ -3214,3 +3188,45 @@ tr:hover > td > .fila-asa-alto::after, .redimensionando-alto .fila-asa-alto::aft
 .tabla-tablero .celda-usar-sub { opacity: 0; color: var(--c-muted); }
 .tabla-tablero tr:hover .celda-usar-sub, .tabla-tablero .celda-usar-sub:focus-visible { opacity: 1; }
 @media (hover: none) { .tabla-tablero .celda-usar-sub { opacity: 0.5; } }
+/* 3 dic (Ernesto: «el calendario está feo»): rediseño. Celdas parejas, el número arriba, hoy marcado con la marca,
+   fines de semana y días pasados más suaves, cada fila como una etiqueta con su color y los tramos de cronograma. */
+.calendario-vista-titulo { font-size: var(--t-lg); font-weight: 600; min-width: 160px; text-align: center; }
+.calendario-fuente { display: grid; gap: 2px; }
+.calendario-fuente .input { width: auto; min-width: 200px; height: 36px; font-weight: 600; }
+.calendario-tablero { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0; border: 1px solid var(--c-borde); border-radius: var(--r-md); overflow: hidden; }
+.calendario-tablero-dia { padding: 8px 6px; text-align: center; font-size: var(--t-xs); font-weight: 600; color: var(--c-muted); text-transform: none; background: var(--c-fondo); border-bottom: 1px solid var(--c-borde); }
+.calendario-tablero-vacia { background: var(--c-fondo); border-right: 1px solid var(--c-borde); border-bottom: 1px solid var(--c-borde); }
+.calendario-tablero-celda { display: flex; flex-direction: column; gap: 3px; min-height: 112px; padding: 6px; border: 0; border-right: 1px solid var(--c-borde); border-bottom: 1px solid var(--c-borde); border-radius: 0; overflow: hidden; background: var(--c-blanco); box-shadow: none; }
+.calendario-tablero-celda--finde { background: color-mix(in srgb, var(--c-fondo) 60%, var(--c-blanco)); }
+.calendario-tablero-celda--pasado .calendario-tablero-numero { color: var(--c-muted); }
+.calendario-tablero-celda--hoy { border-color: var(--c-borde); box-shadow: none; }
+.calendario-tablero-numero { align-self: flex-start; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 99px; display: inline-flex; align-items: center; justify-content: center; font-size: var(--t-xs); font-weight: 600; color: var(--c-tinta); }
+.calendario-tablero-celda--hoy .calendario-tablero-numero { background: var(--c-primario-solido, var(--c-primario)); color: #fff; }
+.calendario-tablero-item { display: block; width: 100%; padding: 3px 6px 3px 8px; border: 0; border-left: 3px solid var(--color, var(--c-borde)); border-radius: 4px; background: color-mix(in srgb, var(--color, var(--c-borde)) 14%, var(--c-blanco)); color: var(--c-tinta); font-size: var(--t-xs); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.calendario-tablero-item:hover { background: color-mix(in srgb, var(--color, var(--c-borde)) 26%, var(--c-blanco)); }
+.calendario-tablero-item--tramo { border-left-width: 0; border-radius: 2px; background: color-mix(in srgb, var(--color, var(--c-borde)) 30%, var(--c-blanco)); }
+.calendario-tablero-item--vencido { color: var(--c-semaforo-rojo); font-weight: 600; }
+.calendario-tablero-mas { align-self: flex-start; padding: 0 4px; color: var(--c-muted); }
+@media (max-width: 720px) {
+  .calendario-tablero-celda { min-height: 64px; padding: 3px; }
+  .calendario-tablero-item { padding: 2px 3px 2px 5px; font-size: 10px; }
+  .calendario-fuente .input { min-width: 0; }
+}
+/* 3 dic (Ernesto: «la línea de tiempo está fea»): la del tablero usa el estilo de la línea de proyectos. */
+.linea-tablero-grupo { min-height: 30px; background: var(--c-fondo); }
+.linea-tablero-barra { padding: 0 6px; cursor: pointer; display: flex; align-items: center; font: inherit; }
+.linea-tablero-barra:hover { filter: brightness(0.95); }
+.linea-tablero-barra--vencida { border-color: var(--c-semaforo-rojo); box-shadow: 0 0 0 1px var(--c-semaforo-rojo); }
+.linea-tablero-texto { font-size: 10.5px; color: var(--c-tinta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 3 dic (Ernesto): la estrella de favoritos en la cabecera del tablero. */
+.boton-favorito { color: var(--c-muted); }
+.boton-favorito--si, .boton-favorito:hover { color: var(--c-primario-solido, var(--c-primario)); }
+/* 3 dic (Ernesto, «notificaciones más visibles»): la campana muestra el número sin leer, en morado, y se mueve al llegar. */
+.campana-contador { position: absolute; top: -4px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; background: var(--c-primario-solido); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; box-shadow: 0 0 0 2px var(--c-blanco); }
+.campana--viva { color: var(--c-tinta); }
+.campana--viva svg { animation: campana-mover 1.2s ease-in-out 2; transform-origin: 50% 2px; }
+@keyframes campana-mover { 0%, 60%, 100% { transform: rotate(0); } 15% { transform: rotate(14deg); } 30% { transform: rotate(-12deg); } 45% { transform: rotate(6deg); } }
+@media (prefers-reduced-motion: reduce) { .campana--viva svg { animation: none; } }
+/* 3 dic: el avance de la vista previa de un archivo pesado. */
+.barra-progreso-archivo { display: block; width: 220px; height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--c-sobre-oscuro, #fff) 25%, transparent); overflow: hidden; }
+.barra-progreso-archivo > span { display: block; height: 100%; background: var(--c-primario-solido); transition: width 0.2s; }

@@ -4757,6 +4757,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tableros/{proyectoId}/favorito": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proyectoId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Marca o desmarca un proyecto como favorito de quien llama (3 dic, Ernesto). Basta con poder verlo */
+        put: operations["favoritoTablero"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tableros/{proyectoId}/archivar": {
         parameters: {
             query?: never;
@@ -8003,6 +8022,8 @@ export interface components {
             personaIds: string[];
             /** @description La última vez que algo del tablero cambió (17 nov, filtro por actividad) */
             actualizadoEn: string | null;
+            /** @description Si quien llama lo tiene en sus favoritos (3 dic, Ernesto) */
+            favorito?: boolean;
             /** @description 25 nov (Gantt en Proyectos): de su creación o primer ítem a su última fecha límite */
             fechas?: {
                 /** Format: date */
@@ -8286,6 +8307,8 @@ export interface components {
             columnasSubitems?: string[];
             /** @description Columnas fijas que el tablero quitó de su tabla (3 dic) */
             columnasOcultas?: ("responsable" | "estado" | "prioridad" | "fecha" | "notas")[];
+            /** @description Si quien llama lo tiene en sus favoritos (3 dic) */
+            favorito?: boolean;
             /**
              * Format: uuid
              * @description El servicio contratado vinculado (16 nov)
@@ -20332,6 +20355,46 @@ export interface operations {
             };
             403: components["responses"]["SinPermiso"];
             404: components["responses"]["NoEncontrado"];
+        };
+    };
+    favoritoTablero: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proyectoId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    favorito: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        favorito: boolean;
+                    };
+                };
+            };
+            403: components["responses"]["SinPermiso"];
+            404: components["responses"]["NoEncontrado"];
+            422: components["responses"]["Validacion"];
+            /** @description InooWork no respondió */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     archivarTablero: {

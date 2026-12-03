@@ -4,11 +4,11 @@
  * (actualizaciones, respuestas y @menciones que avisan en la campana), sus archivos y lo que traía de Monday.
  */
 import { useEffect, useState } from "react";
-import { LuCornerDownRight, LuFile, LuHistory, LuMessageSquare, LuPencil, LuTrash2, LuX } from "react-icons/lu";
+import { LuCornerDownRight, LuFile, LuImage, LuHistory, LuMessageSquare, LuPencil, LuTrash2, LuX } from "react-icons/lu";
 import { api, fDiaHora, ProblemaApi, useConsulta, type S } from "../base";
 import { useAviso, confirmar } from "../componentes";
 import { COLOR_ESTADO, ESTADOS_ITEM, PRIORIDADES_ITEM, type EstadoItem, fondoConTexto } from "../dominio/tableros";
-import { CeldaColumna } from "./columnas-tablero";
+import { archivosDeFila, CeldaColumna, useComentariosArchivos } from "./columnas-tablero";
 import { HistorialMonday } from "./monday";
 
 type Tablero = S<"TableroInooWork">;
@@ -171,6 +171,7 @@ export function PanelItem({ t, item, cerrar, alActualizar, cambiar }: { t: Table
                   )}
                 </section>
               )}
+              <ComentariosDeArchivos t={t} item={item} verArchivos={() => setPestana("ARCHIVOS")} />
               {t.miPermiso === "LECTOR" ? (
                 <p className="texto-xs texto-muted">Tienes permiso de lector en este tablero: puedes leer la conversación, pero no escribir.</p>
               ) : (
@@ -235,5 +236,42 @@ export function PanelItem({ t, item, cerrar, alActualizar, cambiar }: { t: Table
       </aside>
       {monday && <HistorialMonday proyectoId={t.id} item={item} alCerrar={() => setMonday(false)} />}
     </div>
+  );
+}
+
+/**
+ * 3 dic (Ernesto): los comentarios hechos en los archivos de la fila (en una imagen, un PDF o un video) también salen
+ * en el resumen del ítem, con el archivo al que pertenecen. Se responden desde el archivo.
+ */
+function ComentariosDeArchivos({ t, item, verArchivos }: { t: Tablero; item: Item; verArchivos: () => void }) {
+  const conteo = useComentariosArchivos(t.id);
+  const conComentarios = archivosDeFila(t, item).filter((a) => (conteo[a.id] ?? 0) > 0);
+  const clave = conComentarios.map((a) => `${a.id}:${conteo[a.id]}`).join(",");
+  const [lista, setLista] = useState<{ archivo: string; id: string; autor: string; texto: string; creadoEn: string }[] | null>(null);
+  useEffect(() => {
+    if (!conComentarios.length) { setLista([]); return; }
+    let vivo = true;
+    void Promise.all(conComentarios.map((a) => api<S<"ComentariosArchivo">>(`/tableros/${t.id}/archivos/${a.id}/comentarios`)
+      .then((r) => r.datos.map((c) => ({ archivo: a.nombre, id: c.id, autor: c.autor, texto: c.texto, creadoEn: c.en })))
+      .catch(() => [])))
+      .then((xs) => vivo && setLista(xs.flat().sort((x, y) => y.creadoEn.localeCompare(x.creadoEn))));
+    return () => { vivo = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [t.id, clave]);
+  if (!conComentarios.length || !lista?.length) return null;
+  return (
+    <section className="pila" style={{ gap: 6 }} aria-label="Comentarios en archivos">
+      <span className="fila entre">
+        <span className="texto-xs negrita texto-muted fila" style={{ gap: 4 }}><LuImage size={12} /> Comentarios en archivos ({lista.length})</span>
+        <button type="button" className="boton-texto texto-xs" onClick={verArchivos}>Ver archivos</button>
+      </span>
+      {lista.slice(0, 8).map((c) => (
+        <div key={c.id} className="tarjeta" style={{ padding: "8px 10px" }}>
+          <span className="texto-xs texto-muted">{c.autor} en «{c.archivo}» · {fDiaHora(c.creadoEn)}</span>
+          <p className="texto-sm" style={{ margin: "2px 0 0", whiteSpace: "pre-wrap" }}>{c.texto}</p>
+        </div>
+      ))}
+      {lista.length > 8 && <button type="button" className="boton-texto texto-xs" style={{ justifySelf: "start" }} onClick={verArchivos}>Ver los {lista.length - 8} más en los archivos</button>}
+    </section>
   );
 }

@@ -9,7 +9,7 @@ import { LuCheck, LuExternalLink, LuMail, LuMapPin, LuMessageCircle, LuPause, Lu
   LuGlobe, LuLink, LuFlag, LuPalette, LuPaperclip, LuFileText, LuMousePointerClick, LuGitBranch, LuNetwork, LuCopy, LuSigma, LuChartBar, LuHistory,
   LuRefreshCw, LuFingerprint, LuListOrdered, LuFileVideo, LuFileAudio, LuFileImage, LuPencil } from "react-icons/lu";
 import type { IconType } from "react-icons";
-import { api, ProblemaApi, useConsulta, type S, fCorta } from "../base";
+import { api, bajarConProgreso, ProblemaApi, useConsulta, type S, fCorta } from "../base";
 import { TextoConEnlaces, Modal, useAviso, usePortal, confirmar } from "../componentes";
 import { CampoMenciones } from "./campo-menciones";
 import {
@@ -354,6 +354,26 @@ function avisarComentarios(tableroId: string) {
   CONTEOS.delete(tableroId);
   window.dispatchEvent(new CustomEvent(EVENTO_COMENTARIOS, { detail: tableroId }));
 }
+/** 3 dic (Ernesto): los comentarios de cada archivo del tablero, para contarlos por ítem y mostrarlos en su resumen. */
+export function useComentariosArchivos(tableroId: string): Record<string, number> {
+  const [m, setM] = useState<Record<string, number>>({});
+  useEffect(() => {
+    let vivo = true;
+    const cargar = () => void conteoComentarios(tableroId).then((x) => vivo && setM(x));
+    cargar();
+    const alCambiar = (e: Event) => { if ((e as CustomEvent).detail === tableroId) cargar(); };
+    window.addEventListener(EVENTO_COMENTARIOS, alCambiar);
+    return () => { vivo = false; window.removeEventListener(EVENTO_COMENTARIOS, alCambiar); };
+  }, [tableroId]);
+  return m;
+}
+/** Los archivos de una fila (en sus columnas de archivos y en las de sus subítems). */
+export function archivosDeFila(t: { columnas: { id: string; tipo: string; nombre: string }[] }, item: { datos?: Record<string, unknown>; subitems?: { datos?: Record<string, unknown> }[] }) {
+  const cols = t.columnas.filter((c) => c.tipo === "file");
+  const de = (datos: Record<string, unknown> | undefined) => cols.flatMap((c) => (Array.isArray(datos?.[c.id]) ? (datos![c.id] as { id: string; nombre: string }[]) : []).map((a) => ({ id: a.id, nombre: a.nombre, columna: c.nombre })));
+  return [...de(item.datos), ...(item.subitems ?? []).flatMap((s) => de(s.datos))];
+}
+
 function GloboComentarios({ tableroId, archivoId }: { tableroId: string; archivoId: string }) {
   const [n, setN] = useState(0);
   useEffect(() => {
@@ -525,6 +545,7 @@ function VisorArchivo({ t, col, item, archivoId, editable, cambiar, cerrar }: { 
   const [pestana, setPestana] = useState<"VERSIONES" | "COMENTARIOS">("COMENTARIOS");
   const [url, setUrl] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
+  const [avance, setAvance] = useState<{ n: number; total: number | null } | null>(null);
   const [nota, setNota] = useState<{ texto: string; menciones: string[] }>({ texto: "", menciones: [] });
   // 16 nov (tanda 5, Ernesto): comentar en un punto de la imagen, o en un segundo y un punto del video.
   const [marcando, setMarcando] = useState(false);
@@ -586,11 +607,14 @@ function VisorArchivo({ t, col, item, archivoId, editable, cambiar, cerrar }: { 
         .finally(() => vivo && setCargando(false));
       return () => { vivo = false; };
     }
-    api<Blob | string>(`/tableros/${t.id}/archivos/${v.id}?enLinea=1`)
-      .then((b) => { if (!vivo) return; creada = URL.createObjectURL(b instanceof Blob ? b : new Blob([b], { type: tipo })); setUrl(creada); })
+    // 3 dic (Ernesto): los videos pesados que quedaron en la base (hasta 50 MB) se bajan mostrando el avance.
+    const corte = new AbortController();
+    setAvance(null);
+    bajarConProgreso(`/tableros/${t.id}/archivos/${v.id}?enLinea=1`, (n, total) => vivo && setAvance({ n, total }), corte.signal)
+      .then((b) => { if (!vivo) return; creada = URL.createObjectURL(b.type ? b : new Blob([b], { type: tipo })); setUrl(creada); })
       .catch(() => vivo && setUrl(null))
       .finally(() => vivo && setCargando(false));
-    return () => { vivo = false; if (creada) URL.revokeObjectURL(creada); };
+    return () => { vivo = false; corte.abort(); if (creada) URL.revokeObjectURL(creada); };
   }, [t.id, v?.id, vista, tipo]);
 
   // Los comentarios con punto de esta versión, numerados en orden.
@@ -665,7 +689,13 @@ function VisorArchivo({ t, col, item, archivoId, editable, cambiar, cerrar }: { 
                   <span className="texto-sm">Este tipo de archivo no tiene vista previa.</span>
                   <button className="boton boton--chico" onClick={() => void descargar(v)}>Descargar {pesoArchivo(v.bytes)}</button>
                 </div>
-              ) : cargando || !url ? <span className="texto-sm" style={{ color: "var(--c-sobre-oscuro)" }}>{cargando ? "Cargando la vista previa…" : "No se pudo cargar la vista previa"}</span>
+              ) : cargando || !url ? (
+                <span className="pila texto-sm" style={{ gap: 8, color: "var(--c-sobre-oscuro)", alignItems: "center" }}>
+                  {cargando ? (avance ? `Cargando la vista previa… ${pesoArchivo(avance.n)}${avance.total ? ` de ${pesoArchivo(avance.total)}` : ""}` : "Cargando la vista previa…") : "No se pudo cargar la vista previa"}
+                  {cargando && avance?.total ? <span className="barra-progreso-archivo"><span style={{ width: `${Math.round((avance.n / avance.total) * 100)}%` }} /></span> : null}
+                  {!cargando && v && <button className="boton boton--chico" onClick={() => void descargar(v)}>Descargar {pesoArchivo(v.bytes)}</button>}
+                </span>
+              )
                 : vista === "IMAGEN" || vista === "VIDEO" ? (
                   <span className={`lienzo-anclas${marcando ? " lienzo-anclas--marcando" : ""}`}>
                     {vista === "IMAGEN" ? <img src={url} alt={v.nombre} />

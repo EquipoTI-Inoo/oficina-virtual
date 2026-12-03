@@ -5,14 +5,15 @@
  * (grupos, ítems y subítems, como Monday), kanban, calendario, línea de tiempo y gráfico.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type CSSProperties, type DragEvent, type FormEvent, type KeyboardEvent as Tecla, type PointerEvent as Puntero, type ReactNode } from "react";
-import { LuArrowDown, LuArrowLeft, LuArrowRight, LuArrowUp, LuArrowUpDown, LuChevronDown, LuChevronLeft, LuChevronRight, LuCopy, LuEllipsis, LuGripVertical, LuLock, LuMessageSquare, LuPlus, LuTrash2, LuX, LuPencil } from "react-icons/lu";
+import { LuArrowDown, LuArrowLeft, LuArrowRight, LuArrowUp, LuArrowUpDown, LuChevronDown, LuChevronLeft, LuChevronRight, LuCopy, LuEllipsis, LuGripVertical, LuLock, LuImage, LuMessageSquare, LuPlus, LuStar, LuTrash2, LuX, LuPencil } from "react-icons/lu";
 import { PanelItem } from "./panel-item";
+import { MESES_CORTOS } from "./carpetas-proyectos";
 import { NuevoServicio, ProyectoEquipo } from "./proyecto-equipo";
 import { VincularCarpeta } from "./accesos";
 import { BotonAutomatizaciones } from "./automatizaciones-tablero";
 import { BotonPersonas } from "./personas-tablero";
 import { BotonIaTablero } from "./ia-tablero";
-import { BibliotecaColumnas, CeldaColumna, ConfigurarColumna, PieNumeros } from "./columnas-tablero";
+import { archivosDeFila, BibliotecaColumnas, CeldaColumna, ConfigurarColumna, PieNumeros, useComentariosArchivos } from "./columnas-tablero";
 import { info } from "../dominio/columnas";
 import { api, Enlace, fCorta, ProblemaApi, useConsulta, useNavegacion, type S, fDiaMes } from "../base";
 import { TextoConEnlaces, Barra, Cabecera, Cargando, ErrorCarga, Estructura, Modal, useAviso, usePortal, confirmar } from "../componentes";
@@ -458,6 +459,10 @@ function TableroProyecto() {
   const [texto, setTexto] = useState("");
   const [responsable, setResponsable] = useState("");
   const [estado, setEstado] = useState("");
+  // 3 dic (Ernesto, «más filtros en el kanban»): prioridad, grupo y solo lo vencido; sirven en todas las vistas.
+  const [prioridad, setPrioridad] = useState("");
+  const [grupo, setGrupo] = useState("");
+  const [soloVencidos, setSoloVencidos] = useState(false);
   // 12 nov: el panel del ítem (conversación, archivos, Monday). «?item=» lo abre directo (los avisos de la campana).
   // 17 nov: el nombre y la descripción se editan aquí (quien edita el tablero; no los invitados).
   const [editandoDatos, setEditandoDatos] = useState(false);
@@ -489,8 +494,11 @@ function TableroProyecto() {
     () => (t?.items ?? []).filter((i) =>
       (!texto.trim() || i.nombre.toLowerCase().includes(texto.trim().toLowerCase()))
       && (!responsable || i.responsable?.id === responsable || i.subitems.some((s) => s.responsable?.id === responsable))
-      && (!estado || i.estado === estado)),
-    [t, texto, responsable, estado],
+      && (!estado || i.estado === estado)
+      && (!prioridad || i.prioridad === prioridad)
+      && (!grupo || i.grupoId === grupo)
+      && (!soloVencidos || (i.vencido && i.estado !== "Completado"))),
+    [t, texto, responsable, estado, prioridad, grupo, soloVencidos],
   );
   if (r.error) return <ErrorCarga error={r.error} reintentar={r.recargar} />;
   if (!t) return <Cargando />;
@@ -532,6 +540,17 @@ function TableroProyecto() {
       avisar({ titulo: "No se pudo borrar", texto: e instanceof ProblemaApi ? e.titulo : undefined });
     }
   };
+  // 3 dic (Ernesto): la estrella de favoritos (es de cada persona; basta con ver el proyecto).
+  const alternarFavorito = async () => {
+    const si = !t.favorito;
+    r.setDatos({ ...t, favorito: si });
+    try {
+      await api(`/tableros/${t.id}/favorito`, { metodo: "PUT", cuerpo: { favorito: si } });
+    } catch (e) {
+      r.setDatos({ ...t, favorito: !si });
+      avisar({ titulo: "No se pudo marcar como favorito", texto: e instanceof ProblemaApi ? e.titulo : undefined });
+    }
+  };
   const puedeDatos = t.puedeEditar && !t.soyInvitado;
   // 25 nov (fusión): ?parte=cliente abre la pestaña «Para el cliente» (enlaces desde el servicio y desde «Nuevo proyecto»).
   const elegirParte = (x: "TABLERO" | "CLIENTE") => {
@@ -562,6 +581,12 @@ function TableroProyecto() {
         ) : undefined}
         accion={
           <span className="fila" style={{ gap: 8 }}>
+            {!t.soyInvitado && (
+              <button type="button" className={`boton-icono boton-favorito${t.favorito ? " boton-favorito--si" : ""}`} aria-pressed={!!t.favorito}
+                aria-label={t.favorito ? "Quitar de favoritos" : "Marcar como favorito"} title={t.favorito ? "Quitar de favoritos" : "Marcar como favorito"} onClick={() => void alternarFavorito()}>
+                <LuStar size={18} fill={t.favorito ? "currentColor" : "none"} />
+              </button>
+            )}
             {t.privado && <span className="chip texto-xs" title="Solo lo ven sus personas, ni los admins"><LuLock size={12} /> Privado</span>}
             {!t.puedeEditar && !t.archivado && <span className="texto-xs texto-muted">{t.miPermiso === "COMENTADOR" ? "Puedes ver y comentar" : "Solo lectura"}</span>}
             {t.soyInvitado && t.puedeEditar && <span className="texto-xs texto-muted">Puedes cambiar y comentar los ítems</span>}
@@ -613,12 +638,28 @@ function TableroProyecto() {
               <option value="">Todos los estados</option>
               {ESTADOS_ITEM.map((x) => <option key={x}>{x}</option>)}
             </select>
+            <select className="input" style={{ width: 150 }} aria-label="Filtrar por prioridad" value={prioridad} onChange={(e) => setPrioridad(e.target.value)}>
+              <option value="">Toda prioridad</option>
+              {PRIORIDADES_ITEM.map((x) => <option key={x}>{x}</option>)}
+            </select>
+            {t.grupos.length > 1 && (
+              <select className="input" style={{ width: 160 }} aria-label="Filtrar por grupo" value={grupo} onChange={(e) => setGrupo(e.target.value)}>
+                <option value="">Todos los grupos</option>
+                {t.grupos.map((g) => <option key={g.id} value={g.id}>{g.nombre}</option>)}
+              </select>
+            )}
+            <label className="fila texto-sm" style={{ gap: 6 }}>
+              <input type="checkbox" checked={soloVencidos} onChange={(e) => setSoloVencidos(e.target.checked)} /> Solo vencidos
+            </label>
+            {(texto || responsable || estado || prioridad || grupo || soloVencidos) && (
+              <button type="button" className="boton-texto texto-sm" onClick={() => { setTexto(""); setResponsable(""); setEstado(""); setPrioridad(""); setGrupo(""); setSoloVencidos(false); }}>Limpiar filtros</button>
+            )}
           </div>
         </div>
         {vista === "TABLA" && <VistaTabla {...ctx} />}
         {vista === "KANBAN" && <VistaKanban {...ctx} />}
         {vista === "CALENDARIO" && <VistaCalendario t={t} items={items} abrir={ctx.abrir} />}
-        {vista === "LINEA_TIEMPO" && <VistaLinea t={t} items={items} />}
+        {vista === "LINEA_TIEMPO" && <VistaLinea t={t} items={items} abrir={ctx.abrir} />}
         {vista === "GRAFICO" && <VistaGrafico t={t} items={items} />}
         {vista === "CARGA" && <VistaCarga t={t} items={items} />}
         {enPanel && <PanelItem t={t} item={enPanel} cambiar={cambiar} cerrar={() => setPanel(null)} alActualizar={() => void conteo.recargar()} />}
@@ -883,6 +924,9 @@ function VistaTabla({ t, items, cambiar, editable, abrir, conteo, ultimas, nuevo
   );
   const vivos = new Set(items.map((i) => i.id));
   const elegidos = [...sel].filter((id) => vivos.has(id));
+  // 3 dic (Ernesto): junto al nombre, cuántos comentarios tienen los archivos de la fila (imágenes, PDF, videos).
+  const comentariosArchivos = useComentariosArchivos(t.id);
+  const enArchivos = (i: Item) => archivosDeFila(t, i).reduce((n, a) => n + (comentariosArchivos[a.id] ?? 0), 0);
 
   return (
     <div className="pila" style={{ gap: 18 }} ref={deslizador}>
@@ -1025,6 +1069,12 @@ function VistaTabla({ t, items, cambiar, editable, abrir, conteo, ultimas, nuevo
                                 title={ultimas[i.id] ? `${ultimas[i.id].autor}: ${ultimas[i.id].texto}` : "Actualizaciones, archivos e historial"} onClick={() => abrir(i)}>
                                 <LuMessageSquare size={14} />{conteo[i.id] ? <span>{conteo[i.id]}</span> : null}
                               </button>
+                              {enArchivos(i) > 0 && (
+                                <button type="button" className="boton-conversacion boton-conversacion--con" aria-label={`${enArchivos(i)} comentarios en los archivos de ${i.nombre}`}
+                                  title="Comentarios en los archivos de esta fila" onClick={() => abrir(i)}>
+                                  <LuImage size={14} /><span>{enArchivos(i)}</span>
+                                </button>
+                              )}
                             </span>
                           </td>
                           {ve("responsable") && <td><Persona t={t} valor={i.responsable} editable={editable} etiqueta={`Responsable de ${i.nombre}`} guardar={(responsableId) => void item(i, { responsableId })} /></td>}
@@ -1241,54 +1291,76 @@ function FilaNueva({ columnas, etiqueta, texto, crear, sangria }: { columnas: nu
   );
 }
 
-// ───────────────────────────── kanban (por estado; se arrastra para cambiarlo)
+// ───────────────────────────── kanban (por estado u otra columna; se arrastra para cambiarlo)
 
+type ColumnasKanban = "ESTADO" | "PRIORIDAD" | "RESPONSABLE" | "GRUPO";
+const NOMBRE_KANBAN: Record<ColumnasKanban, string> = { ESTADO: "Estado", PRIORIDAD: "Prioridad", RESPONSABLE: "Responsable", GRUPO: "Grupo" };
+
+/** 3 dic (Ernesto): el kanban se arma por estado, prioridad, responsable o grupo; arrastrar una tarjeta cambia ese dato. */
 function VistaKanban({ t, items, cambiar, editable, abrir, conteo, nuevos }: Ctx) {
   const [sobre, setSobre] = useState<string | null>(null);
-  const soltar = (e: DragEvent, estado: string) => {
+  const [por, setPor] = useState<ColumnasKanban>("ESTADO");
+  const columnas: { clave: string; nombre: string; color: string; de: (i: Item) => boolean; cambio: Record<string, unknown> }[] =
+    por === "ESTADO" ? ESTADOS_ITEM.map((e) => ({ clave: e, nombre: e, color: COLOR_ESTADO[e], de: (i: Item) => i.estado === e, cambio: { estado: e } }))
+    : por === "PRIORIDAD" ? PRIORIDADES_ITEM.map((x) => ({ clave: x, nombre: x, color: COLOR_PRIORIDAD[x], de: (i: Item) => i.prioridad === x, cambio: { prioridad: x } }))
+    : por === "GRUPO" ? t.grupos.map((g) => ({ clave: g.id, nombre: g.nombre, color: g.color, de: (i: Item) => i.grupoId === g.id, cambio: { grupoId: g.id } }))
+    : [{ clave: "", nombre: "Sin asignar", color: "#c4c4c4", de: (i: Item) => !i.responsable, cambio: { responsableId: null } },
+      ...t.personas.map((p) => ({ clave: p.id, nombre: p.nombre, color: "#579bfc", de: (i: Item) => i.responsable?.id === p.id, cambio: { responsableId: p.id } }))];
+  const soltar = (e: DragEvent, c: (typeof columnas)[number]) => {
     e.preventDefault();
     setSobre(null);
     const id = e.dataTransfer.getData("text/plain");
     const i = items.find((x) => x.id === id);
-    if (i && i.estado !== estado) void cambiar(`/items/${i.id}`, "PATCH", { estado });
+    if (i && !c.de(i)) void cambiar(`/items/${i.id}`, "PATCH", c.cambio);
   };
   return (
-    <div className="kanban-tablero">
-      {ESTADOS_ITEM.map((estado) => {
-        const suyos = items.filter((i) => i.estado === estado);
-        return (
-          <section key={estado} className={`kanban-columna${sobre === estado ? " kanban-columna--sobre" : ""}`} aria-label={estado}
-            onDragOver={(e) => { if (editable) { e.preventDefault(); setSobre(estado); } }} onDragLeave={() => setSobre(null)} onDrop={(e) => soltar(e, estado)}>
-            <header className="kanban-cabecera" style={{ ...fondoConTexto(COLOR_ESTADO[estado]) }}>{estado} <span>{suyos.length}</span></header>
-            {suyos.map((i) => (
-              <article key={i.id} className="tarjeta kanban-item" draggable={editable} onDragStart={(e) => e.dataTransfer.setData("text/plain", i.id)}
-                role="button" tabIndex={0} aria-label={`Abrir ${i.nombre}`} onClick={() => abrir(i)} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), abrir(i))} style={{ cursor: "pointer" }}>
-                <span className="texto-xs texto-muted">{t.grupos.find((g) => g.id === i.grupoId)?.nombre}</span>
-                <span className="negrita texto-sm">{i.nombre}</span>
-                <span className="fila entre texto-xs" style={{ gap: 6 }}>
-                  <span>{i.responsable?.nombre ?? "Sin asignar"}</span>
-                  <span style={i.vencido ? { color: "var(--c-alerta)" } : undefined}>{fecha(i.fecha)}</span>
-                </span>
-                <span className="fila" style={{ gap: 6 }}>
-                  <span className="pildora pildora--chica" style={{ ...fondoConTexto(COLOR_PRIORIDAD[i.prioridad as PrioridadItem]) }}>{i.prioridad}</span>
-                  {i.subitems.length > 0 && <span className="texto-xs texto-muted">{i.subitems.filter((s) => s.estado === "Completado").length}/{i.subitems.length} subítems</span>}
-                  {conteo[i.id] ? <span className={`texto-xs fila${nuevos.has(i.id) ? " boton-conversacion--nuevo" : " texto-muted"}`} style={{ gap: 3 }}><LuMessageSquare size={11} /> {conteo[i.id]}</span> : null}
-                </span>
-              </article>
-            ))}
-          </section>
-        );
-      })}
+    <div className="pila" style={{ gap: 10 }}>
+      <label className="fila texto-sm" style={{ gap: 6 }}>
+        <span className="texto-muted">Columnas por</span>
+        <select className="input" style={{ width: 170, height: 34 }} value={por} onChange={(e) => setPor(e.target.value as ColumnasKanban)}>
+          {(Object.keys(NOMBRE_KANBAN) as ColumnasKanban[]).map((x) => <option key={x} value={x}>{NOMBRE_KANBAN[x]}</option>)}
+        </select>
+      </label>
+      <div className="kanban-tablero">
+        {columnas.map((c) => {
+          const suyos = items.filter(c.de);
+          if (por === "RESPONSABLE" && c.clave && !suyos.length) return null;
+          return (
+            <section key={c.clave || "sin"} className={`kanban-columna${sobre === c.clave ? " kanban-columna--sobre" : ""}`} aria-label={c.nombre}
+              onDragOver={(e) => { if (editable) { e.preventDefault(); setSobre(c.clave); } }} onDragLeave={() => setSobre(null)} onDrop={(e) => soltar(e, c)}>
+              <header className="kanban-cabecera" style={{ ...fondoConTexto(c.color) }}>{c.nombre} <span>{suyos.length}</span></header>
+              {suyos.map((i) => (
+                <article key={i.id} className="tarjeta kanban-item" draggable={editable} onDragStart={(e) => e.dataTransfer.setData("text/plain", i.id)}
+                  role="button" tabIndex={0} aria-label={`Abrir ${i.nombre}`} onClick={() => abrir(i)} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), abrir(i))} style={{ cursor: "pointer" }}>
+                  <span className="texto-xs texto-muted">{t.grupos.find((g) => g.id === i.grupoId)?.nombre}</span>
+                  <span className="negrita texto-sm">{i.nombre}</span>
+                  <span className="fila entre texto-xs" style={{ gap: 6 }}>
+                    <span>{i.responsable?.nombre ?? "Sin asignar"}</span>
+                    <span style={i.vencido ? { color: "var(--c-alerta)" } : undefined}>{fecha(i.fecha)}</span>
+                  </span>
+                  <span className="fila" style={{ gap: 6, flexWrap: "wrap" }}>
+                    {por !== "ESTADO" && <span className="pildora pildora--chica" style={{ ...fondoConTexto(COLOR_ESTADO[i.estado as EstadoItem]) }}>{i.estado}</span>}
+                    {por !== "PRIORIDAD" && <span className="pildora pildora--chica" style={{ ...fondoConTexto(COLOR_PRIORIDAD[i.prioridad as PrioridadItem]) }}>{i.prioridad}</span>}
+                    {i.subitems.length > 0 && <span className="texto-xs texto-muted">{i.subitems.filter((x) => x.estado === "Completado").length}/{i.subitems.length} subítems</span>}
+                    {conteo[i.id] ? <span className={`texto-xs fila${nuevos.has(i.id) ? " boton-conversacion--nuevo" : " texto-muted"}`} style={{ gap: 3 }}><LuMessageSquare size={11} /> {conteo[i.id]}</span> : null}
+                  </span>
+                </article>
+              ))}
+            </section>
+          );
+        })}
+      </div>
     </div>
   );
 }
 
-// ───────────────────────────── calendario (por fecha límite)
+// ───────────────────────────── calendario
 
 /**
- * Calendario del tablero: las filas (y si se quiere, los subítems) en el día de su fecha límite. 2 dic (Ernesto):
- * con filtros por grupo, subítems y color por estado o por grupo; se suman a los de arriba (buscar, persona, estado).
- * Tocar una fila abre su panel.
+ * Calendario del tablero: las filas (y si se quiere, los subítems) en el día de su fecha. 2 dic (Ernesto): con filtros
+ * por grupo, subítems y color por estado o por grupo; se suman a los de arriba. 3 dic (Ernesto: «está feo y jala solo
+ * por fecha límite»): rediseño. La fecha que usa se elige arriba y a la vista; una columna de cronograma ocupa todos
+ * sus días; cada día muestra 3 y «+N más»; lo que no tiene fecha queda en una lista abajo. Tocar una fila abre su panel.
  */
 function VistaCalendario({ t, items, abrir }: { t: Tablero; items: Item[]; abrir: (i: Item) => void }) {
   const hoy = new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10);
@@ -1296,61 +1368,73 @@ function VistaCalendario({ t, items, abrir }: { t: Tablero; items: Item[]; abrir
   const [gruposOcultos, setGruposOcultos] = useState<Set<string>>(new Set());
   const [conSubitems, setConSubitems] = useState(false);
   const [colorPor, setColorPor] = useState<"ESTADO" | "GRUPO">("ESTADO");
-  // 2 dic (Ernesto): qué fecha usa el calendario: la fecha límite o una columna de fecha o cronograma del tablero.
-  // Si la fecha límite está vacía y alguna columna tiene fechas, arranca en la que más tenga.
+  const [diaAbierto, setDiaAbierto] = useState<string | null>(null);
+  const [verSinFecha, setVerSinFecha] = useState(false);
   const columnasFecha = t.columnas.filter((c) => c.tipo === "date" || c.tipo === "timeline");
-  const fechaDe = (fuente: string, x: { fecha?: string | null; valores?: Record<string, unknown>; datos?: Record<string, unknown> }): string | null => {
-    if (fuente === "") return x.fecha ?? null;
+  /** El tramo de fechas de una fila según la fuente: [desde, hasta] (iguales si es un solo día). */
+  const tramoDe = (fuente: string, x: { fecha?: string | null; valores?: Record<string, unknown>; datos?: Record<string, unknown> }): [string, string] | null => {
+    const dia = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
+    if (fuente === "") { const f = dia(x.fecha); return f ? [f, f] : null; }
     const col = columnasFecha.find((c) => c.id === fuente);
-    if (col?.tipo === "timeline") { const d = x.datos?.[fuente] as { desde?: unknown } | undefined; return typeof d?.desde === "string" ? d.desde : null; }
-    const v = x.valores?.[fuente];
-    return typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
+    if (col?.tipo === "timeline") {
+      const d = x.datos?.[fuente] as { desde?: unknown; hasta?: unknown } | undefined;
+      const a = dia(d?.desde), b = dia(d?.hasta) ?? a;
+      return a && b ? (a <= b ? [a, b] : [b, a]) : null;
+    }
+    const f = dia(x.valores?.[fuente]);
+    return f ? [f, f] : null;
   };
   const [fuente, setFuente] = useState(() => {
     if (items.some((i) => i.fecha)) return "";
-    const conteo = columnasFecha.map((c) => [c.id, items.filter((i) => fechaDe(c.id, i)).length] as const).sort((a, b) => b[1] - a[1]);
+    const conteo = columnasFecha.map((c) => [c.id, items.filter((i) => tramoDe(c.id, i)).length] as const).sort((a, b) => b[1] - a[1]);
     return conteo[0]?.[1] ? conteo[0][0] : "";
   });
   const terminado = (estado: string) => estado === "Completado";
   const color = (estado: string, grupoId: string) =>
     colorPor === "GRUPO" ? t.grupos.find((g) => g.id === grupoId)?.color ?? "var(--c-borde)" : COLOR_ESTADO[estado as EstadoItem] ?? "var(--c-borde)";
   const visibles = items.filter((i) => !gruposOcultos.has(i.grupoId));
-  type Entrada = { id: string; fecha: string; nombre: string; estado: string; grupoId: string; fila: Item; subitem: boolean; vencido: boolean };
+  type Entrada = { id: string; desde: string; hasta: string; nombre: string; estado: string; grupoId: string; fila: Item; subitem: boolean; vencido: boolean };
+  const entrada = (x: { id: string; nombre: string; estado: string; vencido?: boolean }, fila: Item, subitem: boolean, tramo: [string, string] | null): Entrada[] =>
+    tramo ? [{ id: x.id, desde: tramo[0], hasta: tramo[1], nombre: x.nombre, estado: x.estado, grupoId: fila.grupoId, fila, subitem, vencido: fuente === "" ? !!x.vencido : tramo[1] < hoy && !terminado(x.estado) }] : [];
   const entradas: Entrada[] = [
-    ...visibles.flatMap((i) => { const f = fechaDe(fuente, i); return f ? [{ id: i.id, fecha: f, nombre: i.nombre, estado: i.estado, grupoId: i.grupoId, fila: i, subitem: false, vencido: fuente === "" ? i.vencido : f < hoy && !terminado(i.estado) }] : []; }),
-    ...(conSubitems ? visibles.flatMap((i) => i.subitems.flatMap((s) => { const f = fechaDe(fuente, s as Parameters<typeof fechaDe>[1]); return f ? [{ id: s.id, fecha: f, nombre: s.nombre, estado: s.estado, grupoId: i.grupoId, fila: i, subitem: true, vencido: fuente === "" ? s.vencido : f < hoy && !terminado(s.estado) }] : []; })) : []),
+    ...visibles.flatMap((i) => entrada(i, i, false, tramoDe(fuente, i))),
+    ...(conSubitems ? visibles.flatMap((i) => i.subitems.flatMap((s) => entrada(s, i, true, tramoDe(fuente, s as Parameters<typeof tramoDe>[1])))) : []),
   ];
-  const sinFecha = visibles.filter((i) => !fechaDe(fuente, i)).length;
+  const sinFecha = visibles.filter((i) => !tramoDe(fuente, i));
   const [a, m] = mes.split("-").map(Number);
   const dias = new Date(Date.UTC(a, m, 0)).getUTCDate();
   const inicio = (new Date(Date.UTC(a, m - 1, 1)).getUTCDay() + 6) % 7;
-  const mover = (d: number) => setMes(new Date(Date.UTC(a, m - 1 + d, 1)).toISOString().slice(0, 7));
+  const mover = (d: number) => { setMes(new Date(Date.UTC(a, m - 1 + d, 1)).toISOString().slice(0, 7)); setDiaAbierto(null); };
   const titulo = ((x: string) => x.charAt(0).toUpperCase() + x.slice(1))(new Date(Date.UTC(a, m - 1, 15)).toLocaleDateString("es-PE", { month: "long", year: "numeric", timeZone: "UTC" }));
-  const delMes = entradas.filter((e) => e.fecha.startsWith(mes)).length;
+  const primero = `${mes}-01`, ultimo = `${mes}-${String(dias).padStart(2, "0")}`;
+  const delMes = entradas.filter((e) => e.desde <= ultimo && e.hasta >= primero).length;
   const alternar = (id: string) => setGruposOcultos((x) => { const n = new Set(x); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const nombreFuente = fuente === "" ? "Fecha límite" : columnasFecha.find((c) => c.id === fuente)?.nombre ?? "Fecha límite";
   return (
-    <div className="tarjeta pila" style={{ padding: 14, gap: 10 }}>
-      <div className="fila entre" style={{ gap: 10, flexWrap: "wrap" }}>
-        <div className="fila" style={{ gap: 6 }}>
-          <button className="boton boton--chico" onClick={() => setMes(hoy.slice(0, 7))}>Hoy</button>
-          <button className="boton-icono" aria-label="Mes anterior" onClick={() => mover(-1)}><LuChevronLeft size={16} /></button>
-          <button className="boton-icono" aria-label="Mes siguiente" onClick={() => mover(1)}><LuChevronRight size={16} /></button>
-          <span className="negrita">{titulo}</span>
-          <span className="texto-xs texto-muted">{delMes} {delMes === 1 ? "fecha" : "fechas"}{sinFecha ? ` · ${sinFecha} sin fecha` : ""}</span>
+    <div className="tarjeta pila calendario-vista" style={{ padding: 16, gap: 12 }}>
+      <div className="fila entre" style={{ gap: 12, flexWrap: "wrap" }}>
+        <div className="fila" style={{ gap: 8 }}>
+          <button className="boton-icono" aria-label="Mes anterior" onClick={() => mover(-1)}><LuChevronLeft size={18} /></button>
+          <h3 className="calendario-vista-titulo">{titulo}</h3>
+          <button className="boton-icono" aria-label="Mes siguiente" onClick={() => mover(1)}><LuChevronRight size={18} /></button>
+          <button className="boton boton--chico" onClick={() => { setMes(hoy.slice(0, 7)); setDiaAbierto(null); }}>Hoy</button>
         </div>
+        <label className="calendario-fuente">
+          <span className="texto-xs texto-muted">Fechas de</span>
+          <select className="input" aria-label="Qué fecha usa el calendario" value={fuente} onChange={(e) => setFuente(e.target.value)} disabled={!columnasFecha.length}
+            title={columnasFecha.length ? undefined : "Agrega una columna de fecha o de cronograma para elegir otra"}>
+            <option value="">Fecha límite</option>
+            {columnasFecha.map((c) => <option key={c.id} value={c.id}>{c.nombre}{c.tipo === "timeline" ? " (cronograma)" : ""}</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="fila entre" style={{ gap: 10, flexWrap: "wrap" }}>
+        <span className="texto-sm texto-muted">{delMes} {delMes === 1 ? "fila" : "filas"} este mes por «{nombreFuente}»</span>
         <div className="fila" style={{ gap: 10, flexWrap: "wrap" }}>
-          {columnasFecha.length > 0 && (
-            <label className="fila texto-sm" style={{ gap: 6 }}>Fecha
-              <select className="input" style={{ width: "auto", padding: "4px 8px" }} aria-label="Qué fecha usa el calendario" value={fuente} onChange={(e) => setFuente(e.target.value)}>
-                <option value="">Fecha límite</option>
-                {columnasFecha.map((c) => <option key={c.id} value={c.id}>{c.nombre}{c.tipo === "timeline" ? " (inicio)" : ""}</option>)}
-              </select>
-            </label>
-          )}
           <label className="fila texto-sm" style={{ gap: 6 }}>
             <input type="checkbox" checked={conSubitems} onChange={() => setConSubitems((x) => !x)} /> Subítems
           </label>
-          <div className="segmentado" role="radiogroup" aria-label="Color de cada fila">
+          <div className="segmentado segmentado--chico" role="radiogroup" aria-label="Color de cada fila">
             <button role="radio" aria-checked={colorPor === "ESTADO"} className={colorPor === "ESTADO" ? "activo" : undefined} onClick={() => setColorPor("ESTADO")}>Por estado</button>
             <button role="radio" aria-checked={colorPor === "GRUPO"} className={colorPor === "GRUPO" ? "activo" : undefined} onClick={() => setColorPor("GRUPO")}>Por grupo</button>
           </div>
@@ -1361,71 +1445,153 @@ function VistaCalendario({ t, items, abrir }: { t: Tablero; items: Item[]; abrir
           {t.grupos.map((g) => (
             <button key={g.id} type="button" className="chip texto-xs" aria-pressed={!gruposOcultos.has(g.id)} onClick={() => alternar(g.id)}
               style={{ gap: 6, opacity: gruposOcultos.has(g.id) ? 0.45 : 1 }}>
-              <span className="punto" style={{ background: g.color, width: 8, height: 8, borderRadius: 99, display: "inline-block" }} />{g.nombre}
+              <span style={{ background: g.color, width: 8, height: 8, borderRadius: 99, display: "inline-block" }} />{g.nombre}
             </button>
           ))}
           {gruposOcultos.size > 0 && <button type="button" className="boton-texto texto-xs" onClick={() => setGruposOcultos(new Set())}>Ver todos</button>}
         </div>
       )}
       <div className="calendario-tablero">
-        {["lun", "mar", "mié", "jue", "vie", "sáb", "dom"].map((d) => <span key={d} className="texto-xs texto-muted calendario-tablero-dia">{d}</span>)}
-        {Array.from({ length: inicio }, (_, i) => <span key={`v${i}`} />)}
+        {["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"].map((d) => <span key={d} className="calendario-tablero-dia">{d}</span>)}
+        {Array.from({ length: inicio }, (_, i) => <span key={`v${i}`} className="calendario-tablero-vacia" />)}
         {Array.from({ length: dias }, (_, i) => {
           const f = `${mes}-${String(i + 1).padStart(2, "0")}`;
-          const suyos = entradas.filter((x) => x.fecha === f);
+          const suyos = entradas.filter((x) => x.desde <= f && x.hasta >= f);
+          const abierto = diaAbierto === f;
+          const mostrar = abierto ? suyos : suyos.slice(0, 3);
+          const finde = (inicio + i) % 7 >= 5;
           return (
-            <div key={f} className={`calendario-tablero-celda${f === hoy ? " calendario-tablero-celda--hoy" : ""}`}>
-              <span className="texto-xs texto-muted">{i + 1}</span>
-              {suyos.map((x) => (
-                <button key={x.id} type="button" className={`calendario-tablero-item${x.vencido ? " calendario-tablero-item--vencido" : ""}`}
-                  style={{ borderLeftColor: color(x.estado, x.grupoId) }} title={`${x.subitem ? `Subítem de «${x.fila.nombre}» · ` : ""}${x.nombre} · ${x.estado}`} onClick={() => abrir(x.fila)}>
+            <div key={f} className={`calendario-tablero-celda${f === hoy ? " calendario-tablero-celda--hoy" : ""}${finde ? " calendario-tablero-celda--finde" : ""}${f < hoy ? " calendario-tablero-celda--pasado" : ""}`}>
+              <span className="calendario-tablero-numero">{i + 1}</span>
+              {mostrar.map((x) => (
+                <button key={x.id} type="button" className={`calendario-tablero-item${x.vencido ? " calendario-tablero-item--vencido" : ""}${x.desde !== x.hasta ? " calendario-tablero-item--tramo" : ""}`}
+                  style={{ ["--color" as string]: color(x.estado, x.grupoId) }}
+                  title={`${x.subitem ? `Subítem de «${x.fila.nombre}» · ` : ""}${x.nombre} · ${x.estado}${x.desde !== x.hasta ? ` · ${fecha(x.desde)} → ${fecha(x.hasta)}` : ""}`} onClick={() => abrir(x.fila)}>
                   {x.subitem ? "↳ " : ""}{x.nombre}
                 </button>
               ))}
+              {suyos.length > 3 && (
+                <button type="button" className="boton-texto texto-xs calendario-tablero-mas" onClick={() => setDiaAbierto(abierto ? null : f)}>
+                  {abierto ? "Ver menos" : `+${suyos.length - 3} más`}
+                </button>
+              )}
             </div>
           );
         })}
       </div>
+      {sinFecha.length > 0 && (
+        <section className="pila" style={{ gap: 6 }}>
+          <button type="button" className="boton-texto texto-sm fila" style={{ gap: 4, justifySelf: "start" }} aria-expanded={verSinFecha} onClick={() => setVerSinFecha((x) => !x)}>
+            <LuChevronRight size={14} style={{ transform: verSinFecha ? "rotate(90deg)" : undefined }} /> {sinFecha.length} {sinFecha.length === 1 ? "fila sin fecha" : "filas sin fecha"} en «{nombreFuente}»
+          </button>
+          {verSinFecha && (
+            <div className="fila" style={{ gap: 6, flexWrap: "wrap" }}>
+              {sinFecha.map((i) => (
+                <button key={i.id} type="button" className="calendario-tablero-item" style={{ ["--color" as string]: color(i.estado, i.grupoId), maxWidth: 260 }} onClick={() => abrir(i)}>{i.nombre}</button>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }
 
-// ───────────────────────────── línea de tiempo (de la creación a la fecha límite)
+// ───────────────────────────── línea de tiempo
 
-function VistaLinea({ t, items }: { t: Tablero; items: Item[] }) {
-  const conFecha = items.filter((i) => i.fecha);
-  if (!conFecha.length) return <p className="texto-sm texto-muted">Ningún ítem tiene fecha límite.</p>;
-  const ms = (f: string) => new Date(`${f}T12:00:00`).getTime();
-  const desdeDe = (i: Item) => (i.creadoEn && i.creadoEn <= i.fecha! ? i.creadoEn : i.fecha!);
-  const min = Math.min(...conFecha.map((i) => ms(desdeDe(i))));
-  const max = Math.max(...conFecha.map((i) => ms(i.fecha!))) + 86_400_000;
-  const pos = (f: string) => ((ms(f) - min) / (max - min)) * 100;
-  const hoy = new Date().toISOString().slice(0, 10);
+const diaLinea = (f: string) => Date.parse(`${f.slice(0, 10)}T12:00:00Z`) / 86_400_000;
+
+/**
+ * 3 dic (Ernesto: «la línea de tiempo está fea»): rediseño con el estilo de la línea de proyectos: meses arriba, el
+ * nombre fijo a la izquierda, una barra por fila (de su creación a su fecha límite, o el tramo de una columna de
+ * cronograma), por grupos y con la línea de hoy. Tocar una barra abre la fila.
+ */
+function VistaLinea({ t, items, abrir }: { t: Tablero; items: Item[]; abrir: (i: Item) => void }) {
+  const hoy = new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10);
+  const cronogramas = t.columnas.filter((c) => c.tipo === "timeline");
+  const tramoDe = (fuente: string, i: Item): [string, string] | null => {
+    if (fuente === "") {
+      if (!i.fecha) return null;
+      const desde = i.creadoEn && i.creadoEn.slice(0, 10) <= i.fecha ? i.creadoEn.slice(0, 10) : i.fecha;
+      return [desde, i.fecha];
+    }
+    const d = i.datos?.[fuente] as { desde?: unknown; hasta?: unknown } | undefined;
+    const a = typeof d?.desde === "string" ? d.desde.slice(0, 10) : null;
+    const b = typeof d?.hasta === "string" ? d.hasta.slice(0, 10) : a;
+    return a && b ? (a <= b ? [a, b] : [b, a]) : null;
+  };
+  const [fuente, setFuente] = useState(() => {
+    const mejor = cronogramas.map((c) => [c.id, items.filter((i) => tramoDe(c.id, i)).length] as const).sort((x, y) => y[1] - x[1])[0];
+    return mejor && mejor[1] > items.filter((i) => i.fecha).length ? mejor[0] : "";
+  });
+  const conTramo = items.map((i) => ({ i, tramo: tramoDe(fuente, i) })).filter((x): x is { i: Item; tramo: [string, string] } => !!x.tramo);
+  const selector = cronogramas.length > 0 && (
+    <label className="fila texto-sm" style={{ gap: 6 }}>
+      <span className="texto-muted">Barras de</span>
+      <select className="input" style={{ width: "auto", height: 34 }} value={fuente} onChange={(e) => setFuente(e.target.value)}>
+        <option value="">Creación → fecha límite</option>
+        {cronogramas.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+      </select>
+    </label>
+  );
+  if (!conTramo.length) return <div className="pila" style={{ gap: 10 }}>{selector}<p className="texto-sm texto-muted">Ninguna fila tiene fechas para la línea de tiempo.</p></div>;
+  const desde = [...conTramo.map((x) => x.tramo[0]), hoy].sort()[0].slice(0, 7);
+  const hasta = [...conTramo.map((x) => x.tramo[1]), hoy].sort().at(-1)!.slice(0, 7);
+  const meses: string[] = [];
+  for (let [a, m] = [+desde.slice(0, 4), +desde.slice(5, 7)]; `${a}-${String(m).padStart(2, "0")}` <= hasta && meses.length < 36; m === 12 ? (a++, m = 1) : m++) meses.push(`${a}-${String(m).padStart(2, "0")}`);
+  const ini = diaLinea(`${meses[0]}-01`);
+  const [ua, um] = [+meses.at(-1)!.slice(0, 4), +meses.at(-1)!.slice(5, 7)];
+  const fin = diaLinea(`${um === 12 ? ua + 1 : ua}-${String(um === 12 ? 1 : um + 1).padStart(2, "0")}-01`);
+  const pct = (f: string) => Math.min(100, Math.max(0, ((diaLinea(f) - ini) / (fin - ini)) * 100));
+  const unDia = 100 / (fin - ini);
+  const ancho = Math.max(640, meses.length * 160);
+  const sinFecha = items.length - conTramo.length;
   return (
-    <div className="tarjeta linea-tablero" style={{ padding: 14 }}>
-      {t.grupos.map((g) => {
-        const suyos = conFecha.filter((i) => i.grupoId === g.id);
-        if (!suyos.length) return null;
-        return (
-          <div key={g.id} className="pila" style={{ gap: 6, marginBottom: 12 }}>
-            <span className="negrita texto-sm" style={{ color: g.color }}>{g.nombre}</span>
-            {suyos.map((i) => {
-              const ini = pos(desdeDe(i));
-              const fin = pos(i.fecha!) + (100 * 86_400_000) / (max - min);
-              return (
-                <div key={i.id} className="linea-fila">
-                  <span className="texto-xs linea-nombre" title={i.nombre}>{i.nombre}</span>
-                  <span className="linea-pista">
-                    {ms(hoy) >= min && ms(hoy) <= max && <span className="linea-hoy" style={{ left: `${pos(hoy)}%` }} />}
-                    <span className="linea-barra" style={{ left: `${ini}%`, width: `${Math.max(fin - ini, 1.5)}%`, background: COLOR_ESTADO[i.estado as EstadoItem] }} title={`${fecha(desdeDe(i))} → ${fecha(i.fecha)}`} />
-                  </span>
-                  <span className="texto-xs texto-muted" style={{ width: 56, textAlign: "right" }}>{fecha(i.fecha)}</span>
-                </div>
-              );
-            })}
+    <div className="pila" style={{ gap: 10 }}>
+      <div className="fila entre" style={{ gap: 10, flexWrap: "wrap" }}>
+        {selector || <span />}
+        <span className="texto-xs texto-muted">{conTramo.length} {conTramo.length === 1 ? "fila" : "filas"}{sinFecha ? ` · ${sinFecha} sin fechas` : ""}</span>
+      </div>
+      <div className="linea-proyectos" aria-label="Línea de tiempo del tablero">
+        <div style={{ minWidth: ancho + 220 }}>
+          <div className="linea-proyectos-fila linea-proyectos-cab">
+            <span className="linea-proyectos-nombre texto-xs texto-muted">Fila</span>
+            <span className="linea-proyectos-pista">
+              {meses.map((m) => <span key={m} className="linea-proyectos-mes texto-xs" style={{ left: `${pct(`${m}-01`)}%` }}>{MESES_CORTOS[+m.slice(5) - 1]}{m.endsWith("-01") || m === meses[0] ? ` ${m.slice(0, 4)}` : ""}</span>)}
+            </span>
           </div>
-        );
-      })}
+          {t.grupos.map((g) => {
+            const suyos = conTramo.filter((x) => x.i.grupoId === g.id).sort((x, y) => x.tramo[0].localeCompare(y.tramo[0]));
+            if (!suyos.length) return null;
+            return (
+              <div key={g.id}>
+                <div className="linea-proyectos-fila linea-tablero-grupo">
+                  <span className="linea-proyectos-nombre negrita texto-sm" style={{ color: g.color }}>{g.nombre}</span>
+                  <span className="linea-proyectos-pista" />
+                </div>
+                {suyos.map(({ i, tramo }) => {
+                  const a = pct(tramo[0]);
+                  const b = pct(tramo[1]) + unDia;
+                  return (
+                    <div key={i.id} className="linea-proyectos-fila">
+                      <button type="button" className="linea-proyectos-nombre boton-texto texto-sm" style={{ textAlign: "left" }} title={i.nombre} onClick={() => abrir(i)}>{i.nombre}</button>
+                      <span className="linea-proyectos-pista">
+                        <span className="linea-proyectos-hoy" style={{ left: `${pct(hoy)}%` }} aria-hidden="true" />
+                        <button type="button" className={`linea-proyectos-barra linea-tablero-barra${i.vencido && i.estado !== "Completado" ? " linea-tablero-barra--vencida" : ""}`}
+                          style={{ left: `${a}%`, width: `${Math.max(b - a, unDia)}%`, ["--color" as string]: COLOR_ESTADO[i.estado as EstadoItem] ?? g.color }}
+                          title={`${i.nombre}: ${fecha(tramo[0])} → ${fecha(tramo[1])} · ${i.estado}${i.responsable ? ` · ${i.responsable.nombre}` : ""}`}
+                          aria-label={`Abrir ${i.nombre}`} onClick={() => abrir(i)}>
+                          <span className="linea-tablero-texto">{i.responsable?.nombre ?? ""}</span>
+                        </button>
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }

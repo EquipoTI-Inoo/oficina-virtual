@@ -831,6 +831,23 @@ export function Estructura({ espacio, migas, children, flotante }: { espacio: "c
     return () => window.removeEventListener(EVENTO_NOVEDADES, f);
   }, [recargarNovedades]);
   const [leidas, setLeidas] = useState(false);
+  // 3 dic (Ernesto, «notificaciones más visibles»): la campana se vuelve a consultar cada minuto (con la pestaña a la
+  // vista), muestra cuántas hay sin leer y, si llega una nueva, se vuelve a encender y la pestaña del navegador lo dice.
+  const recargarMe = me.recargar;
+  useEffect(() => {
+    if (!sesionLocal) return;
+    const id = window.setInterval(() => { if (document.visibilityState === "visible") void recargarMe(); }, 60_000);
+    return () => window.clearInterval(id);
+  }, [recargarMe, sesionLocal ? 1 : 0]);
+  const cuantasSinLeer = me.datos?.notificacionesSinLeer ?? 0;
+  const antes = useRef(cuantasSinLeer);
+  useEffect(() => {
+    if (cuantasSinLeer > antes.current) setLeidas(false);
+    antes.current = cuantasSinLeer;
+    const n = leidas ? 0 : cuantasSinLeer;
+    const base = document.title.replace(/^\(\d+\+?\) /, "");
+    document.title = n ? `(${n > 9 ? "9+" : n}) ${base}` : base;
+  }, [cuantasSinLeer, leidas]);
 
   useEffect(() => {
     const s = leerSesion();
@@ -908,8 +925,9 @@ export function Estructura({ espacio, migas, children, flotante }: { espacio: "c
                 </button>
               )}
               <span style={{ position: "relative", display: "inline-flex" }}>
-              <button className="campana" data-sin-leer={sinLeer} aria-label={sinLeer ? "Notificaciones sin leer" : "Notificaciones"} onClick={marcarLeidas}>
-                <LuBell size={18} />
+              <button className={`campana${sinLeer ? " campana--viva" : ""}`} aria-label={sinLeer ? `${cuantasSinLeer} notificaciones sin leer` : "Notificaciones"} onClick={marcarLeidas}>
+                <LuBell size={20} />
+                {sinLeer && <span className="campana-contador" aria-hidden="true">{cuantasSinLeer > 9 ? "9+" : cuantasSinLeer}</span>}
               </button>
                 {campanaAbierta && <ListaNotificaciones alCerrar={() => setCampanaAbierta(false)} />}
               </span>

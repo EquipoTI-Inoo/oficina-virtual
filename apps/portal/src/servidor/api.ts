@@ -7003,6 +7003,11 @@ ruta("DELETE", "/tableros/:id", async (ctx, p) => {
   await ctx.c.query("UPDATE servicio_contratado SET inoowork_proyecto_id = NULL WHERE inoowork_proyecto_id = $1", [p.id]);
   return r;
 });
+/** 3 dic (Ernesto): marcar un proyecto como favorito (es de cada persona). */
+ruta("PUT", "/tableros/:id/favorito", async (ctx, p, _q, cuerpo) => {
+  soloEquipo(ctx);
+  return TABLEROS.favorito(p.id, await yoTablero(ctx), ((await cuerpo()) as { favorito?: unknown }).favorito);
+});
 ruta("POST", "/tableros/:id/archivar", async (ctx, p) => {
   soloEquipo(ctx);
   return TABLEROS.archivar(p.id, await yoTablero(ctx));

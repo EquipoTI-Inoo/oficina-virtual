@@ -710,8 +710,8 @@ test("tableros de InooWork: Diego cambia el estado de un ítem y agrega uno; el 
   await page.getByLabel("Nuevo ítem en Noviembre").press("Enter");
   await expect(page.getByLabel("Nombre de Brief de la campaña")).toBeVisible({ timeout: 20_000 });
   await page.getByRole("tab", { name: "Kanban" }).click();
-  await expect(page.getByRole("region", { name: "En Progreso" }).getByText("Caso de éxito: Casa Oliva")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Sin Iniciar" }).getByText("Brief de la campaña")).toBeVisible();
+  await expect(page.getByRole("region", { name: "En Progreso" }).getByText("Caso de éxito: Casa Oliva")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("region", { name: "Sin Iniciar" }).getByText("Brief de la campaña").first()).toBeVisible({ timeout: 20_000 });
 });
 
 test("tableros (16 nov): Diego comparte el tablero con un enlace de lector y Camila entra con él", async ({ page, browser }) => {

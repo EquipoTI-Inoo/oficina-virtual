@@ -49,6 +49,22 @@ export function pruebasTableros(nombre: string, manejar: Manejador, reiniciar: (
       assert.equal(otra.personas.filter((p: any) => p.id === "EMP-003").length, 1, "vuelve a quedar activa, sin duplicarse");
     });
 
+    test("3 dic (Ernesto): cada persona marca sus proyectos favoritos; no cambia los de los demás", async () => {
+      await reiniciar();
+      assert.deepEqual((await llamar("PUT", "/tableros/PROJ-MKT01/favorito", DIEGO, {})).json.errores.map((e: any) => e.campo), ["favorito"]);
+      assert.equal((await llamar("PUT", "/tableros/PROJ-NO-EXISTE/favorito", DIEGO, { favorito: true })).status, 404);
+      const r = await llamar("PUT", "/tableros/PROJ-MKT01/favorito", DIEGO, { favorito: true });
+      assert.equal(r.status, 200, JSON.stringify(r.json));
+      assert.deepEqual(r.json, { favorito: true });
+      const deDiego = (await llamar("GET", "/tableros", DIEGO)).json.datos.find((x: any) => x.id === "PROJ-MKT01");
+      assert.equal(deDiego.favorito, true);
+      assert.equal((await llamar("GET", "/tableros/PROJ-MKT01", DIEGO)).json.favorito, true);
+      const deAdmin = (await llamar("GET", "/tableros", ADMIN)).json.datos.find((x: any) => x.id === "PROJ-MKT01");
+      assert.equal(deAdmin.favorito, false, "el favorito es solo de Diego");
+      await llamar("PUT", "/tableros/PROJ-MKT01/favorito", DIEGO, { favorito: false });
+      assert.equal((await llamar("GET", "/tableros/PROJ-MKT01", DIEGO)).json.favorito, false);
+    });
+
     test("3 dic: el líder o un admin pasa el liderazgo; el anterior queda como editor y al nuevo le llega un aviso", async () => {
       await reiniciar();
       assert.equal((await llamar("POST", "/tableros/PROJ-OPS01/lider", DIEGO, { empleadoId: "EMP-002" })).status, 403, "un miembro no se lo da a sí mismo");

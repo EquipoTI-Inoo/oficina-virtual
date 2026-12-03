@@ -214,6 +214,9 @@ function pendientesDe(proyectos: ProyectoIW[], empleado: string): PendienteTable
 
 /** 17 nov: un invitado de afuera va con empleadoId «invitado:<usuarioId>» (dominio/compartir-tablero.ts) y su correo. */
 export interface Yo { empleadoId: string | null; esAdmin: boolean; prueba?: boolean; usuarioId?: string; nombre?: string; email?: string }
+/** 3 dic (Ernesto): quién tiene este proyecto en sus favoritos (ids de usuario del portal), en el JSON de InooWork. */
+const favoritosDe = (p: ProyectoIW): string[] => (Array.isArray(p.portalFavoritos) ? (p.portalFavoritos as unknown[]).filter((x): x is string => typeof x === "string") : []);
+const esFavorito = (p: ProyectoIW, yo: Yo) => !!yo.usuarioId && favoritosDe(p).includes(yo.usuarioId);
 const quienDe = (yo: Yo): Quien => ({ id: yo.usuarioId ?? yo.empleadoId, nombre: yo.nombre ?? null });
 /** Para crear (6 nov): quién lo crea, su departamento en InooWork y cómo pasar ids del portal a fichas de InooWork. */
 export interface DatosCreacion {
@@ -290,6 +293,7 @@ function tableroVista(p: ProyectoIW, yo: Yo, conectados: Record<string, Proyecto
     columnasSubitems: columnasDeSubitems(p),
     // 3 dic: las columnas fijas que este tablero quitó de su tabla.
     columnasOcultas: columnasOcultasDe(p),
+    favorito: esFavorito(p, yo),
     // 17 nov: su carpeta en Proyectos (la resuelve la API si se borró).
     carpetaId: invitado ? null : carpetaDe(p),
     puedeHacerPrivado: !!yo.empleadoId && p.leaderId === yo.empleadoId && !p.archived,
@@ -398,6 +402,20 @@ export function crearTableros(fallar: Fallar) {
       const ps = (await listarIW(prueba)).filter((p) => vistoPor === undefined || !ocultoPara(p, vistoPor));
       return new Map(empleados.map((e) => [e, pendientesDe(ps, e)]));
     }),
+    /**
+     * 3 dic (Ernesto): marcar o desmarcar un proyecto como favorito. Es de cada persona, así que basta con verlo (no hace
+     * falta poder editarlo) y vale también para los archivados.
+     */
+    favorito: (id: string, yo: Yo, si: unknown) => protegido(async () => {
+      if (typeof si !== "boolean") throw fallar(422, "VALIDACION", "Revisa los campos marcados", [{ campo: "favorito", mensaje: "Di si es favorito (true o false)" }]);
+      if (!yo.usuarioId) throw fallar(403, "SIN_PERMISO", "Solo el equipo marca favoritos");
+      const p = await visible(id, yo, true);
+      const xs = favoritosDe(p).filter((x) => x !== yo.usuarioId);
+      if (si) xs.push(yo.usuarioId);
+      if (xs.length) p.portalFavoritos = xs; else delete p.portalFavoritos;
+      await guardarIW(p, yo.prueba);
+      return { favorito: si };
+    }),
     /** Con `archivados`, solo los archivados (13 nov): guardados, fuera de las listas del día a día. */
     listar: (yo: Yo, o: { archivados?: boolean; vistoPor?: string | null } = {}) => protegido(async () => ({
       conectado: tablerosConectados() && !yo.prueba,
@@ -407,6 +425,7 @@ export function crearTableros(fallar: Fallar) {
           id: p.id, nombre: p.name, cliente: p.clientName?.trim() || null, descripcion: p.description || null, color: p.color || "#6366f1", estado: p.status || null, area: p.department || null,
           lider: persona(p.leaderId, p.leaderName), miembros: personasDelProyecto(p).length, items: resumenProyecto(p), puedeEditar: editaProyecto(p, yo.empleadoId, yo.esAdmin),
           esMio: !!yo.empleadoId && personasDelProyecto(p).some((x) => x.id === yo.empleadoId),
+          favorito: esFavorito(p, yo),
           archivadoEn: p.archivedAt ?? null,
           privado: esPrivado(p),
           marcaId: typeof p.portalMarcaId === "string" ? p.portalMarcaId : null,
