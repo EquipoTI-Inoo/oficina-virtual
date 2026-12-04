@@ -141,7 +141,19 @@ export function crearArchivosTablero(fallar: Fallar, tableros: Tableros) {
         const nuevos = [...xs, { id, nombre, mime: f.mime, bytes: f.bytes, version: 1, versiones: [v], enDrive: true }];
         return { texto: texto(nuevos), dato: nuevos };
       });
-      await repo.guardarDrive({ id, archivoId, version: numero, nombre, mime: f.mime, bytes: f.bytes, proyectoId, itemId, columnaId }, f.driveId);
+      try {
+        await repo.guardarDrive({ id, archivoId, version: numero, nombre, mime: f.mime, bytes: f.bytes, proyectoId, itemId, columnaId }, f.driveId);
+      } catch (e) {
+        // 4 dic: si no se pudo registrar, la celda no se queda con un video que no abre (pasó con los de +50 MB).
+        await tableros.cambiarDatoColumna(proyectoId, itemId, columnaId, yo, (dato) => {
+          const xs = normalizarArchivos(dato)
+            .map((a) => (a.versiones.some((v) => v.id === id) ? { ...a, versiones: a.versiones.filter((v) => v.id !== id) } : a))
+            .filter((a) => a.versiones.length)
+            .map((a) => { const u = a.versiones[a.versiones.length - 1]; return a.version === numero && u.version !== numero ? { ...a, nombre: u.nombre, mime: u.mime, bytes: u.bytes, version: u.version } : a; });
+          return { texto: texto(xs), dato: xs };
+        }).catch(() => undefined);
+        throw e;
+      }
       return t;
     },
     quitar: async (repo: RepoArchivosTablero, proyectoId: string, itemId: string, columnaId: string, archivoId: string, yo: Yo) => {

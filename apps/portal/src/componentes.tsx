@@ -1,7 +1,7 @@
 "use client";
 import { createContext, Fragment, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  LuBell, LuChartNoAxesColumnIncreasing, LuChevronRight, LuChevronsUpDown, LuCircleCheck, LuHouse, LuLayers, LuLogOut, LuMenu, LuSquareKanban, LuUserRound, LuExternalLink, LuBot, LuEye, LuIdCard,
+  LuBell, LuChartNoAxesColumnIncreasing, LuChevronRight, LuChevronsUpDown, LuCircleAlert, LuCircleCheck, LuHouse, LuLayers, LuLogOut, LuMenu, LuSquareKanban, LuUserRound, LuExternalLink, LuBot, LuEye, LuIdCard,
   LuSparkles, LuUsers, LuX, LuCalendarDays, LuInstagram, LuVideo, LuMegaphone, LuGlobe, LuSquareUser,
   LuUserCog, LuNetwork, LuBuilding2, LuVault, LuCoins, LuPalette, LuPlug, LuLifeBuoy, LuWallet, LuClipboardList, LuCalendarOff, LuPartyPopper, LuSearch, LuFileCheck, LuLayoutDashboard, LuListChecks, LuSun, LuMoon, LuMonitor, LuPanelLeftClose, LuPanelLeftOpen,
   LuKeyRound,
@@ -245,7 +245,10 @@ interface Toast {
   texto?: string;
   /** 26 nov: un botón en el aviso («Deshacer»); el aviso dura más. */
   accion?: { texto: string; hacer: () => void };
+  /** 4 dic: aviso de error (ícono y color de alerta). Sin indicarlo, se deduce del título («No pudimos…», «No se pudo…»). */
+  error?: boolean;
 }
+const esAvisoDeError = (t: Toast) => t.error ?? /^(No pudimos|No se pud|Error)/i.test(t.titulo);
 const ToastCtx = createContext<(t: Omit<Toast, "id">) => void>(() => undefined);
 export const useAviso = () => useContext(ToastCtx);
 
@@ -261,8 +264,8 @@ export function ProveedorAvisos({ children }: { children: ReactNode }) {
       {children}
       <div className="toasts" aria-live="polite">
         {lista.map((t) => (
-          <div className="toast" key={t.id}>
-            <LuCircleCheck size={18} />
+          <div className={esAvisoDeError(t) ? "toast toast--error" : "toast"} key={t.id} role={esAvisoDeError(t) ? "alert" : undefined}>
+            {esAvisoDeError(t) ? <LuCircleAlert size={18} /> : <LuCircleCheck size={18} />}
             <div>
               <strong>{t.titulo}</strong>
               {t.texto}

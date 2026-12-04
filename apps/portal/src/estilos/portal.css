@@ -1629,6 +1629,12 @@ button.calendario-celda:focus-visible { outline: 2px solid var(--c-primario); ou
   color: var(--c-exito);
   flex: none;
 }
+.toast--error {
+  border-color: var(--c-peligro-borde);
+}
+.toast--error > svg:first-child {
+  color: var(--c-error);
+}
 .toast button {
   margin-left: auto;
   background: none;
