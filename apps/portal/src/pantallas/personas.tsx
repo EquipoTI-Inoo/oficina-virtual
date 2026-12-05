@@ -7,7 +7,8 @@
  *  · «Organigrama» (todo el equipo): quién reporta a quién.
  */
 import { useState } from "react";
-import { LuFlaskConical, LuKeyRound, LuNetwork, LuPencil, LuRefreshCw, LuUserPlus } from "react-icons/lu";
+import { LuClipboardList, LuFlaskConical, LuKeyRound, LuNetwork, LuPencil, LuRefreshCw, LuUserPlus } from "react-icons/lu";
+import { EditorFichaRrhh } from "./rrhh";
 import { api, Enlace, fCorta, ProblemaApi, useConsulta, type S } from "../base";
 import { Cabecera, Cargando, ErrorCarga, Estructura, Etiqueta, Modal, useAviso, usePortal, confirmar } from "../componentes";
 import { NIVELES, NOMBRE_NIVEL, NOMBRE_PERMISO, permisosDe, PERMISOS, type Nivel, type Permiso } from "../dominio/accesos";
@@ -39,6 +40,9 @@ function Personas() {
   const [traspasando, setTraspasando] = useState<Ficha | null>(null);
   const avisar = useAviso();
   const soySuper = !!usePortal().sesion?.usuario.esSuperUsuario;
+  // 5 dic (fusión): la ficha de RRHH (horario, contrato) la edita Administración.
+  const esAdmin = usePortal().sesion?.usuario.nivelAcceso === "ADMIN";
+  const [ficha, setFicha] = useState<string | null>(null);
   const esPrueba = !!usePortal().sesion?.usuario.esPrueba;
   if (r.error) return <ErrorCarga error={r.error} reintentar={r.recargar} />;
   if (!r.datos) return <Cargando />;
@@ -186,6 +190,11 @@ function Personas() {
                           <button className="boton boton--chico" onClick={() => setEditando(p)} aria-label={`Editar a ${p.nombre}`}>
                             <LuPencil size={13} /> Editar
                           </button>
+                          {esAdmin && (
+                            <button className="boton boton--chico" onClick={() => setFicha(p.id)} aria-label={`Ficha de RRHH de ${p.nombre}`} title="Horario, contrato y datos de RRHH">
+                              <LuClipboardList size={13} /> Ficha RRHH
+                            </button>
+                          )}
                           {claveEnPortal && p.activo && (soySuper || p.nivel !== "ADMIN") && (
                             <button className="boton boton--chico" onClick={() => void enlaceClave(p)} aria-label={`Enlace para que ${p.nombre} cree su contraseña`} title="Copia un enlace para que cree o restablezca su contraseña">
                               <LuKeyRound size={13} /> Contraseña
@@ -209,6 +218,9 @@ function Personas() {
           {verInactivas ? "Ocultar desactivadas" : `Ver desactivadas (${inactivas})`}
         </button>
       )}
+      <Modal abierto={!!ficha} alCerrar={() => setFicha(null)} etiqueta="Ficha de RRHH" ancho={640}>
+        {ficha && <EditorFichaRrhh usuarioId={ficha} alCerrar={() => setFicha(null)} />}
+      </Modal>
       {traspasando && <TraspasarTrabajo persona={traspasando} equipo={todas.filter((x) => x.activo && x.id !== traspasando.id)} alCerrar={() => setTraspasando(null)} />}
       {editando && (
         <EditorPersona

@@ -3733,6 +3733,123 @@ paths:
               schema: { $ref: '#/components/schemas/AsistenciaEquipo' }
         '403': { $ref: '#/components/responses/SinPermiso' }
 
+  /rrhh/fichas/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [RRHH]
+      operationId: fichaRrhh
+      summary: 'Ficha de RRHH (horario, contrato, cumpleaños…): la persona y Administración'
+      x-roles: [EQUIPO]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/FichaRrhh' } } } }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+    put:
+      tags: [RRHH]
+      operationId: guardarFichaRrhh
+      summary: 'Administración cambia la ficha y el horario (de él sale la hora de entrada y la tardanza)'
+      x-roles: [EQUIPO]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/FichaRrhh' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/FichaRrhh' } } } }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '422': { $ref: '#/components/responses/Validacion' }
+  /rrhh/asistencia/manual:
+    post:
+      tags: [RRHH]
+      operationId: asistenciaManual
+      summary: 'Administración agrega una jornada (p. ej. si el sistema se cayó). Queda marcada como manual, con el motivo'
+      x-roles: [EQUIPO]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [usuarioId, fecha, entrada, motivo]
+              properties:
+                usuarioId: { type: string, format: uuid }
+                fecha: { type: string, format: date }
+                entrada: { type: string, description: 'HH:MM en Lima' }
+                salida: { type: [string, 'null'], description: 'HH:MM en Lima' }
+                motivo: { type: string }
+      responses:
+        '201': { description: Creada, content: { application/json: { schema: { $ref: '#/components/schemas/Asistencia' } } } }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '422': { $ref: '#/components/responses/Validacion' }
+  /rrhh/asistencia/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [RRHH]
+      operationId: corregirAsistencia
+      summary: 'Administración corrige la entrada o la salida de una jornada, con el motivo'
+      x-roles: [EQUIPO]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [entrada, motivo]
+              properties:
+                entrada: { type: string, description: 'HH:MM en Lima' }
+                salida: { type: [string, 'null'] }
+                motivo: { type: string }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Asistencia' } } } }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+  /rrhh/asistencia/reporte:
+    get:
+      tags: [RRHH]
+      operationId: reporteAsistencia
+      summary: 'Reporte del mes en Excel (resumen por persona y detalle). Administración: todos; un lead: su gente'
+      x-roles: [EQUIPO]
+      parameters:
+        - { name: mes, in: query, schema: { type: string, pattern: '^\d{4}-\d{2}$' } }
+      responses:
+        '200': { description: El archivo .xlsx }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+  /rrhh/bienvenida:
+    get:
+      tags: [RRHH]
+      operationId: videosBienvenida
+      summary: 'Videos de bienvenida: los generales y los de mi área (Administración ve todos)'
+      x-roles: [EQUIPO]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/VideosBienvenida' } } } }
+    post:
+      tags: [RRHH]
+      operationId: crearVideoBienvenida
+      summary: 'Administración publica un video (enlace de YouTube o Drive); sin áreas, es para todos'
+      x-roles: [EQUIPO]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/VideoBienvenidaNuevo' } } } }
+      responses:
+        '201': { description: Creado, content: { application/json: { schema: { $ref: '#/components/schemas/VideoBienvenida' } } } }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '422': { $ref: '#/components/responses/Validacion' }
+  /rrhh/bienvenida/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [RRHH]
+      operationId: cambiarVideoBienvenida
+      summary: 'Administración cambia o desactiva un video'
+      x-roles: [EQUIPO]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/VideoBienvenidaNuevo' }
+                - { type: object, properties: { activo: { type: boolean } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/VideoBienvenida' } } } }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+
   /panel/personas/{usuarioId}/enlace-acceso:
     parameters:
       - { name: usuarioId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -9856,6 +9973,56 @@ components:
               area: { type: [string, 'null'] }
               jornadas: { type: array, items: { $ref: '#/components/schemas/Asistencia' } }
               ausencia: { oneOf: [{ $ref: '#/components/schemas/TipoSolicitudRrhh' }, { type: 'null' }], description: 'Vacaciones, descanso médico, remoto o permiso aprobado ese día' }
+    FichaRrhh:
+      type: object
+      required: [usuarioId, nombre, horario, fechaIngreso, contratoTipo, contratoDuracion, sede, nacimiento, genero, telefono, contactoEmergencia, infoMedica]
+      properties:
+        usuarioId: { type: string, format: uuid, readOnly: true }
+        nombre: { type: string, readOnly: true }
+        horario:
+          type: array
+          items:
+            type: object
+            required: [dia, inicio, fin]
+            properties:
+              dia: { type: string, enum: [Lunes, Martes, Miércoles, Jueves, Viernes, Sábado, Domingo] }
+              inicio: { type: string, description: HH:MM }
+              fin: { type: string, description: HH:MM }
+              tipo: { type: string, enum: [presencial, remoto] }
+        fechaIngreso: { type: [string, 'null'], format: date }
+        contratoTipo: { type: [string, 'null'] }
+        contratoDuracion: { type: [string, 'null'] }
+        sede: { type: [string, 'null'] }
+        nacimiento: { type: [string, 'null'], format: date }
+        genero: { type: [string, 'null'] }
+        telefono: { type: [string, 'null'] }
+        contactoEmergencia: { type: [string, 'null'] }
+        infoMedica: { type: [string, 'null'] }
+    VideoBienvenidaNuevo:
+      type: object
+      required: [titulo, url]
+      properties:
+        titulo: { type: string }
+        descripcion: { type: string }
+        url: { type: string, description: 'https (YouTube o Drive)' }
+        areas: { type: array, items: { type: string }, description: 'Vacío = para todo el equipo' }
+    VideoBienvenida:
+      type: object
+      required: [id, titulo, descripcion, url, areas, activo, creadoEn]
+      properties:
+        id: { type: string, format: uuid }
+        titulo: { type: string }
+        descripcion: { type: string }
+        url: { type: string }
+        areas: { type: array, items: { type: string } }
+        activo: { type: boolean }
+        creadoEn: { type: string, format: date-time }
+    VideosBienvenida:
+      type: object
+      required: [datos, puedeEditar]
+      properties:
+        datos: { type: array, items: { $ref: '#/components/schemas/VideoBienvenida' } }
+        puedeEditar: { type: boolean }
     MiCuentaEquipo:
       type: object
       required: [perfil, accesos, proyectosACargo, jarvis, claveEnPortal, cambiarClaveUrl, sesionesCerradasEn]

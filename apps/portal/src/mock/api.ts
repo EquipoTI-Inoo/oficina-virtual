@@ -207,8 +207,9 @@ interface Estado {
   solicitudesRrhh: { id: string; usuarioId: string; tipo: R.TipoSolicitud; fecha: string; fechaFin: string | null; motivo: string; horas: number; horasAusencia: number;
     estado: R.EstadoSolicitud; aprobadores: string[]; revisadoPor: string | null; revisadoEn: string | null; motivoRechazo: string | null; adjuntoNombre: string | null; adjuntoUrl: string | null; creadoEn: string }[];
   asistencias: { id: string; usuarioId: string; fecha: string; entrada: string | null; salida: string | null; horas: number; estado: R.EstadoAsistencia; justificada: boolean;
-    justificacionTipo: string | null; solicitudId: string | null; manual: boolean; conFoto: boolean }[];
-  horarios: Record<string, R.BloqueHorario[]>;
+    justificacionTipo: string | null; solicitudId: string | null; manual: boolean; conFoto: boolean; motivoManual?: string | null }[];
+  fichasRrhh: Record<string, R.FichaRrhh>;
+  videosBienvenida: { id: string; titulo: string; descripcion: string; url: string; areas: string[]; activo: boolean; creadoEn: string }[];
   accesosBoveda: { id: string; usuarioId: string; clienteId: string | null; nombre: string; usuario: string | null; url: string | null; secretoCifrado: string; actualizadoEn: string }[];
   bibliotecaJarvis: { id: string; espacio: string; botId: string; botNombre: string; sesionId: string | null; titulo: string; contenido: string; creadoPorId: string; creadoEn: string }[];
   eventosAgenda: D.EventoAgendaDemo[];
@@ -313,7 +314,7 @@ function estadoInicial(): Estado {
     sesionesCerradas: new Map(),
     dosPasos: new Map(),
     botsJarvis: structuredClone(D.BOTS_JARVIS_INICIALES),
-    skillsJarvis: [], botSkill: [], usosSkill: [], conectoresJarvis: [], botConector: [], rutinasJarvis: [], automatizacionesJarvis: [], ejecucionesJarvis: [], bibliotecaJarvis: [], conexiones: {}, skillsCatalogo: skillsCatalogoIniciales(), skillsPersona: [], conectoresCatalogo: conectoresCatalogoIniciales(), conectoresPersona: {}, estadosConexion: {}, bovedas: {}, accesosBoveda: [], importacionesMonday: [], historialMonday: [], archivosTablero: [], videosDrive: {}, comentariosArchivo: [], actualizacionesTablero: [], avisosEquipo: [], solicitudesRrhh: [], asistencias: [], horarios: {}, resumenAvance: { activos: new Set(), usos: [] }, marcas: [{ id: "00000000-0000-4000-8058-000000000001", clienteId: D.uid(2, 1), nombre: "Casa Oliva Spa", activa: true }], carpetas: [],
+    skillsJarvis: [], botSkill: [], usosSkill: [], conectoresJarvis: [], botConector: [], rutinasJarvis: [], automatizacionesJarvis: [], ejecucionesJarvis: [], bibliotecaJarvis: [], conexiones: {}, skillsCatalogo: skillsCatalogoIniciales(), skillsPersona: [], conectoresCatalogo: conectoresCatalogoIniciales(), conectoresPersona: {}, estadosConexion: {}, bovedas: {}, accesosBoveda: [], importacionesMonday: [], historialMonday: [], archivosTablero: [], videosDrive: {}, comentariosArchivo: [], actualizacionesTablero: [], avisosEquipo: [], solicitudesRrhh: [], asistencias: [], fichasRrhh: {}, videosBienvenida: [], resumenAvance: { activos: new Set(), usos: [] }, marcas: [{ id: "00000000-0000-4000-8058-000000000001", clienteId: D.uid(2, 1), nombre: "Casa Oliva Spa", activa: true }], carpetas: [],
     eventosAgenda: structuredClone(D.EVENTOS_AGENDA_INICIALES),
     eventosEquipo: {},
     dominiosCliente: {},
@@ -4150,7 +4151,7 @@ ruta("POST", "/rrhh/solicitudes/:id/decision", async (ctx, p, _q, req) => {
     const jornadas = E.asistencias.filter((a) => a.usuarioId === s.usuarioId && a.fecha === s.fecha);
     if (s.tipo === "TARDANZA") {
       for (const j of jornadas) {
-        if (j.entrada && R.estadoDeEntrada(j.entrada, E.horarios[s.usuarioId] ?? [], Math.round(s.horasAusencia * 60)) === "A_TIEMPO") Object.assign(j, { estado: "A_TIEMPO", justificada: true, justificacionTipo: "TARDANZA", solicitudId: s.id });
+        if (j.entrada && R.estadoDeEntrada(j.entrada, E.fichasRrhh[s.usuarioId]?.horario ?? [], Math.round(s.horasAusencia * 60)) === "A_TIEMPO") Object.assign(j, { estado: "A_TIEMPO", justificada: true, justificacionTipo: "TARDANZA", solicitudId: s.id });
       }
     } else if (R.JUSTIFICAN_DIA.includes(s.tipo)) {
       if (jornadas.length) for (const j of jornadas) Object.assign(j, { estado: j.estado === "TARDE" ? "A_TIEMPO" : j.estado, justificada: true, justificacionTipo: s.tipo, solicitudId: s.id });
@@ -4166,7 +4167,7 @@ ruta("POST", "/rrhh/solicitudes/:id/decision", async (ctx, p, _q, req) => {
 ruta("GET", "/rrhh/asistencia/mia", (ctx) => {
   soloEquipo(ctx);
   const hoy = hoyLimaRrhh();
-  const h = R.horarioDelDia(E.horarios[ctx.usuario.id], R.enLima(new Date()).dia);
+  const h = R.horarioDelDia(E.fichasRrhh[ctx.usuario.id]?.horario, R.enLima(new Date()).dia);
   const desde = new Date(Date.parse(`${hoy}T12:00:00Z`) - 30 * 86_400_000).toISOString().slice(0, 10);
   const mias = E.asistencias.filter((a) => a.usuarioId === ctx.usuario.id && a.fecha >= desde)
     .sort((a, b) => b.fecha.localeCompare(a.fecha) || (b.entrada ?? "").localeCompare(a.entrada ?? ""));
@@ -4185,7 +4186,7 @@ ruta("POST", "/rrhh/asistencia/entrada", async (ctx, _p, _q, req) => {
   const ahora = new Date();
   const hoy = hoyLimaRrhh();
   const autorizados = E.solicitudesRrhh.filter((s) => s.usuarioId === ctx.usuario.id && s.tipo === "TARDANZA" && s.estado === "APROBADA" && s.fecha === hoy).reduce((t, s) => t + s.horasAusencia * 60, 0);
-  const estado = R.estadoDeEntrada(ahora, E.horarios[ctx.usuario.id], Math.round(autorizados));
+  const estado = R.estadoDeEntrada(ahora, E.fichasRrhh[ctx.usuario.id]?.horario, Math.round(autorizados));
   const a = { id: crypto.randomUUID(), usuarioId: ctx.usuario.id, fecha: hoy, entrada: ahora.toISOString(), salida: null, horas: 0, estado, justificada: autorizados > 0 && estado === "A_TIEMPO",
     justificacionTipo: autorizados > 0 && estado === "A_TIEMPO" ? "TARDANZA" : null, solicitudId: null, manual: false, conFoto: true };
   E.asistencias.push(a);
@@ -4198,7 +4199,7 @@ ruta("POST", "/rrhh/asistencia/salida", (ctx) => {
   if (!a) throw new ErrorApi(409, "SIN_JORNADA", "No tienes una entrada marcada");
   const ahora = new Date();
   Object.assign(a, { salida: ahora.toISOString(), horas: R.horasEntre(a.entrada!, ahora) });
-  return { asistencia: asistenciaVistaMock(a), horasExtraSugeridas: R.salidaConExtra(ahora, E.horarios[ctx.usuario.id]) } satisfies S<"SalidaMarcada">;
+  return { asistencia: asistenciaVistaMock(a), horasExtraSugeridas: R.salidaConExtra(ahora, E.fichasRrhh[ctx.usuario.id]?.horario) } satisfies S<"SalidaMarcada">;
 });
 ruta("GET", "/rrhh/asistencia/:id/foto", (ctx, p) => {
   soloEquipo(ctx);
@@ -4223,6 +4224,99 @@ ruta("GET", "/rrhh/asistencia/equipo", (ctx, _p, q) => {
       ausencia: E.solicitudesRrhh.find((s) => s.usuarioId === u.id && s.estado === "APROBADA" && ["VACACIONES", "MEDICA", "REMOTO", "PERMISO"].includes(s.tipo) && s.fecha <= fecha && (s.fechaFin ?? s.fecha) >= fecha)?.tipo ?? null,
     })),
   } satisfies S<"AsistenciaEquipo">;
+});
+
+// RRHH, parte 2 (fusión, 5 dic): ficha y horario, corrección manual, reporte del mes y videos de bienvenida.
+const fichaMock = (u: { id: string; nombre: string }): S<"FichaRrhh"> => {
+  const f = E.fichasRrhh[u.id];
+  return { usuarioId: u.id, nombre: u.nombre, ...Object.fromEntries(R.CAMPOS_FICHA.map((k) => [k, f?.[k] ?? null])), horario: (f?.horario ?? []) as S<"FichaRrhh">["horario"] } as S<"FichaRrhh">;
+};
+const personaEquipoMock = (id: string) => {
+  const u = E.usuarios.find((x) => x.id === id && x.tipo === "EQUIPO");
+  if (!u) throw new ErrorApi(404, "NO_ENCONTRADO", "No encontramos a esa persona del equipo");
+  return u;
+};
+const soloAdminRrhh = (ctx: Ctx, mensaje: string) => {
+  if (!esNivelAdmin(ctx)) throw new ErrorApi(403, "SIN_PERMISO", mensaje);
+};
+ruta("GET", "/rrhh/fichas/:id", (ctx, p) => {
+  soloEquipo(ctx);
+  if (p.id !== ctx.usuario.id && !esNivelAdmin(ctx)) throw new ErrorApi(404, "NO_ENCONTRADO", "No encontramos a esa persona del equipo");
+  return fichaMock(personaEquipoMock(p.id));
+});
+ruta("PUT", "/rrhh/fichas/:id", async (ctx, p, _q, req) => {
+  soloEquipo(ctx);
+  soloAdminRrhh(ctx, "La ficha de RRHH la cambia Administración");
+  const u = personaEquipoMock(p.id);
+  const { errores, ficha } = R.validarFicha(await cuerpo(req));
+  if (!ficha) validar(errores);
+  E.fichasRrhh[u.id] = ficha!;
+  return fichaMock(u);
+});
+ruta("POST", "/rrhh/asistencia/manual", async (ctx, _p, _q, req) => {
+  soloEquipo(ctx);
+  soloAdminRrhh(ctx, "La asistencia la corrige Administración");
+  const { errores, marca: m } = R.validarAsistenciaManual(await cuerpo(req), true);
+  if (!m) validar(errores);
+  if (!E.usuarios.some((x) => x.id === m!.usuarioId && x.tipo === "EQUIPO")) validar([{ campo: "usuarioId", mensaje: "Elige a alguien del equipo" }]);
+  if (!m!.salida && E.asistencias.some((x) => x.usuarioId === m!.usuarioId && x.entrada && !x.salida)) throw new ErrorApi(409, "JORNADA_ABIERTA", "Esa persona ya tiene una jornada abierta", "Ponle hora de salida, o corrige la que está abierta.");
+  const a = { id: crypto.randomUUID(), usuarioId: m!.usuarioId!, fecha: m!.fecha, entrada: m!.entrada, salida: m!.salida, horas: m!.horas,
+    estado: R.estadoDeEntrada(m!.entrada, E.fichasRrhh[m!.usuarioId!]?.horario), justificada: false, justificacionTipo: null, solicitudId: null, manual: true, conFoto: false, motivoManual: m!.motivo };
+  E.asistencias.push(a);
+  return { __status: 201, ...asistenciaVistaMock(a) };
+});
+ruta("PATCH", "/rrhh/asistencia/:id", async (ctx, p, _q, req) => {
+  soloEquipo(ctx);
+  soloAdminRrhh(ctx, "La asistencia la corrige Administración");
+  const a = E.asistencias.find((x) => x.id === p.id);
+  if (!a) throw new ErrorApi(404, "NO_ENCONTRADO", "No encontramos esa jornada");
+  const { errores, marca: m } = R.validarAsistenciaManual({ ...(await cuerpo(req)), fecha: a.fecha }, false);
+  if (!m) validar(errores);
+  if (!m!.salida && a.salida && E.asistencias.some((x) => x.usuarioId === a.usuarioId && x.id !== a.id && x.entrada && !x.salida)) throw new ErrorApi(409, "JORNADA_ABIERTA", "Esa persona ya tiene una jornada abierta", "Ponle hora de salida a esta.");
+  const estado = a.justificada && a.estado !== "TARDE" ? a.estado : R.estadoDeEntrada(m!.entrada, E.fichasRrhh[a.usuarioId]?.horario);
+  Object.assign(a, { entrada: m!.entrada, salida: m!.salida, horas: m!.horas, estado, manual: true, motivoManual: m!.motivo });
+  return asistenciaVistaMock(a);
+});
+ruta("GET", "/rrhh/asistencia/reporte", (ctx, _p, q) => {
+  soloEquipo(ctx);
+  const mes = /^\d{4}-(0[1-9]|1[0-2])$/.test(q.get("mes") ?? "") ? q.get("mes")! : hoyLimaRrhh().slice(0, 7);
+  const admin = esNivelAdmin(ctx);
+  const areas = [...new Set([...(ctx.usuario.areasLideradas ?? []), ...(ctx.usuario.esLead && ctx.usuario.area ? [ctx.usuario.area] : [])])];
+  if (!admin && !areas.length) throw new ErrorApi(403, "SIN_PERMISO", "El reporte lo ve Administración o el lead de cada área");
+  const personas = E.usuarios.filter((u) => u.tipo === "EQUIPO" && u.activo !== false && (admin || (!!u.area && areas.includes(u.area)))).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+  const ids = new Set(personas.map((u) => u.id));
+  const hojas = R.hojasReporteAsistencia(mes, personas.map((u) => ({ id: u.id, nombre: u.nombre, area: u.area ? NOMBRE_AREA[u.area] : null })),
+    E.asistencias.filter((a) => ids.has(a.usuarioId) && a.fecha.startsWith(mes)),
+    E.solicitudesRrhh.filter((s) => ids.has(s.usuarioId) && s.estado === "APROBADA" && (s.fecha.startsWith(mes) || (s.fechaFin ?? s.fecha).startsWith(mes))));
+  return new Response(libroXlsx(hojas), { headers: { "content-type": TIPO_XLSX, "content-disposition": `attachment; filename="asistencia-${mes}.xlsx"` } });
+});
+ruta("GET", "/rrhh/bienvenida", (ctx) => {
+  soloEquipo(ctx);
+  const admin = esNivelAdmin(ctx);
+  const xs = E.videosBienvenida.filter((v) => admin || (v.activo && (!v.areas.length || v.areas.includes(ctx.usuario.area ?? ""))))
+    .sort((a, b) => a.areas.length - b.areas.length || a.creadoEn.localeCompare(b.creadoEn));
+  return { datos: xs.map((v) => ({ ...v, areas: [...v.areas] })), puedeEditar: admin } satisfies S<"VideosBienvenida">;
+});
+ruta("POST", "/rrhh/bienvenida", async (ctx, _p, _q, req) => {
+  soloEquipo(ctx);
+  soloAdminRrhh(ctx, "Los videos los publica Administración");
+  const { errores, video } = R.validarVideo(await cuerpo(req), AREAS);
+  if (!video) validar(errores);
+  const v = { id: crypto.randomUUID(), ...video!, activo: true, creadoEn: new Date().toISOString() };
+  E.videosBienvenida.push(v);
+  return { __status: 201, ...v };
+});
+ruta("PATCH", "/rrhh/bienvenida/:id", async (ctx, p, _q, req) => {
+  soloEquipo(ctx);
+  soloAdminRrhh(ctx, "Los videos los publica Administración");
+  const v = E.videosBienvenida.find((x) => x.id === p.id);
+  if (!v) throw new ErrorApi(404, "NO_ENCONTRADO", "No encontramos ese video");
+  const b = await cuerpo(req);
+  const { errores, video } = R.validarVideo({ ...v, ...b }, AREAS);
+  if (!video) validar(errores);
+  if (b.activo !== undefined && typeof b.activo !== "boolean") validar([{ campo: "activo", mensaje: "Debe ser true o false" }]);
+  Object.assign(v, video, typeof b.activo === "boolean" ? { activo: b.activo } : {});
+  return { ...v };
 });
 
 /** Fusión (5 dic): enlace para que alguien del equipo cree su contraseña. ADMIN y super usuarios, solo un super usuario. */

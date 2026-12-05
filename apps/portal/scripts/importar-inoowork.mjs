@@ -3,7 +3,7 @@
  * Fusión InooWork → portal (5 dic 2026). Pasa los datos de la base de InooWork (users.db, SQLite) a Postgres.
  * Se puede repetir sin duplicar: lo que ya está se actualiza solo si nadie lo cambió en el portal después.
  *
- *   node importar-inoowork.mjs <ruta a users.db> [--ensayo] [--solo=proyectos,claves,fichas,solicitudes,asistencia]
+ *   node importar-inoowork.mjs <ruta a users.db> [--ensayo] [--solo=proyectos,claves,fichas,solicitudes,asistencia,videos]
  *
  * Usa DATABASE_URL (la del portal). Con --ensayo no confirma nada: hace todo en una transacción y la revierte,
  * para ver los conteos. Lee users.db en solo lectura. Corre con Node 22 (node:sqlite) dentro del contenedor del portal.
@@ -18,6 +18,7 @@
  *   solicitudes requests → solicitud_rrhh. Aprobadores y quién revisó, por id de empleado.
  *   asistencia attendance → asistencia, enlazada a su solicitud si la justificó. Las fotos se quedan en InooWork.
  *              De la gente que ya no está (sin cuenta en el portal) se guarda el id y el nombre de InooWork.
+ *   videos     onboarding_videos → video_bienvenida (0082), con sus áreas. La tabla `videos` de InooWork es de demo y no pasa.
  *   Lo ya importado (mismo origen_id) se actualiza; lo creado en el portal no se toca.
  */
 import { DatabaseSync } from "node:sqlite";
@@ -31,7 +32,7 @@ const ruta = args.find((a) => !a.startsWith("--"));
 const ensayo = args.includes("--ensayo");
 const solo = args.find((a) => a.startsWith("--solo="))?.slice(7).split(",");
 if (!ruta) {
-  console.error("Uso: node importar-inoowork.mjs <users.db> [--ensayo] [--solo=proyectos,claves,fichas,solicitudes,asistencia]");
+  console.error("Uso: node importar-inoowork.mjs <users.db> [--ensayo] [--solo=proyectos,claves,fichas,solicitudes,asistencia,videos]");
   process.exit(2);
 }
 if (!process.env.DATABASE_URL) {
@@ -218,6 +219,33 @@ async function asistencia() {
   resumen.asistencia = { enInooWork: filas.length, guardadas, deGenteQueYaNoEsta, sinSalida, conSolicitud, enPortal: rows[0].n };
 }
 
+function areaDe(nombre) {
+  const n = String(nombre).toLowerCase();
+  if (n.includes("crm")) return "CRM";
+  if (n.includes("audiovisual")) return "AUDIOVISUAL";
+  if (n.includes("diseño") || n.includes("diseno")) return "DISENO";
+  if (n.includes("marketing")) return "MARKETING";
+  if (n.includes("comercial") || n.includes("ventas")) return "COMERCIAL";
+  return "ADMINISTRACION";
+}
+async function videos() {
+  const m = await usuarios();
+  const filas = sqlite.prepare("SELECT id, title, description, url, type, areas, created_by_id, created_at, status FROM onboarding_videos").all();
+  let guardados = 0, sinEnlace = 0;
+  for (const v of filas) {
+    if (!/^https:\/\/\S+$/.test(String(v.url))) { sinEnlace++; continue; }
+    let areas = [];
+    try { areas = v.type === "area" ? [...new Set(JSON.parse(v.areas || "[]").map(areaDe))] : []; } catch { areas = []; }
+    await cliente.query(
+      `INSERT INTO video_bienvenida (titulo, descripcion, url, areas, activo, creado_por, origen_id, creado_en) VALUES ($1, $2, $3, $4::text[]::area_equipo[], $5, $6, $7, $8)
+       ON CONFLICT (origen_id) DO UPDATE SET titulo = EXCLUDED.titulo, descripcion = EXCLUDED.descripcion, url = EXCLUDED.url, areas = EXCLUDED.areas, activo = EXCLUDED.activo`,
+      [String(v.title).slice(0, 200), String(v.description ?? "").slice(0, 2000), v.url, areas, v.status === "active", m.get(String(v.created_by_id)) ?? null, `iw:${v.id}`, esIso(v.created_at) ? v.created_at : new Date().toISOString()],
+    );
+    guardados++;
+  }
+  resumen.videos = { enInooWork: filas.length, guardados, sinEnlace };
+}
+
 try {
   await cliente.query("BEGIN");
   if (bloque("proyectos")) await proyectos();
@@ -225,6 +253,7 @@ try {
   if (bloque("fichas")) await fichas();
   if (bloque("solicitudes")) await solicitudes();
   if (bloque("asistencia")) await asistencia();
+  if (bloque("videos")) await videos();
   await cliente.query(ensayo ? "ROLLBACK" : "COMMIT");
   console.log(JSON.stringify({ ensayo, ...resumen }, null, 2));
 } catch (e) {

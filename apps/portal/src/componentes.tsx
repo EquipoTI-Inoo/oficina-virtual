@@ -3,7 +3,7 @@ import { createContext, Fragment, useCallback, useContext, useEffect, useRef, us
 import {
   LuBell, LuChartNoAxesColumnIncreasing, LuChevronRight, LuChevronsUpDown, LuCircleAlert, LuCircleCheck, LuHouse, LuLayers, LuLogOut, LuMenu, LuSquareKanban, LuUserRound, LuExternalLink, LuBot, LuEye, LuIdCard,
   LuSparkles, LuUsers, LuX, LuCalendarDays, LuInstagram, LuVideo, LuMegaphone, LuGlobe, LuSquareUser,
-  LuUserCog, LuNetwork, LuBuilding2, LuVault, LuCoins, LuPalette, LuPlug, LuLifeBuoy, LuWallet, LuClipboardList, LuCalendarOff, LuPartyPopper, LuSearch, LuFileCheck, LuLayoutDashboard, LuListChecks, LuFileClock, LuClock, LuSun, LuMoon, LuMonitor, LuPanelLeftClose, LuPanelLeftOpen,
+  LuUserCog, LuNetwork, LuBuilding2, LuVault, LuCoins, LuPalette, LuPlug, LuLifeBuoy, LuWallet, LuClipboardList, LuCalendarOff, LuPartyPopper, LuSearch, LuFileCheck, LuLayoutDashboard, LuListChecks, LuFileClock, LuClock, LuClapperboard, LuSun, LuMoon, LuMonitor, LuPanelLeftClose, LuPanelLeftOpen,
   LuKeyRound,
   LuShieldCheck,
   LuLayoutGrid,
@@ -468,6 +468,7 @@ const NAV_EQUIPO = [
   { a: "/equipo/organigrama", texto: "Organigrama", icono: <LuNetwork />, enMenu: true },
   // 5 dic (fusión): la asistencia del día la ve Administración o el lead de cada área.
   { a: "/equipo/asistencia", texto: "Asistencia del equipo", icono: <LuClock />, rrhhEquipo: true, enMenu: true },
+  { a: "/equipo/bienvenida", texto: "Bienvenida", icono: <LuClapperboard />, enMenu: true },
   { a: "/equipo/personas", texto: "Equipo", icono: <LuUserCog />, permiso: "GESTIONAR_EQUIPO", enMenu: true },
   // 24 nov: pedir lo que falta (todos) y aprobarlo (quien asigna accesos o un lead).
   { a: "/equipo/mis-accesos", texto: "Mis accesos", icono: <LuKeyRound />, enMenu: true },

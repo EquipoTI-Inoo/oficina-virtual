@@ -2684,6 +2684,116 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rrhh/fichas/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Ficha de RRHH (horario, contrato, cumpleaños…): la persona y Administración */
+        get: operations["fichaRrhh"];
+        /** Administración cambia la ficha y el horario (de él sale la hora de entrada y la tardanza) */
+        put: operations["guardarFichaRrhh"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rrhh/asistencia/manual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Administración agrega una jornada (p. ej. si el sistema se cayó). Queda marcada como manual, con el motivo */
+        post: operations["asistenciaManual"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rrhh/asistencia/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Administración corrige la entrada o la salida de una jornada, con el motivo */
+        patch: operations["corregirAsistencia"];
+        trace?: never;
+    };
+    "/rrhh/asistencia/reporte": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reporte del mes en Excel (resumen por persona y detalle). Administración: todos; un lead: su gente */
+        get: operations["reporteAsistencia"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rrhh/bienvenida": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Videos de bienvenida: los generales y los de mi área (Administración ve todos) */
+        get: operations["videosBienvenida"];
+        put?: never;
+        /** Administración publica un video (enlace de YouTube o Drive); sin áreas, es para todos */
+        post: operations["crearVideoBienvenida"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rrhh/bienvenida/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Administración cambia o desactiva un video */
+        patch: operations["cambiarVideoBienvenida"];
+        trace?: never;
+    };
     "/panel/personas/{usuarioId}/enlace-acceso": {
         parameters: {
             query?: never;
@@ -8001,6 +8111,55 @@ export interface components {
                 /** @description Vacaciones, descanso médico, remoto o permiso aprobado ese día */
                 ausencia: components["schemas"]["TipoSolicitudRrhh"] | null;
             }[];
+        };
+        FichaRrhh: {
+            /** Format: uuid */
+            readonly usuarioId: string;
+            readonly nombre: string;
+            horario: {
+                /** @enum {string} */
+                dia: "Lunes" | "Martes" | "Miércoles" | "Jueves" | "Viernes" | "Sábado" | "Domingo";
+                /** @description HH:MM */
+                inicio: string;
+                /** @description HH:MM */
+                fin: string;
+                /** @enum {string} */
+                tipo?: "presencial" | "remoto";
+            }[];
+            /** Format: date */
+            fechaIngreso: string | null;
+            contratoTipo: string | null;
+            contratoDuracion: string | null;
+            sede: string | null;
+            /** Format: date */
+            nacimiento: string | null;
+            genero: string | null;
+            telefono: string | null;
+            contactoEmergencia: string | null;
+            infoMedica: string | null;
+        };
+        VideoBienvenidaNuevo: {
+            titulo: string;
+            descripcion?: string;
+            /** @description https (YouTube o Drive) */
+            url: string;
+            /** @description Vacío = para todo el equipo */
+            areas?: string[];
+        };
+        VideoBienvenida: {
+            /** Format: uuid */
+            id: string;
+            titulo: string;
+            descripcion: string;
+            url: string;
+            areas: string[];
+            activo: boolean;
+            /** Format: date-time */
+            creadoEn: string;
+        };
+        VideosBienvenida: {
+            datos: components["schemas"]["VideoBienvenida"][];
+            puedeEditar: boolean;
         };
         MiCuentaEquipo: {
             perfil: {
@@ -15986,6 +16145,223 @@ export interface operations {
                 };
             };
             403: components["responses"]["SinPermiso"];
+        };
+    };
+    fichaRrhh: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FichaRrhh"];
+                };
+            };
+            404: components["responses"]["NoEncontrado"];
+        };
+    };
+    guardarFichaRrhh: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FichaRrhh"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FichaRrhh"];
+                };
+            };
+            403: components["responses"]["SinPermiso"];
+            422: components["responses"]["Validacion"];
+        };
+    };
+    asistenciaManual: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    usuarioId: string;
+                    /** Format: date */
+                    fecha: string;
+                    /** @description HH:MM en Lima */
+                    entrada: string;
+                    /** @description HH:MM en Lima */
+                    salida?: string | null;
+                    motivo: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Creada */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Asistencia"];
+                };
+            };
+            403: components["responses"]["SinPermiso"];
+            422: components["responses"]["Validacion"];
+        };
+    };
+    corregirAsistencia: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description HH:MM en Lima */
+                    entrada: string;
+                    salida?: string | null;
+                    motivo: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Asistencia"];
+                };
+            };
+            403: components["responses"]["SinPermiso"];
+            404: components["responses"]["NoEncontrado"];
+        };
+    };
+    reporteAsistencia: {
+        parameters: {
+            query?: {
+                mes?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El archivo .xlsx */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["SinPermiso"];
+        };
+    };
+    videosBienvenida: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideosBienvenida"];
+                };
+            };
+        };
+    };
+    crearVideoBienvenida: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VideoBienvenidaNuevo"];
+            };
+        };
+        responses: {
+            /** @description Creado */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoBienvenida"];
+                };
+            };
+            403: components["responses"]["SinPermiso"];
+            422: components["responses"]["Validacion"];
+        };
+    };
+    cambiarVideoBienvenida: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VideoBienvenidaNuevo"] & {
+                    activo?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoBienvenida"];
+                };
+            };
+            403: components["responses"]["SinPermiso"];
+            404: components["responses"]["NoEncontrado"];
         };
     };
     enlaceAccesoPersona: {

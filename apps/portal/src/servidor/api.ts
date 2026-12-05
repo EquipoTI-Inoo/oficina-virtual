@@ -3200,6 +3200,129 @@ ruta("GET", "/rrhh/asistencia/equipo", async (ctx, _p, q) => {
   } satisfies S<"AsistenciaEquipo">;
 });
 
+// RRHH, parte 2 (fusión, 5 dic): ficha y horario, corrección manual, reporte del mes y videos de bienvenida.
+interface FilaFicha { horario: R.BloqueHorario[]; fecha_ingreso: string | null; contrato_tipo: string | null; contrato_duracion: string | null; sede: string | null; nacimiento: string | null; genero: string | null; telefono: string | null; contacto_emergencia: string | null; info_medica: string | null }
+const fichaVista = (u: { id: string; nombre: string }, f: FilaFicha | undefined): S<"FichaRrhh"> => ({
+  usuarioId: u.id, nombre: u.nombre, horario: (f?.horario ?? []) as S<"FichaRrhh">["horario"], fechaIngreso: f?.fecha_ingreso ?? null, contratoTipo: f?.contrato_tipo ?? null, contratoDuracion: f?.contrato_duracion ?? null,
+  sede: f?.sede ?? null, nacimiento: f?.nacimiento ?? null, genero: f?.genero ?? null, telefono: f?.telefono ?? null, contactoEmergencia: f?.contacto_emergencia ?? null, infoMedica: f?.info_medica ?? null,
+});
+const leerFicha = async (ctx: Ctx, id: string) => {
+  const u = esUuid(id) ? (await ctx.c.query<{ id: string; nombre: string }>("SELECT id, nombre FROM usuario WHERE id = $1 AND tipo = 'EQUIPO'", [id])).rows[0] : undefined;
+  if (!u) throw new ErrorApi(404, "NO_ENCONTRADO", "No encontramos a esa persona del equipo");
+  const f = (await ctx.c.query<FilaFicha>(
+    `SELECT horario, to_char(fecha_ingreso, 'YYYY-MM-DD') AS fecha_ingreso, contrato_tipo, contrato_duracion, sede, to_char(nacimiento, 'YYYY-MM-DD') AS nacimiento, genero, telefono, contacto_emergencia, info_medica
+     FROM ficha_rrhh WHERE usuario_id = $1`, [u.id])).rows[0];
+  return fichaVista(u, f);
+};
+/** La ficha la ve la persona y Administración; la cambia Administración. */
+ruta("GET", "/rrhh/fichas/:id", async (ctx, p) => {
+  soloEquipo(ctx);
+  if (p.id !== ctx.u.usuarioId && !(await esNivelAdmin(ctx))) throw new ErrorApi(404, "NO_ENCONTRADO", "No encontramos a esa persona del equipo");
+  return leerFicha(ctx, p.id);
+});
+ruta("PUT", "/rrhh/fichas/:id", async (ctx, p, _q, cuerpo) => {
+  soloEquipo(ctx);
+  if (!(await esNivelAdmin(ctx))) throw new ErrorApi(403, "SIN_PERMISO", "La ficha de RRHH la cambia Administración");
+  await leerFicha(ctx, p.id);
+  const { errores, ficha: f } = R.validarFicha((await cuerpo()) as Record<string, unknown>);
+  if (!f) validacion(errores);
+  await ctx.c.query(
+    `INSERT INTO ficha_rrhh (usuario_id, horario, fecha_ingreso, contrato_tipo, contrato_duracion, sede, nacimiento, genero, telefono, contacto_emergencia, info_medica)
+     VALUES ($1, $2::jsonb, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+     ON CONFLICT (usuario_id) DO UPDATE SET horario = EXCLUDED.horario, fecha_ingreso = EXCLUDED.fecha_ingreso, contrato_tipo = EXCLUDED.contrato_tipo, contrato_duracion = EXCLUDED.contrato_duracion,
+       sede = EXCLUDED.sede, nacimiento = EXCLUDED.nacimiento, genero = EXCLUDED.genero, telefono = EXCLUDED.telefono, contacto_emergencia = EXCLUDED.contacto_emergencia,
+       info_medica = EXCLUDED.info_medica, actualizado_en = now()`,
+    [p.id, JSON.stringify(f!.horario), f!.fechaIngreso, f!.contratoTipo, f!.contratoDuracion, f!.sede, f!.nacimiento, f!.genero, f!.telefono, f!.contactoEmergencia, f!.infoMedica]);
+  return leerFicha(ctx, p.id);
+});
+
+/** Administración agrega o corrige una jornada (p. ej. si el sistema se cayó). Queda marcada como manual, con el motivo. */
+ruta("POST", "/rrhh/asistencia/manual", async (ctx, _p, _q, cuerpo) => {
+  soloEquipo(ctx);
+  if (!(await esNivelAdmin(ctx))) throw new ErrorApi(403, "SIN_PERMISO", "La asistencia la corrige Administración");
+  const { errores, marca: m } = R.validarAsistenciaManual((await cuerpo()) as Record<string, unknown>, true);
+  if (!m) validacion(errores);
+  const u = (await ctx.c.query("SELECT 1 FROM usuario WHERE id = $1 AND tipo = 'EQUIPO'", [m!.usuarioId])).rows[0];
+  if (!u) validacion([{ campo: "usuarioId", mensaje: "Elige a alguien del equipo" }]);
+  if (!m!.salida && (await ctx.c.query("SELECT 1 FROM asistencia WHERE usuario_id = $1 AND entrada IS NOT NULL AND salida IS NULL AND origen_id IS NULL", [m!.usuarioId])).rows[0]) {
+    throw new ErrorApi(409, "JORNADA_ABIERTA", "Esa persona ya tiene una jornada abierta", "Ponle hora de salida, o corrige la que está abierta.");
+  }
+  const estado = R.estadoDeEntrada(m!.entrada, await horarioRrhhDe(ctx, m!.usuarioId!));
+  const { rows } = await ctx.c.query<{ id: string }>(
+    `INSERT INTO asistencia (usuario_id, fecha, entrada, salida, horas, estado, manual, motivo_manual, marcada_por) VALUES ($1, $2, $3, $4, $5, $6, true, $7, $8) RETURNING id`,
+    [m!.usuarioId, m!.fecha, m!.entrada, m!.salida, m!.horas, estado, m!.motivo, ctx.u.usuarioId]);
+  return { __status: 201, ...asistenciaVista((await ctx.c.query<FilaAsistencia>(`SELECT ${COLUMNAS_ASISTENCIA} FROM asistencia WHERE id = $1`, [rows[0].id])).rows[0]) };
+});
+ruta("PATCH", "/rrhh/asistencia/:id", async (ctx, p, _q, cuerpo) => {
+  soloEquipo(ctx);
+  if (!(await esNivelAdmin(ctx))) throw new ErrorApi(403, "SIN_PERMISO", "La asistencia la corrige Administración");
+  const a = esUuid(p.id) ? (await ctx.c.query<FilaAsistencia>(`SELECT ${COLUMNAS_ASISTENCIA} FROM asistencia WHERE id = $1 FOR UPDATE`, [p.id])).rows[0] : undefined;
+  if (!a?.usuario_id) throw new ErrorApi(404, "NO_ENCONTRADO", "No encontramos esa jornada");
+  const { errores, marca: m } = R.validarAsistenciaManual({ ...((await cuerpo()) as Record<string, unknown>), fecha: a.fecha }, false);
+  if (!m) validacion(errores);
+  if (!m!.salida && a.salida && (await ctx.c.query("SELECT 1 FROM asistencia WHERE usuario_id = $1 AND id <> $2 AND entrada IS NOT NULL AND salida IS NULL AND origen_id IS NULL", [a.usuario_id, a.id])).rows[0]) {
+    throw new ErrorApi(409, "JORNADA_ABIERTA", "Esa persona ya tiene una jornada abierta", "Ponle hora de salida a esta.");
+  }
+  const estado = a.justificada && a.estado !== "TARDE" ? a.estado : R.estadoDeEntrada(m!.entrada, await horarioRrhhDe(ctx, a.usuario_id));
+  await ctx.c.query("UPDATE asistencia SET entrada = $2, salida = $3, horas = $4, estado = $5, manual = true, motivo_manual = $6, marcada_por = $7 WHERE id = $1",
+    [a.id, m!.entrada, m!.salida, m!.horas, estado, m!.motivo, ctx.u.usuarioId]);
+  return asistenciaVista((await ctx.c.query<FilaAsistencia>(`SELECT ${COLUMNAS_ASISTENCIA} FROM asistencia WHERE id = $1`, [a.id])).rows[0]);
+});
+
+/** Reporte del mes en Excel: Administración, de todos; un lead, de su gente. */
+ruta("GET", "/rrhh/asistencia/reporte", async (ctx, _p, q) => {
+  soloEquipo(ctx);
+  const mes = /^\d{4}-(0[1-9]|1[0-2])$/.test(q.get("mes") ?? "") ? q.get("mes")! : HOY_LIMA().slice(0, 7);
+  const admin = await esNivelAdmin(ctx);
+  const areas = [...new Set([...(ctx.u.areasLideradas ?? []), ...(ctx.u.esLead && ctx.u.area ? [ctx.u.area] : [])])];
+  if (!admin && !areas.length) throw new ErrorApi(403, "SIN_PERMISO", "El reporte lo ve Administración o el lead de cada área");
+  const personas = (await ctx.c.query<{ id: string; nombre: string; area: Area | null }>(
+    `SELECT id, nombre, area::text AS area FROM usuario WHERE tipo = 'EQUIPO' AND activo AND es_prueba = $1 AND ($2 OR area::text = ANY($3)) ORDER BY nombre`, [!!ctx.u.esPrueba, admin, areas])).rows;
+  const ids = personas.map((x) => x.id);
+  const jornadas = (await ctx.c.query<FilaAsistencia>(`SELECT ${COLUMNAS_ASISTENCIA} FROM asistencia WHERE usuario_id = ANY($1) AND to_char(fecha, 'YYYY-MM') = $2`, [ids, mes])).rows;
+  const sols = (await ctx.c.query<{ usuario_id: string; tipo: R.TipoSolicitud; fecha: string; fecha_fin: string | null; horas: string; horas_ausencia: string }>(
+    `SELECT usuario_id, tipo, to_char(fecha, 'YYYY-MM-DD') AS fecha, to_char(fecha_fin, 'YYYY-MM-DD') AS fecha_fin, horas, horas_ausencia FROM solicitud_rrhh
+     WHERE estado = 'APROBADA' AND usuario_id = ANY($1) AND (to_char(fecha, 'YYYY-MM') = $2 OR to_char(coalesce(fecha_fin, fecha), 'YYYY-MM') = $2)`, [ids, mes])).rows;
+  const hojas = R.hojasReporteAsistencia(mes, personas.map((x) => ({ id: x.id, nombre: x.nombre, area: x.area ? NOMBRE_AREA[x.area] : null })),
+    jornadas.map((j) => ({ usuarioId: j.usuario_id!, fecha: j.fecha, entrada: iso(j.entrada), salida: iso(j.salida), horas: Number(j.horas), estado: j.estado, manual: j.manual, justificada: j.justificada, justificacionTipo: j.justificacion_tipo })),
+    sols.map((s) => ({ usuarioId: s.usuario_id, tipo: s.tipo, fecha: s.fecha, fechaFin: s.fecha_fin, horas: Number(s.horas), horasAusencia: Number(s.horas_ausencia) })));
+  return new Response(libroXlsx(hojas), { headers: { "content-type": TIPO_XLSX, "content-disposition": `attachment; filename="asistencia-${mes}.xlsx"` } });
+});
+
+// Videos de bienvenida (onboarding): los generales y los de mi área; Administración ve y edita todos.
+interface FilaVideo { id: string; titulo: string; descripcion: string; url: string; areas: Area[]; activo: boolean; creado_en: Date }
+const videoVista = (v: FilaVideo): S<"VideoBienvenida"> => ({ id: v.id, titulo: v.titulo, descripcion: v.descripcion, url: v.url, areas: v.areas, activo: v.activo, creadoEn: iso(v.creado_en)! });
+const COLUMNAS_VIDEO = "id, titulo, descripcion, url, areas::text[] AS areas, activo, creado_en";
+ruta("GET", "/rrhh/bienvenida", async (ctx) => {
+  soloEquipo(ctx);
+  const admin = await esNivelAdmin(ctx);
+  const filas = (await ctx.c.query<FilaVideo>(
+    `SELECT ${COLUMNAS_VIDEO} FROM video_bienvenida WHERE $1 OR (activo AND (cardinality(areas) = 0 OR $2::text = ANY(areas::text[]))) ORDER BY cardinality(areas), creado_en`, [admin, ctx.u.area ?? ""])).rows;
+  return { datos: filas.map(videoVista), puedeEditar: admin } satisfies S<"VideosBienvenida">;
+});
+ruta("POST", "/rrhh/bienvenida", async (ctx, _p, _q, cuerpo) => {
+  soloEquipo(ctx);
+  if (!(await esNivelAdmin(ctx))) throw new ErrorApi(403, "SIN_PERMISO", "Los videos los publica Administración");
+  const { errores, video: v } = R.validarVideo((await cuerpo()) as Record<string, unknown>, AREAS);
+  if (!v) validacion(errores);
+  const f = (await ctx.c.query<FilaVideo>(`INSERT INTO video_bienvenida (titulo, descripcion, url, areas, creado_por) VALUES ($1, $2, $3, $4::text[]::area_equipo[], $5) RETURNING ${COLUMNAS_VIDEO}`,
+    [v!.titulo, v!.descripcion, v!.url, v!.areas, ctx.u.usuarioId])).rows[0];
+  return { __status: 201, ...videoVista(f) };
+});
+ruta("PATCH", "/rrhh/bienvenida/:id", async (ctx, p, _q, cuerpo) => {
+  soloEquipo(ctx);
+  if (!(await esNivelAdmin(ctx))) throw new ErrorApi(403, "SIN_PERMISO", "Los videos los publica Administración");
+  const actual = esUuid(p.id) ? (await ctx.c.query<FilaVideo>(`SELECT ${COLUMNAS_VIDEO} FROM video_bienvenida WHERE id = $1`, [p.id])).rows[0] : undefined;
+  if (!actual) throw new ErrorApi(404, "NO_ENCONTRADO", "No encontramos ese video");
+  const b = (await cuerpo()) as Record<string, unknown>;
+  const { errores, video: v } = R.validarVideo({ ...actual, ...b }, AREAS);
+  if (!v) validacion(errores);
+  if (b.activo !== undefined && typeof b.activo !== "boolean") validacion([{ campo: "activo", mensaje: "Debe ser true o false" }]);
+  const f = (await ctx.c.query<FilaVideo>(`UPDATE video_bienvenida SET titulo = $2, descripcion = $3, url = $4, areas = $5::text[]::area_equipo[], activo = $6 WHERE id = $1 RETURNING ${COLUMNAS_VIDEO}`,
+    [p.id, v!.titulo, v!.descripcion, v!.url, v!.areas, typeof b.activo === "boolean" ? b.activo : actual.activo])).rows[0];
+  return videoVista(f);
+});
+
 // «Mi cuenta» del equipo (reunión 6 nov): perfil, foto de InooWork, accesos y gasto de Jarvis del mes.
 ruta("GET", "/me/cuenta", async (ctx) => {
   soloEquipo(ctx);

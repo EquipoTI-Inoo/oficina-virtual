@@ -65,6 +65,47 @@ export function pruebasRrhh(nombre: string, manejar: Manejador, reiniciar: () =>
       assert.ok(lead.length > 0 && lead.every((x: any) => x.area === "CRM"), "Diego (lead de CRM) ve a la gente de CRM");
     });
 
+    test("Administración cambia el horario; la tardanza sale de él; corrige jornadas con motivo", async () => {
+      await reiniciar();
+      const horario = [{ dia: "Lunes", inicio: "10:00", fin: "19:00", tipo: "presencial" }];
+      assert.equal((await llamar("PUT", `/rrhh/fichas/${DIEGO_ID}`, DIEGO, { horario })).status, 403, "la persona no cambia su ficha");
+      assert.equal((await llamar("PUT", `/rrhh/fichas/${DIEGO_ID}`, ADMIN, { horario: [{ dia: "Lunes", inicio: "19:00", fin: "10:00" }] })).status, 422);
+      const f = (await llamar("PUT", `/rrhh/fichas/${DIEGO_ID}`, ADMIN, { horario, telefono: "999 111 222", fechaIngreso: "2025-07-01" })).json;
+      assert.deepEqual([f.horario[0].inicio, f.telefono, f.fechaIngreso], ["10:00", "999 111 222", "2025-07-01"]);
+      assert.equal((await llamar("GET", `/rrhh/fichas/${DIEGO_ID}`, DIEGO)).json.telefono, "999 111 222", "la ve la persona");
+      assert.equal((await llamar("GET", `/rrhh/fichas/${ADMIN_ID}`, DIEGO)).status, 404, "no la de otro");
+
+      // Lunes 7 dic: entra a las 10:08 (a tiempo con su horario de las 10) y otra a las 10:15 (tarde).
+      assert.equal((await llamar("POST", "/rrhh/asistencia/manual", DIEGO, { usuarioId: DIEGO_ID, fecha: "2026-12-07", entrada: "10:08", motivo: "x" })).status, 403);
+      assert.deepEqual((await llamar("POST", "/rrhh/asistencia/manual", ADMIN, { usuarioId: DIEGO_ID, fecha: "2026-12-07", entrada: "10:08" })).json.errores.map((e: any) => e.campo), ["motivo"]);
+      const m = await llamar("POST", "/rrhh/asistencia/manual", ADMIN, { usuarioId: DIEGO_ID, fecha: "2026-12-07", entrada: "10:08", salida: "19:08", motivo: "Caída del sistema" });
+      assert.equal(m.status, 201);
+      assert.deepEqual([m.json.estado, m.json.horas, m.json.manual], ["A_TIEMPO", 9, true]);
+      const c = (await llamar("PATCH", `/rrhh/asistencia/${m.json.id}`, ADMIN, { entrada: "10:15", salida: "18:15", motivo: "Corrección" })).json;
+      assert.deepEqual([c.estado, c.horas], ["TARDE", 8]);
+    });
+
+    test("reporte del mes en Excel y videos de bienvenida por área", async () => {
+      await reiniciar();
+      const r = await llamar("GET", "/rrhh/asistencia/reporte?mes=2026-12", ADMIN);
+      assert.equal(r.status, 200);
+      assert.match(r.tipo, /spreadsheetml/);
+      assert.equal((await llamar("GET", "/rrhh/asistencia/reporte?mes=2026-12", CAMILA)).status, 403);
+
+      assert.equal((await llamar("POST", "/rrhh/bienvenida", DIEGO, { titulo: "x", url: "https://youtu.be/x" })).status, 403);
+      const g = await llamar("POST", "/rrhh/bienvenida", ADMIN, { titulo: "Bienvenida a Inoo", url: "https://youtu.be/a" });
+      assert.equal(g.status, 201, JSON.stringify(g.json).slice(0, 300));
+      const general = g.json;
+      await llamar("POST", "/rrhh/bienvenida", ADMIN, { titulo: "Tutorial de Kommo", url: "https://youtu.be/b", areas: ["CRM"] });
+      await llamar("POST", "/rrhh/bienvenida", ADMIN, { titulo: "Marca y diseño", url: "https://youtu.be/c", areas: ["DISENO"] });
+      assert.equal((await llamar("POST", "/rrhh/bienvenida", ADMIN, { titulo: "malo", url: "http://inseguro" })).status, 422);
+      const diego = (await llamar("GET", "/rrhh/bienvenida", DIEGO)).json;
+      assert.deepEqual(diego.datos.map((v: any) => v.titulo), ["Bienvenida a Inoo", "Tutorial de Kommo"], "Diego (CRM): los generales y los de CRM");
+      assert.equal(diego.puedeEditar, false);
+      await llamar("PATCH", `/rrhh/bienvenida/${general.id}`, ADMIN, { activo: false });
+      assert.deepEqual((await llamar("GET", "/rrhh/bienvenida", DIEGO)).json.datos.map((v: any) => v.titulo), ["Tutorial de Kommo"], "el desactivado ya no sale");
+    });
+
     test("marcar entrada con foto y salida; no dos entradas abiertas", async () => {
       await reiniciar();
       assert.equal((await llamar("POST", "/rrhh/asistencia/entrada", DIEGO, {})).status, 422, "sin foto no");

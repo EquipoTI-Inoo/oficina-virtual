@@ -7,11 +7,11 @@
  * Pensado primero para el celular.
  */
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { LuCamera, LuCheck, LuClock, LuFileText, LuLogIn, LuLogOut, LuPaperclip, LuX } from "react-icons/lu";
-import { api, fCorta, fDiaHora, ProblemaApi, useConsulta, type S } from "../base";
-import { Cabecera, Cargando, ErrorCarga, Estructura, Etiqueta, Modal, useAviso } from "../componentes";
-import { NOMBRE_AREA, type Area } from "../dominio/ia-equipo";
-import { DESCUENTAN_AUSENCIA, NOMBRE_TIPO_SOLICITUD, TIPOS_SOLICITUD, type TipoSolicitud } from "../dominio/rrhh";
+import { LuCamera, LuCheck, LuClock, LuDownload, LuExternalLink, LuFileText, LuLogIn, LuLogOut, LuPaperclip, LuPencil, LuPlus, LuTrash2, LuX } from "react-icons/lu";
+import { api, descargarDesde, fCorta, fDiaHora, ProblemaApi, useConsulta, type S } from "../base";
+import { Cabecera, Cargando, ErrorCarga, Estructura, Etiqueta, Modal, useAviso, usePortal } from "../componentes";
+import { AREAS, NOMBRE_AREA, type Area } from "../dominio/ia-equipo";
+import { DESCUENTAN_AUSENCIA, DIAS_SEMANA, NOMBRE_TIPO_SOLICITUD, TIPOS_SOLICITUD, type TipoSolicitud } from "../dominio/rrhh";
 
 const hora = (iso: string | null) => {
   if (!iso) return "—";
@@ -433,12 +433,66 @@ export function PantallaSolicitudes() {
 
 const AUSENCIA: Partial<Record<TipoSolicitud, string>> = { VACACIONES: "Vacaciones", MEDICA: "Descanso médico", REMOTO: "Remoto", PERMISO: "Permiso" };
 
+/** Corregir o agregar una jornada (Administración), siempre con el motivo. */
+function CorregirJornada({ persona, fecha, jornada, alTerminar }: { persona: { usuarioId: string; nombre: string }; fecha: string; jornada: S<"Asistencia"> | null; alTerminar: (cambio: boolean) => void }) {
+  const avisar = useAviso();
+  const [entrada, setEntrada] = useState(jornada?.entrada ? hora(jornada.entrada) : "09:00");
+  const [salida, setSalida] = useState(jornada?.salida ? hora(jornada.salida) : "");
+  const [motivo, setMotivo] = useState("");
+  const [errores, setErrores] = useState<Record<string, string>>({});
+  const guardar = async (e: FormEvent) => {
+    e.preventDefault();
+    try {
+      const cuerpo = { entrada, salida: salida || null, motivo };
+      if (jornada) await api(`/rrhh/asistencia/${jornada.id}`, { metodo: "PATCH", cuerpo });
+      else await api("/rrhh/asistencia/manual", { metodo: "POST", cuerpo: { ...cuerpo, usuarioId: persona.usuarioId, fecha } });
+      avisar({ titulo: jornada ? `Corregiste la jornada de ${persona.nombre}` : `Agregaste la jornada de ${persona.nombre}` });
+      alTerminar(true);
+    } catch (x) {
+      if (x instanceof ProblemaApi && x.errores.length) setErrores(Object.fromEntries(x.errores.map((y) => [y.campo, y.mensaje])));
+      else avisar({ titulo: "No pudimos guardarla", texto: mensaje(x), error: true });
+    }
+  };
+  return (
+    <form className="pila" style={{ gap: 12 }} onSubmit={guardar}>
+      <h2 className="seccion-titulo">{jornada ? "Corregir" : "Agregar"} jornada · {persona.nombre} · {fCorta(fecha)}</h2>
+      <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))" }}>
+        <div className="campo"><label htmlFor="cj-e">Entrada</label><div className="entrada"><input id="cj-e" type="time" value={entrada} onChange={(e) => setEntrada(e.target.value)} required /></div>{errores.entrada && <p className="texto-xs" role="alert">{errores.entrada}</p>}</div>
+        <div className="campo"><label htmlFor="cj-s">Salida</label><div className="entrada"><input id="cj-s" type="time" value={salida} onChange={(e) => setSalida(e.target.value)} /></div>{errores.salida && <p className="texto-xs" role="alert">{errores.salida}</p>}</div>
+      </div>
+      <div className="campo">
+        <label htmlFor="cj-m">Motivo (queda registrado)</label>
+        <div className="entrada"><input id="cj-m" value={motivo} maxLength={500} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej.: se cayó el sistema, olvidó marcar la salida" required /></div>
+        {errores.motivo && <p className="texto-xs" role="alert">{errores.motivo}</p>}
+      </div>
+      <div className="fila" style={{ gap: 8 }}>
+        <button className="boton boton--primario" disabled={!motivo.trim()}>Guardar</button>
+        <button type="button" className="boton" onClick={() => alTerminar(false)}>Cancelar</button>
+      </div>
+    </form>
+  );
+}
+
 function AsistenciaEquipo() {
+  const avisar = useAviso();
   const hoy = new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10);
   const [fecha, setFecha] = useState(hoy);
+  const [editando, setEditando] = useState<{ persona: { usuarioId: string; nombre: string }; jornada: S<"Asistencia"> | null } | null>(null);
+  const admin = usePortal().sesion?.usuario.nivelAcceso === "ADMIN";
   const { datos: d, error, recargar } = useConsulta<S<"AsistenciaEquipo">>(`/rrhh/asistencia/equipo?fecha=${fecha}`);
   if (error) return <ErrorCarga error={error} reintentar={recargar} />;
   if (!d) return <Cargando />;
+  const excel = async () => {
+    const mes = fecha.slice(0, 7);
+    try {
+      const b = await api<Blob>(`/rrhh/asistencia/reporte?mes=${mes}`);
+      const url = URL.createObjectURL(b);
+      descargarDesde(url, `asistencia-${mes}.xlsx`);
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch (x) {
+      avisar({ titulo: "No pudimos armar el reporte", texto: mensaje(x), error: true });
+    }
+  };
   const marcaron = d.personas.filter((p) => p.jornadas.some((j) => j.entrada));
   const tarde = marcaron.filter((p) => p.jornadas.some((j) => j.estado === "TARDE"));
   const faltan = d.personas.filter((p) => !p.jornadas.length && !p.ausencia);
@@ -450,14 +504,17 @@ function AsistenciaEquipo() {
           {tarde.length > 0 && <span className="texto-alerta"><strong>{tarde.length}</strong> tarde</span>}
           {faltan.length > 0 && <span><strong>{faltan.length}</strong> sin marcar</span>}
         </p>
-        <div className="campo" style={{ margin: 0 }}>
-          <label htmlFor="asis-fecha" className="texto-xs">Día</label>
-          <div className="entrada"><input id="asis-fecha" type="date" value={fecha} max={hoy} onChange={(e) => e.target.value && setFecha(e.target.value)} /></div>
+        <div className="fila" style={{ gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
+          <div className="campo" style={{ margin: 0 }}>
+            <label htmlFor="asis-fecha" className="texto-xs">Día</label>
+            <div className="entrada"><input id="asis-fecha" type="date" value={fecha} max={hoy} onChange={(e) => e.target.value && setFecha(e.target.value)} /></div>
+          </div>
+          <button className="boton" onClick={() => void excel()} title="Resumen por persona y detalle de cada jornada"><LuDownload size={15} /> Excel del mes</button>
         </div>
       </div>
       <div className="tabla-envoltura">
         <table className="tabla">
-          <thead><tr><th>Persona</th><th>Área</th><th>Entrada</th><th>Salida</th><th>Horas</th><th>Estado</th></tr></thead>
+          <thead><tr><th>Persona</th><th>Área</th><th>Entrada</th><th>Salida</th><th>Horas</th><th>Estado</th>{admin && <th><span className="sr-only">Acciones</span></th>}</tr></thead>
           <tbody>
             {d.personas.map((p) => {
               const j = p.jornadas;
@@ -474,6 +531,16 @@ function AsistenciaEquipo() {
                       : p.ausencia ? <Etiqueta tono="azul">{AUSENCIA[p.ausencia] ?? NOMBRE_TIPO_SOLICITUD[p.ausencia]}</Etiqueta>
                       : <Etiqueta tono="gris">Sin marcar</Etiqueta>}
                   </td>
+                  {admin && (
+                    <td>
+                      <span className="fila" style={{ gap: 6, justifyContent: "flex-end" }}>
+                        {j.filter((a) => a.entrada).map((a) => (
+                          <button key={a.id} className="boton boton--chico" aria-label={`Corregir la jornada de ${p.nombre}`} onClick={() => setEditando({ persona: p, jornada: a })}><LuPencil size={13} /> Corregir</button>
+                        ))}
+                        <button className="boton boton--chico" aria-label={`Agregar una jornada a ${p.nombre}`} onClick={() => setEditando({ persona: p, jornada: null })}><LuPlus size={13} /> Agregar</button>
+                      </span>
+                    </td>
+                  )}
                 </tr>
               );
             })}
@@ -481,6 +548,9 @@ function AsistenciaEquipo() {
         </table>
       </div>
       <p className="texto-xs texto-muted" style={{ margin: 0 }}>Desde el minuto {d.toleranciaMinutos + 1} después de su hora de entrada cuenta como tarde. Las ausencias vienen de solicitudes aprobadas.</p>
+      <Modal abierto={!!editando} alCerrar={() => setEditando(null)} etiqueta="Corregir jornada" ancho={460}>
+        {editando && <CorregirJornada persona={editando.persona} fecha={fecha} jornada={editando.jornada} alTerminar={(cambio) => { setEditando(null); if (cambio) recargar(); }} />}
+      </Modal>
     </div>
   );
 }
@@ -490,6 +560,169 @@ export function PantallaAsistenciaEquipo() {
     <Estructura espacio="equipo" migas="Asistencia del equipo">
       <Cabecera titulo="Asistencia del equipo" bajada="Quién entró, quién llegó tarde y quién falta, día por día." />
       <AsistenciaEquipo />
+    </Estructura>
+  );
+}
+
+// ───────────────────────────── ficha de RRHH (Administración, desde Equipo)
+
+const CAMPOS: [keyof S<"FichaRrhh">, string, string][] = [
+  ["fechaIngreso", "Fecha de ingreso", "date"], ["contratoTipo", "Tipo de contrato", "text"], ["contratoDuracion", "Duración del contrato", "text"], ["sede", "Sede", "text"],
+  ["nacimiento", "Cumpleaños", "date"], ["genero", "Género", "text"], ["telefono", "Teléfono", "tel"], ["contactoEmergencia", "Contacto de emergencia", "text"], ["infoMedica", "Información médica", "text"],
+];
+export function EditorFichaRrhh({ usuarioId, alCerrar }: { usuarioId: string; alCerrar: () => void }) {
+  const avisar = useAviso();
+  const { datos, error } = useConsulta<S<"FichaRrhh">>(`/rrhh/fichas/${usuarioId}`);
+  const [f, setF] = useState<S<"FichaRrhh"> | null>(null);
+  const [errores, setErrores] = useState<Record<string, string>>({});
+  useEffect(() => { if (datos) setF(datos); }, [datos]);
+  if (error) return <ErrorCarga error={error} reintentar={alCerrar} />;
+  if (!f) return <Cargando />;
+  const bloque = (i: number, cambio: Partial<S<"FichaRrhh">["horario"][number]>) => setF({ ...f, horario: f.horario.map((b, j) => (j === i ? { ...b, ...cambio } : b)) });
+  const guardar = async (e: FormEvent) => {
+    e.preventDefault();
+    try {
+      await api(`/rrhh/fichas/${usuarioId}`, { metodo: "PUT", cuerpo: f });
+      avisar({ titulo: `Guardaste la ficha de ${f.nombre}` });
+      alCerrar();
+    } catch (x) {
+      if (x instanceof ProblemaApi && x.errores.length) setErrores(Object.fromEntries(x.errores.map((y) => [y.campo, y.mensaje])));
+      else avisar({ titulo: "No pudimos guardarla", texto: mensaje(x), error: true });
+    }
+  };
+  return (
+    <form className="pila" style={{ gap: 14 }} onSubmit={guardar}>
+      <h2 className="seccion-titulo">Ficha de RRHH · {f.nombre}</h2>
+      <fieldset className="pila" style={{ gap: 8, border: 0, padding: 0, margin: 0 }}>
+        <legend className="texto-sm" style={{ fontWeight: 600, marginBottom: 4 }}>Horario (de aquí sale la hora de entrada y la tardanza; sin horario, 9:00 a 18:00)</legend>
+        {f.horario.map((b, i) => (
+          <div key={i} className="fila" style={{ gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            <div className="entrada" style={{ flex: "1 1 120px" }}>
+              <select aria-label="Día" value={b.dia} onChange={(e) => bloque(i, { dia: e.target.value as typeof b.dia })}>{DIAS_SEMANA.map((d) => <option key={d}>{d}</option>)}</select>
+            </div>
+            <div className="entrada" style={{ flex: "1 1 100px" }}><input aria-label="Entrada" type="time" value={b.inicio} onChange={(e) => bloque(i, { inicio: e.target.value })} /></div>
+            <div className="entrada" style={{ flex: "1 1 100px" }}><input aria-label="Salida" type="time" value={b.fin} onChange={(e) => bloque(i, { fin: e.target.value })} /></div>
+            <div className="entrada" style={{ flex: "1 1 110px" }}>
+              <select aria-label="Modalidad" value={b.tipo ?? "presencial"} onChange={(e) => bloque(i, { tipo: e.target.value as "presencial" | "remoto" })}><option value="presencial">Presencial</option><option value="remoto">Remoto</option></select>
+            </div>
+            <button type="button" className="boton-icono" aria-label={`Quitar el bloque del ${b.dia}`} onClick={() => setF({ ...f, horario: f.horario.filter((_, j) => j !== i) })}><LuTrash2 size={15} /></button>
+          </div>
+        ))}
+        <div className="fila" style={{ gap: 6, flexWrap: "wrap" }}>
+          <button type="button" className="boton boton--chico" onClick={() => setF({ ...f, horario: [...f.horario, { dia: "Lunes", inicio: "09:00", fin: "18:00", tipo: "presencial" }] })}><LuPlus size={13} /> Agregar bloque</button>
+          {!f.horario.length && (
+            <button type="button" className="boton boton--chico" onClick={() => setF({ ...f, horario: DIAS_SEMANA.slice(0, 5).map((dia) => ({ dia, inicio: "09:00", fin: "18:00", tipo: "presencial" as const })) })}>Lunes a viernes, 9 a 18</button>
+          )}
+        </div>
+        {errores.horario && <p className="texto-xs" role="alert">{errores.horario}</p>}
+      </fieldset>
+      <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>
+        {CAMPOS.map(([k, etiqueta, tipo]) => (
+          <div key={k} className="campo">
+            <label htmlFor={`ficha-${k}`}>{etiqueta}</label>
+            <div className="entrada"><input id={`ficha-${k}`} type={tipo} value={(f[k] as string | null) ?? ""} onChange={(e) => setF({ ...f, [k]: e.target.value || null })} /></div>
+            {errores[k] && <p className="texto-xs" role="alert">{errores[k]}</p>}
+          </div>
+        ))}
+      </div>
+      <div className="fila" style={{ gap: 8 }}>
+        <button className="boton boton--primario">Guardar ficha</button>
+        <button type="button" className="boton" onClick={alCerrar}>Cancelar</button>
+      </div>
+    </form>
+  );
+}
+
+// ───────────────────────────── /equipo/bienvenida: videos de onboarding
+
+function NuevoVideo({ alTerminar }: { alTerminar: (creado: boolean) => void }) {
+  const avisar = useAviso();
+  const [titulo, setTitulo] = useState("");
+  const [descripcion, setDescripcion] = useState("");
+  const [url, setUrl] = useState("");
+  const [areas, setAreas] = useState<string[]>([]);
+  const [errores, setErrores] = useState<Record<string, string>>({});
+  const guardar = async (e: FormEvent) => {
+    e.preventDefault();
+    try {
+      await api("/rrhh/bienvenida", { metodo: "POST", cuerpo: { titulo, descripcion, url, areas } });
+      avisar({ titulo: "Video publicado" });
+      alTerminar(true);
+    } catch (x) {
+      if (x instanceof ProblemaApi && x.errores.length) setErrores(Object.fromEntries(x.errores.map((y) => [y.campo, y.mensaje])));
+      else avisar({ titulo: "No pudimos publicarlo", texto: mensaje(x), error: true });
+    }
+  };
+  return (
+    <form className="pila" style={{ gap: 12 }} onSubmit={guardar}>
+      <h2 className="seccion-titulo">Nuevo video de bienvenida</h2>
+      <div className="campo"><label htmlFor="v-t">Título</label><div className="entrada"><input id="v-t" value={titulo} maxLength={200} onChange={(e) => setTitulo(e.target.value)} required /></div>{errores.titulo && <p className="texto-xs" role="alert">{errores.titulo}</p>}</div>
+      <div className="campo"><label htmlFor="v-u">Enlace (YouTube o Drive)</label><div className="entrada"><input id="v-u" type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://" required /></div>{errores.url && <p className="texto-xs" role="alert">{errores.url}</p>}</div>
+      <div className="campo"><label htmlFor="v-d">Descripción</label><div className="entrada"><textarea id="v-d" rows={2} maxLength={2000} value={descripcion} onChange={(e) => setDescripcion(e.target.value)} /></div></div>
+      <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+        <legend className="texto-sm" style={{ fontWeight: 600, marginBottom: 6 }}>Para quién (sin elegir, para todo el equipo)</legend>
+        <div className="fila" style={{ gap: 6, flexWrap: "wrap" }}>
+          {AREAS.map((a) => {
+            const si = areas.includes(a);
+            return <button key={a} type="button" className="chip" aria-pressed={si} onClick={() => setAreas((xs) => (si ? xs.filter((x) => x !== a) : [...xs, a]))}>{si && <LuCheck size={12} />} {NOMBRE_AREA[a]}</button>;
+          })}
+        </div>
+      </fieldset>
+      <div className="fila" style={{ gap: 8 }}>
+        <button className="boton boton--primario">Publicar</button>
+        <button type="button" className="boton" onClick={() => alTerminar(false)}>Cancelar</button>
+      </div>
+    </form>
+  );
+}
+
+function Bienvenida() {
+  const avisar = useAviso();
+  const { datos: d, error, recargar } = useConsulta<S<"VideosBienvenida">>("/rrhh/bienvenida");
+  const [nuevo, setNuevo] = useState(false);
+  if (error) return <ErrorCarga error={error} reintentar={recargar} />;
+  if (!d) return <Cargando />;
+  const activar = async (v: S<"VideoBienvenida">) => {
+    try {
+      await api(`/rrhh/bienvenida/${v.id}`, { metodo: "PATCH", cuerpo: { activo: !v.activo } });
+      recargar();
+    } catch (x) {
+      avisar({ titulo: "No pudimos cambiarlo", texto: mensaje(x), error: true });
+    }
+  };
+  return (
+    <div className="pila" style={{ gap: 14 }}>
+      {d.puedeEditar && <button className="boton boton--primario" style={{ justifySelf: "start" }} onClick={() => setNuevo(true)}><LuPlus size={15} /> Nuevo video</button>}
+      {!d.datos.length ? <p className="texto-sm texto-muted">Todavía no hay videos de bienvenida.</p> : (
+        <ul style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", listStyle: "none", padding: 0, margin: 0 }}>
+          {d.datos.map((v) => (
+            <li key={v.id} className="tarjeta" style={{ padding: "14px 16px", display: "grid", gap: 8, opacity: v.activo ? 1 : 0.6 }}>
+              <strong>{v.titulo}</strong>
+              {v.descripcion && <p className="texto-sm" style={{ margin: 0 }}>{v.descripcion}</p>}
+              <span className="fila" style={{ gap: 6, flexWrap: "wrap" }}>
+                <Etiqueta tono={v.areas.length ? "violeta" : "verde"}>{v.areas.length ? v.areas.map((a) => NOMBRE_AREA[a as Area] ?? a).join(", ") : "Todo el equipo"}</Etiqueta>
+                {!v.activo && <Etiqueta tono="gris">Oculto</Etiqueta>}
+              </span>
+              <span className="fila" style={{ gap: 6, flexWrap: "wrap" }}>
+                <a className="boton boton--chico" href={v.url} target="_blank" rel="noreferrer"><LuExternalLink size={13} /> Ver video</a>
+                {d.puedeEditar && <button className="boton boton--chico" onClick={() => void activar(v)}>{v.activo ? "Ocultar" : "Mostrar"}</button>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Modal abierto={nuevo} alCerrar={() => setNuevo(false)} etiqueta="Nuevo video" ancho={480}>
+        {nuevo && <NuevoVideo alTerminar={(creado) => { setNuevo(false); if (creado) recargar(); }} />}
+      </Modal>
+    </div>
+  );
+}
+
+export function PantallaBienvenida() {
+  return (
+    <Estructura espacio="equipo" migas="Bienvenida">
+      <Cabecera titulo="Bienvenida" bajada="Videos para conocer Inoo y las herramientas de tu área." />
+      <Bienvenida />
     </Estructura>
   );
 }

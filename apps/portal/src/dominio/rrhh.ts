@@ -147,3 +147,106 @@ export type SolicitudValida = NonNullable<ReturnType<typeof validarSolicitud>["s
 
 /** Quién puede decidir una solicitud: uno de sus aprobadores o Administración (nivel ADMIN). Ernesto se aprueba a sí mismo. */
 export const puedeDecidir = (s: { aprobadores: string[] }, yo: { id: string; esAdmin: boolean }) => yo.esAdmin || s.aprobadores.includes(yo.id);
+
+// ───────────────────────────── ficha y horario (Administración)
+
+export const DIAS_SEMANA = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"] as const;
+const HORA_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+type Error_ = { campo: string; mensaje: string };
+
+export function validarHorario(x: unknown): { errores: Error_[]; horario: BloqueHorario[] } {
+  if (!Array.isArray(x) || x.length > 21) return { errores: [{ campo: "horario", mensaje: "Hasta 3 bloques por día" }], horario: [] };
+  const horario: BloqueHorario[] = [];
+  for (const b of x as Record<string, unknown>[]) {
+    const ok = b && (DIAS_SEMANA as readonly unknown[]).includes(b.dia) && typeof b.inicio === "string" && HORA_RE.test(b.inicio) && typeof b.fin === "string" && HORA_RE.test(b.fin) && b.fin > b.inicio;
+    if (!ok) return { errores: [{ campo: "horario", mensaje: "Cada bloque necesita día, hora de entrada y una hora de salida posterior" }], horario: [] };
+    horario.push({ dia: b.dia as string, inicio: b.inicio as string, fin: b.fin as string, tipo: b.tipo === "remoto" ? "remoto" : "presencial" });
+  }
+  return { errores: [], horario };
+}
+
+export const CAMPOS_FICHA = ["fechaIngreso", "contratoTipo", "contratoDuracion", "sede", "nacimiento", "genero", "telefono", "contactoEmergencia", "infoMedica"] as const;
+export type FichaRrhh = { horario: BloqueHorario[] } & Record<(typeof CAMPOS_FICHA)[number], string | null>;
+const MAX_FICHA: Record<(typeof CAMPOS_FICHA)[number], number> = { fechaIngreso: 10, contratoTipo: 60, contratoDuracion: 60, sede: 120, nacimiento: 10, genero: 30, telefono: 40, contactoEmergencia: 200, infoMedica: 500 };
+
+export function validarFicha(b: Record<string, unknown>): { errores: Error_[]; ficha: FichaRrhh | null } {
+  const e: Error_[] = [];
+  const h = validarHorario(b.horario ?? []);
+  e.push(...h.errores);
+  const ficha = { horario: h.horario } as FichaRrhh;
+  for (const k of CAMPOS_FICHA) {
+    const v = b[k];
+    if (v === undefined || v === null || v === "") { ficha[k] = null; continue; }
+    if (typeof v !== "string" || v.trim().length > MAX_FICHA[k]) { e.push({ campo: k, mensaje: `Hasta ${MAX_FICHA[k]} caracteres` }); continue; }
+    if ((k === "fechaIngreso" || k === "nacimiento") && !FECHA_RE.test(v)) { e.push({ campo: k, mensaje: "Fecha no válida" }); continue; }
+    ficha[k] = v.trim();
+  }
+  return { errores: e, ficha: e.length ? null : ficha };
+}
+
+// ───────────────────────────── corrección manual de asistencia (Administración)
+
+/** «09:05» del día en Lima → ISO. */
+export const isoDeLima = (fecha: string, hhmm: string) => new Date(`${fecha}T${hhmm}:00-05:00`).toISOString();
+
+export function validarAsistenciaManual(b: Record<string, unknown>, conPersona: boolean) {
+  const e: Error_[] = [];
+  if (conPersona && !(typeof b.usuarioId === "string" && UUID_RE.test(b.usuarioId))) e.push({ campo: "usuarioId", mensaje: "Elige a la persona" });
+  if (!esFecha(b.fecha)) e.push({ campo: "fecha", mensaje: "Elige el día" });
+  if (!(typeof b.entrada === "string" && HORA_RE.test(b.entrada))) e.push({ campo: "entrada", mensaje: "Hora de entrada (HH:MM)" });
+  const salida = b.salida === null || b.salida === undefined || b.salida === "" ? null : b.salida;
+  if (salida !== null && !(typeof salida === "string" && HORA_RE.test(salida) && typeof b.entrada === "string" && salida > b.entrada)) e.push({ campo: "salida", mensaje: "Hora de salida posterior a la entrada" });
+  const motivo = typeof b.motivo === "string" ? b.motivo.trim() : "";
+  if (!motivo || motivo.length > 500) e.push({ campo: "motivo", mensaje: "Cuenta por qué se corrige (hasta 500 caracteres)" });
+  if (e.length) return { errores: e, marca: null };
+  const fecha = b.fecha as string;
+  const entrada = isoDeLima(fecha, b.entrada as string);
+  const sal = salida ? isoDeLima(fecha, salida as string) : null;
+  return { errores: e, marca: { usuarioId: (b.usuarioId as string) ?? null, fecha, entrada, salida: sal, horas: sal ? horasEntre(entrada, sal) : 0, motivo } };
+}
+
+// ───────────────────────────── reporte del mes (Excel)
+
+export interface JornadaReporte { usuarioId: string; fecha: string; entrada: string | null; salida: string | null; horas: number; estado: EstadoAsistencia; manual: boolean; justificada: boolean; justificacionTipo: string | null }
+export interface SolicitudReporte { usuarioId: string; tipo: TipoSolicitud; fecha: string; fechaFin: string | null; horas: number; horasAusencia: number }
+const horaLima = (iso: string | null) => (iso ? `${String(Math.floor(enLima(iso).minutos / 60)).padStart(2, "0")}:${String(enLima(iso).minutos % 60).padStart(2, "0")}` : "");
+const ESTADO_TEXTO: Record<EstadoAsistencia, string> = { A_TIEMPO: "A tiempo", TARDE: "Tarde", JUSTIFICADO: "Justificado" };
+
+/** Dos hojas: el resumen por persona y el detalle de cada jornada. Solo lo aprobado cuenta en las solicitudes. */
+export function hojasReporteAsistencia(mes: string, personas: { id: string; nombre: string; area: string | null }[], jornadas: JornadaReporte[], solicitudes: SolicitudReporte[]) {
+  const nombre = new Map(personas.map((p) => [p.id, p.nombre]));
+  const resumen = personas.map((p) => {
+    const js = jornadas.filter((j) => j.usuarioId === p.id);
+    const ss = solicitudes.filter((s) => s.usuarioId === p.id);
+    const dias = new Set(js.filter((j) => j.entrada).map((j) => j.fecha)).size;
+    const vacaciones = ss.filter((s) => s.tipo === "VACACIONES").reduce((t, s) => {
+      let n = 0;
+      for (let d = new Date(`${s.fecha}T12:00:00Z`); d.toISOString().slice(0, 10) <= (s.fechaFin ?? s.fecha); d = new Date(d.getTime() + 86_400_000)) if (d.toISOString().startsWith(mes)) n++;
+      return t + n;
+    }, 0);
+    return [p.nombre, p.area ?? "", dias, js.filter((j) => j.estado === "TARDE").length, js.filter((j) => j.justificada).length,
+      redondear(js.reduce((t, j) => t + j.horas, 0)), redondear(ss.filter((s) => s.tipo === "HORAS_EXTRA").reduce((t, s) => t + s.horas, 0)),
+      redondear(ss.filter((s) => DESCUENTAN_AUSENCIA.includes(s.tipo)).reduce((t, s) => t + s.horasAusencia, 0)), vacaciones, js.filter((j) => j.entrada && !j.salida).length];
+  });
+  const detalle = [...jornadas].sort((a, b) => a.fecha.localeCompare(b.fecha) || (nombre.get(a.usuarioId) ?? "").localeCompare(nombre.get(b.usuarioId) ?? "", "es"))
+    .map((j) => [j.fecha, nombre.get(j.usuarioId) ?? "", horaLima(j.entrada), horaLima(j.salida), redondear(j.horas), ESTADO_TEXTO[j.estado], j.justificacionTipo ?? "", j.manual ? "Sí" : ""]);
+  return [
+    { nombre: `Resumen ${mes}`, anchos: [28, 14, 10, 10, 13, 12, 14, 14, 12, 12],
+      filas: [["Persona", "Área", "Días marcados", "Tardanzas", "Justificadas", "Horas", "Horas extra aprobadas", "Horas de permiso", "Días de vacaciones", "Sin salida"], ...resumen] },
+    { nombre: "Detalle", anchos: [12, 28, 9, 9, 8, 13, 16, 8], filas: [["Fecha", "Persona", "Entrada", "Salida", "Horas", "Estado", "Justificación", "Manual"], ...detalle] },
+  ];
+}
+
+// ───────────────────────────── videos de bienvenida
+
+export function validarVideo(b: Record<string, unknown>, areasValidas: readonly string[]) {
+  const e: Error_[] = [];
+  const titulo = typeof b.titulo === "string" ? b.titulo.trim() : "";
+  if (!titulo || titulo.length > 200) e.push({ campo: "titulo", mensaje: "Ponle un título (hasta 200 caracteres)" });
+  const descripcion = typeof b.descripcion === "string" ? b.descripcion.trim() : "";
+  if (descripcion.length > 2000) e.push({ campo: "descripcion", mensaje: "Hasta 2000 caracteres" });
+  if (!(typeof b.url === "string" && /^https:\/\/\S{1,2000}$/.test(b.url))) e.push({ campo: "url", mensaje: "Pega el enlace (https) de YouTube o Drive" });
+  const areas = Array.isArray(b.areas) ? [...new Set(b.areas)] : [];
+  if (!areas.every((a) => areasValidas.includes(a as string))) e.push({ campo: "areas", mensaje: "Elige áreas de la lista" });
+  return { errores: e, video: e.length ? null : { titulo, descripcion, url: b.url as string, areas: areas as string[] } };
+}
