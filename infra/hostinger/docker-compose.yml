@@ -104,6 +104,8 @@ services:
       PERMITIR_AUTH_DEMO: ${PERMITIR_AUTH_DEMO:-false}
       CLAVE_DEMO: ${CLAVE_DEMO:-}
       AUTH_EQUIPO: ${AUTH_EQUIPO:-}
+      # Fusión (5 dic): portal = los proyectos viven en Postgres (0080); vacío = siguen en InooWork.
+      TABLEROS_FUENTE: ${TABLEROS_FUENTE:-}
       INOOWORK_URL: ${INOOWORK_URL:-}
       INOOWORK_API_KEY: ${INOOWORK_API_KEY:-}
       # Importar de Monday (10 nov): clave de un admin de Monday, solo lectura; se borra al terminar.
