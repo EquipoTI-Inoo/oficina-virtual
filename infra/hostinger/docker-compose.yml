@@ -95,6 +95,8 @@ services:
     # Caddy, y el portal le habla por host.docker.internal (JARVIS_HERMES).
     ports: ["127.0.0.1:3000:3000"]
     extra_hosts: ["host.docker.internal:host-gateway"]
+    # 5 dic (fusión): fotos de asistencia (ASISTENCIA_FOTOS_DIR). Se borran solas a los 3 meses.
+    volumes: [portal-datos:/app/datos]
     environment: &entorno-portal
       API_MODO: db
       AUTH_MODO: ${AUTH_MODO:-cognito}
@@ -233,6 +235,7 @@ services:
     mem_limit: 768m
 
 volumes:
+  portal-datos:
   caddy-datos:
   caddy-config:
   postgres-datos:

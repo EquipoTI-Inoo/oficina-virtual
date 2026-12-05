@@ -25,6 +25,8 @@ COPY --from=build /app/public ./public
 COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/node_modules/playwright-core ./node_modules/playwright-core
+# 5 dic (fusión): fotos de asistencia en un volumen (portal-datos). Se borran solas a los 3 meses; no se respaldan.
+RUN mkdir -p /app/datos/asistencia && chown -R app:app /app/datos
 USER app
 EXPOSE 3000
 HEALTHCHECK CMD wget -qO- http://127.0.0.1:3000/ingresar >/dev/null || exit 1

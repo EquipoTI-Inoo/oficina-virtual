@@ -3,7 +3,7 @@ import { createContext, Fragment, useCallback, useContext, useEffect, useRef, us
 import {
   LuBell, LuChartNoAxesColumnIncreasing, LuChevronRight, LuChevronsUpDown, LuCircleAlert, LuCircleCheck, LuHouse, LuLayers, LuLogOut, LuMenu, LuSquareKanban, LuUserRound, LuExternalLink, LuBot, LuEye, LuIdCard,
   LuSparkles, LuUsers, LuX, LuCalendarDays, LuInstagram, LuVideo, LuMegaphone, LuGlobe, LuSquareUser,
-  LuUserCog, LuNetwork, LuBuilding2, LuVault, LuCoins, LuPalette, LuPlug, LuLifeBuoy, LuWallet, LuClipboardList, LuCalendarOff, LuPartyPopper, LuSearch, LuFileCheck, LuLayoutDashboard, LuListChecks, LuSun, LuMoon, LuMonitor, LuPanelLeftClose, LuPanelLeftOpen,
+  LuUserCog, LuNetwork, LuBuilding2, LuVault, LuCoins, LuPalette, LuPlug, LuLifeBuoy, LuWallet, LuClipboardList, LuCalendarOff, LuPartyPopper, LuSearch, LuFileCheck, LuLayoutDashboard, LuListChecks, LuFileClock, LuClock, LuClapperboard, LuSun, LuMoon, LuMonitor, LuPanelLeftClose, LuPanelLeftOpen,
   LuKeyRound,
   LuShieldCheck,
   LuLayoutGrid,
@@ -453,6 +453,8 @@ const NAV_EQUIPO = [
   { a: "/equipo/mi-panel", texto: "Mi panel", icono: <LuUserRound />, contador: "panel" },
   // 12 nov: Mi trabajo, como en Monday (lo asignado a cada uno en todos los tableros).
   { a: "/equipo/mi-trabajo", texto: "Mi trabajo", icono: <LuListChecks />, contador: "trabajo" },
+  // 5 dic (fusión con InooWork): horas extra, permisos, vacaciones… y las que me piden aprobar.
+  { a: "/equipo/solicitudes", texto: "Solicitudes", icono: <LuFileClock /> },
   // 13 nov (auditoría): la bandeja del AM (requerimientos enviados y entregables por enviar o corregir).
   { a: "/equipo/por-revisar", texto: "Por revisar", icono: <LuFileCheck />, contador: "porRevisar" },
   { a: "/equipo/calendario", texto: "Calendario", icono: <LuCalendarDays /> },
@@ -464,6 +466,9 @@ const NAV_EQUIPO = [
   // 16 nov (Ernesto): lo de «Agencia» pasó al menú del avatar (arriba a la derecha); el lateral queda para el día a día.
   { a: "/equipo/empresas", texto: "Empresas", icono: <LuBuilding2 />, porCuenta: true, enMenu: true },
   { a: "/equipo/organigrama", texto: "Organigrama", icono: <LuNetwork />, enMenu: true },
+  // 5 dic (fusión): la asistencia del día la ve Administración o el lead de cada área.
+  { a: "/equipo/asistencia", texto: "Asistencia del equipo", icono: <LuClock />, rrhhEquipo: true, enMenu: true },
+  { a: "/equipo/bienvenida", texto: "Bienvenida", icono: <LuClapperboard />, enMenu: true },
   { a: "/equipo/personas", texto: "Equipo", icono: <LuUserCog />, permiso: "GESTIONAR_EQUIPO", enMenu: true },
   // 24 nov: pedir lo que falta (todos) y aprobarlo (quien asigna accesos o un lead).
   { a: "/equipo/mis-accesos", texto: "Mis accesos", icono: <LuKeyRound />, enMenu: true },
@@ -478,6 +483,7 @@ function navPara(espacio: "cliente" | "equipo", sesion: S<"Sesion"> | null) {
     .filter((n) => !("permiso" in n) || sesion?.usuario.permisos?.some((x) => x === n.permiso))
     .filter((n) => !("porCuenta" in n) || (!!nivel && nivel !== "PROYECTO"))
     .filter((n) => !("asigna" in n) || !!sesion?.usuario.esLead || !!sesion?.usuario.permisos?.includes("ASIGNAR_ACCESOS"))
+    .filter((n) => !("rrhhEquipo" in n) || nivel === "ADMIN" || !!sesion?.usuario.esLead)
     .map((n) => (n.a === "/equipo/clientes" && nivel === "PROYECTO" ? { ...n, texto: "Mis marcas" } : n));
 }
 
