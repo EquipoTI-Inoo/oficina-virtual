@@ -2491,6 +2491,199 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rrhh/aprobadores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fusión (5 dic): quiénes pueden aprobar solicitudes (leads, nivel ADMIN y super usuarios) */
+        get: operations["aprobadoresRrhh"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rrhh/solicitudes/mias": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mis solicitudes (horas extra, permisos, vacaciones…) y mi saldo de horas */
+        get: operations["misSolicitudesRrhh"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rrhh/solicitudes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pedir algo a RRHH. Les llega un aviso a los aprobadores elegidos */
+        post: operations["crearSolicitudRrhh"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rrhh/solicitudes/por-aprobar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Las solicitudes que me pidieron aprobar (Administración: todas). Primero las pendientes */
+        get: operations["porAprobarRrhh"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rrhh/solicitudes/{id}/adjunto": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** El archivo de una solicitud (quien la pidió o quien la decide) */
+        get: operations["adjuntoSolicitudRrhh"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rrhh/solicitudes/{id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Aprobar o rechazar (con motivo). Al aprobar, el día queda justificado en la asistencia, como en InooWork */
+        post: operations["decidirSolicitudRrhh"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rrhh/asistencia/mia": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mi asistencia: la jornada abierta de hoy, mi horario y los últimos 30 días */
+        get: operations["miAsistencia"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rrhh/asistencia/entrada": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Marcar la entrada con foto (comprimida en el navegador) y, si se puede, la ubicación. Desde el minuto 11 cuenta como tarde */
+        post: operations["marcarEntrada"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rrhh/asistencia/salida": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Marcar la salida. Si pasa la hora de salida, sugiere horas extra */
+        post: operations["marcarSalida"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rrhh/asistencia/{id}/foto": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** La foto de una entrada (la persona o Administración). Se borran a los 3 meses */
+        get: operations["fotoAsistencia"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rrhh/asistencia/equipo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Asistencia del equipo en un día: Administración ve a todos; un lead, a la gente de sus áreas */
+        get: operations["asistenciaEquipo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/panel/personas/{usuarioId}/enlace-acceso": {
         parameters: {
             query?: never;
@@ -7701,6 +7894,113 @@ export interface components {
             /** @description Los tableros de Proyectos con este cliente (16 nov: antes no salían) */
             tableros: components["schemas"]["TableroEmpresa"][];
             accesos: components["schemas"]["AccesoEmpresa"][];
+        };
+        /** @enum {string} */
+        TipoSolicitudRrhh: "HORAS_EXTRA" | "PERMISO" | "MEDICA" | "VACACIONES" | "CANJE" | "REMOTO" | "TARDANZA" | "OTRA";
+        SolicitudRrhh: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: uuid
+             * @description null = alguien que ya no está (historia de InooWork)
+             */
+            usuarioId: string | null;
+            persona: string;
+            tipo: components["schemas"]["TipoSolicitudRrhh"];
+            /** Format: date */
+            fecha: string;
+            /** Format: date */
+            fechaFin: string | null;
+            motivo: string;
+            horas: number;
+            horasAusencia: number;
+            /** @enum {string} */
+            estado: "PENDIENTE" | "APROBADA" | "RECHAZADA";
+            aprobadores: {
+                /** Format: uuid */
+                id: string;
+                nombre: string;
+            }[];
+            revisadoPor: {
+                /** Format: uuid */
+                id: string;
+                nombre: string;
+            } | null;
+            /** Format: date-time */
+            revisadoEn: string | null;
+            motivoRechazo: string | null;
+            adjunto: {
+                nombre: string;
+                /** @description Ruta de la API para abrirlo */
+                ruta: string;
+            } | null;
+            /** Format: date-time */
+            creadoEn: string;
+            puedeDecidir: boolean;
+        };
+        SaldoHoras: {
+            extra: number;
+            canjeadas: number;
+            ausencias: number;
+            /** @description Negativo = horas que debe */
+            neto: number;
+        };
+        MisSolicitudesRrhh: {
+            datos: components["schemas"]["SolicitudRrhh"][];
+            saldo: components["schemas"]["SaldoHoras"];
+        };
+        PorAprobarRrhh: {
+            datos: components["schemas"]["SolicitudRrhh"][];
+            /** @description Administración: ve todas, no solo las suyas */
+            todas: boolean;
+        };
+        Asistencia: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            fecha: string;
+            /** Format: date-time */
+            entrada: string | null;
+            /** Format: date-time */
+            salida: string | null;
+            horas: number;
+            /** @enum {string} */
+            estado: "A_TIEMPO" | "TARDE" | "JUSTIFICADO";
+            justificada: boolean;
+            justificacionTipo: string | null;
+            manual: boolean;
+            conFoto: boolean;
+        };
+        MiAsistencia: {
+            /** Format: date */
+            hoy: string;
+            abierta: components["schemas"]["Asistencia"] | null;
+            toleranciaMinutos: number;
+            horario: {
+                inicio: string;
+                fin: string;
+                conHorario: boolean;
+            };
+            datos: components["schemas"]["Asistencia"][];
+        };
+        SalidaMarcada: {
+            asistencia: components["schemas"]["Asistencia"];
+            /** @description > 0 si salió después de su hora: se ofrece la solicitud llenada */
+            horasExtraSugeridas: number;
+        };
+        AsistenciaEquipo: {
+            /** Format: date */
+            fecha: string;
+            toleranciaMinutos: number;
+            personas: {
+                /** Format: uuid */
+                usuarioId: string;
+                nombre: string;
+                area: string | null;
+                jornadas: components["schemas"]["Asistencia"][];
+                /** @description Vacaciones, descanso médico, remoto o permiso aprobado ese día */
+                ausencia: components["schemas"]["TipoSolicitudRrhh"] | null;
+            }[];
         };
         MiCuentaEquipo: {
             perfil: {
@@ -15396,6 +15696,296 @@ export interface operations {
             };
             403: components["responses"]["SinPermiso"];
             404: components["responses"]["NoEncontrado"];
+        };
+    };
+    aprobadoresRrhh: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        datos: {
+                            /** Format: uuid */
+                            id: string;
+                            nombre: string;
+                            cargo: string | null;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    misSolicitudesRrhh: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MisSolicitudesRrhh"];
+                };
+            };
+        };
+    };
+    crearSolicitudRrhh: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    tipo: components["schemas"]["TipoSolicitudRrhh"];
+                    /** Format: date */
+                    fecha: string;
+                    /**
+                     * Format: date
+                     * @description Solo vacaciones
+                     */
+                    fechaFin?: string | null;
+                    motivo: string;
+                    /** @description Horas extra o a canjear */
+                    horas?: number;
+                    /** @description Permiso, otro motivo o entrada tardía: horas que no estuviste */
+                    horasAusencia?: number;
+                    aprobadores: string[];
+                    adjuntoNombre?: string | null;
+                    /** @description Enlace https o archivo embebido (PDF o imagen, hasta 3 MB) */
+                    adjuntoUrl?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Creada */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SolicitudRrhh"];
+                };
+            };
+            422: components["responses"]["Validacion"];
+        };
+    };
+    porAprobarRrhh: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PorAprobarRrhh"];
+                };
+            };
+        };
+    };
+    adjuntoSolicitudRrhh: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El archivo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lleva al enlace */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NoEncontrado"];
+        };
+    };
+    decidirSolicitudRrhh: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    aprobar: boolean;
+                    /** @description Obligatorio al rechazar */
+                    motivo?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SolicitudRrhh"];
+                };
+            };
+            403: components["responses"]["SinPermiso"];
+            404: components["responses"]["NoEncontrado"];
+            409: components["responses"]["Conflicto"];
+        };
+    };
+    miAsistencia: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MiAsistencia"];
+                };
+            };
+        };
+    };
+    marcarEntrada: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description data:image/webp|jpeg|png;base64,… (hasta ~300 KB) */
+                    foto: string;
+                    ubicacion?: {
+                        lat?: number;
+                        lng?: number;
+                    } | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Marcada */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Asistencia"];
+                };
+            };
+            409: components["responses"]["Conflicto"];
+            422: components["responses"]["Validacion"];
+        };
+    };
+    marcarSalida: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalidaMarcada"];
+                };
+            };
+            409: components["responses"]["Conflicto"];
+        };
+    };
+    fotoAsistencia: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description La imagen */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NoEncontrado"];
+        };
+    };
+    asistenciaEquipo: {
+        parameters: {
+            query?: {
+                /** @description Por defecto, hoy en Lima */
+                fecha?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AsistenciaEquipo"];
+                };
+            };
+            403: components["responses"]["SinPermiso"];
         };
     };
     enlaceAccesoPersona: {

@@ -10,6 +10,7 @@ import { api, Enlace, fCorta, useConsulta, useNavegacion, type S } from "../base
 import { NOMBRE_AREA } from "../dominio/ia-equipo";
 import { Barra, Cabecera, Cargando, ErrorCarga, Estructura, Etiqueta, verNovedades } from "../componentes";
 import { TITULO_PROYECTO_NUEVO } from "../dominio/novedades";
+import { TarjetaAsistencia } from "./rrhh";
 
 const TONO: Record<S<"KpiProyecto">["nivel"], "verde" | "ambar" | "rojo"> = { OK: "verde", ALERTA: "ambar", CRITICO: "rojo" };
 const COLUMNA: Record<S<"ColumnaProyecto">, string> = {
@@ -81,6 +82,8 @@ function MiPanel() {
         bajada={quien ? "Sus tareas, sus proyectos y cómo van." : "Tus tareas, tus proyectos y cómo van."}
         accion={quien ? <Enlace a={`/equipo/calendario?usuarioId=${quien}`} className="boton"><LuCalendarDays size={16} /> Su calendario</Enlace> : undefined}
       />
+      {/* 5 dic (fusión con InooWork): marcar entrada y salida desde aquí. */}
+      {!quien && <TarjetaAsistencia />}
       {/* 23 nov (auditoría Impeccable): las cifras van en una línea, no en cuatro tarjetas iguales. */}
       <p className="resumen-linea">
         <span><strong>{r.tareasAbiertas}</strong> {r.tareasAbiertas === 1 ? "tarea abierta" : "tareas abiertas"}{r.tareasVencidas > 0 && <span className="texto-alerta"> ({r.tareasVencidas} vencida{r.tareasVencidas === 1 ? "" : "s"})</span>}</span>

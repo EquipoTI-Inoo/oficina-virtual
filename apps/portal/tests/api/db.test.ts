@@ -5,6 +5,8 @@
  */
 import assert from "node:assert/strict";
 import { createHmac, randomBytes } from "node:crypto";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import bcrypt from "bcryptjs";
 import { hashClave } from "../../src/servidor/claves";
 import { readFileSync } from "node:fs";
@@ -46,6 +48,7 @@ import { pruebasCalendarioEquipo } from "./flujo-calendario-equipo";
 import { pruebasAccesos } from "./flujo-accesos";
 import { pruebasSolicitudesAcceso } from "./flujo-solicitudes-acceso";
 import { pruebasPersonas } from "./flujo-personas";
+import { pruebasRrhh } from "./flujo-rrhh";
 import { pruebasTranscripciones } from "./flujo-transcripciones";
 import { pruebasTableros } from "./flujo-tableros";
 import { pruebasMonday } from "./flujo-monday";
@@ -60,6 +63,8 @@ import { BORRADOR, CASA_OLIVA, crearLlamar, DIEGO, MARTIN_LECTOR, NATIVA, prueba
 
 // La sincronización automática se prueba aparte: aquí no debe dispararse sola.
 process.env.INOOWORK_SYNC_MINUTOS = "0";
+// Fotos de asistencia (fusión, 5 dic): a una carpeta temporal, no a /app/datos.
+process.env.ASISTENCIA_FOTOS_DIR = join(tmpdir(), "inoo-asistencia-pruebas");
 const sql = (ruta: string) => readFileSync(new URL(`../../../../database/${ruta}`, import.meta.url), "utf8");
 const db = new PGlite({ extensions: { pgcrypto, citext } });
 const SEMILLAS = `${sql("semillas/0001_casa_oliva.sql")}\n${sql("semillas/0002_integraciones_demo.sql")}`;
@@ -159,6 +164,7 @@ before(async () => {
   await db.exec(sql("migraciones/0078_cliente_dominio.sql"));
   await db.exec(sql("migraciones/0079_videos_drive_grandes.sql"));
   await db.exec(sql("migraciones/0080_proyectos_en_portal.sql"));
+  await db.exec(sql("migraciones/0081_rrhh.sql"));
   // Todo lo que no es catálogo cargado por el esquema se vacía y se vuelve a sembrar en cada prueba.
   const { rows } = await db.query<{ t: string }>(
     "SELECT string_agg(format('%I', tablename), ', ') AS t FROM pg_tables WHERE schemaname = 'public' AND tablename NOT IN ('conector_catalogo', 'servicio', 'transicion_pieza', 'tarifa_modelo', 'plantilla_proyecto', 'etapa_plantilla', 'plantilla_requerimiento')",
@@ -218,6 +224,7 @@ pruebasCalendarioEquipo("Postgres", (req) => manejarSolicitudDb(req), reiniciar)
 pruebasAccesos("Postgres", (req) => manejarSolicitudDb(req), reiniciar);
 pruebasSolicitudesAcceso("Postgres", (req) => manejarSolicitudDb(req), reiniciar);
 pruebasPersonas("Postgres", (req) => manejarSolicitudDb(req), reiniciar);
+pruebasRrhh("Postgres", (req) => manejarSolicitudDb(req), reiniciar);
 pruebasTranscripciones("Postgres", (req) => manejarSolicitudDb(req), reiniciar);
 pruebasTableros("Postgres", (req) => manejarSolicitudDb(req), reiniciar);
 pruebasMonday("Postgres", (req) => manejarSolicitudDb(req), reiniciar);

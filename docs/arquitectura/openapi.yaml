@@ -3536,6 +3536,203 @@ paths:
         '403': { $ref: '#/components/responses/SinPermiso' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
 
+  /rrhh/aprobadores:
+    get:
+      tags: [RRHH]
+      operationId: aprobadoresRrhh
+      summary: 'Fusión (5 dic): quiénes pueden aprobar solicitudes (leads, nivel ADMIN y super usuarios)'
+      x-roles: [EQUIPO]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [datos]
+                properties:
+                  datos:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, nombre, cargo]
+                      properties:
+                        id: { type: string, format: uuid }
+                        nombre: { type: string }
+                        cargo: { type: [string, 'null'] }
+  /rrhh/solicitudes/mias:
+    get:
+      tags: [RRHH]
+      operationId: misSolicitudesRrhh
+      summary: 'Mis solicitudes (horas extra, permisos, vacaciones…) y mi saldo de horas'
+      x-roles: [EQUIPO]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MisSolicitudesRrhh' }
+  /rrhh/solicitudes:
+    post:
+      tags: [RRHH]
+      operationId: crearSolicitudRrhh
+      summary: 'Pedir algo a RRHH. Les llega un aviso a los aprobadores elegidos'
+      x-roles: [EQUIPO]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tipo, fecha, motivo, aprobadores]
+              properties:
+                tipo: { $ref: '#/components/schemas/TipoSolicitudRrhh' }
+                fecha: { type: string, format: date }
+                fechaFin: { type: [string, 'null'], format: date, description: 'Solo vacaciones' }
+                motivo: { type: string, maxLength: 2000 }
+                horas: { type: number, description: 'Horas extra o a canjear' }
+                horasAusencia: { type: number, description: 'Permiso, otro motivo o entrada tardía: horas que no estuviste' }
+                aprobadores: { type: array, items: { type: string, format: uuid }, minItems: 1, maxItems: 10 }
+                adjuntoNombre: { type: [string, 'null'] }
+                adjuntoUrl: { type: [string, 'null'], description: 'Enlace https o archivo embebido (PDF o imagen, hasta 3 MB)' }
+      responses:
+        '201':
+          description: Creada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SolicitudRrhh' }
+        '422': { $ref: '#/components/responses/Validacion' }
+  /rrhh/solicitudes/por-aprobar:
+    get:
+      tags: [RRHH]
+      operationId: porAprobarRrhh
+      summary: 'Las solicitudes que me pidieron aprobar (Administración: todas). Primero las pendientes'
+      x-roles: [EQUIPO]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PorAprobarRrhh' }
+  /rrhh/solicitudes/{id}/adjunto:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [RRHH]
+      operationId: adjuntoSolicitudRrhh
+      summary: 'El archivo de una solicitud (quien la pidió o quien la decide)'
+      x-roles: [EQUIPO]
+      responses:
+        '200': { description: El archivo }
+        '302': { description: Lleva al enlace }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+  /rrhh/solicitudes/{id}/decision:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [RRHH]
+      operationId: decidirSolicitudRrhh
+      summary: 'Aprobar o rechazar (con motivo). Al aprobar, el día queda justificado en la asistencia, como en InooWork'
+      x-roles: [EQUIPO]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [aprobar]
+              properties:
+                aprobar: { type: boolean }
+                motivo: { type: string, description: 'Obligatorio al rechazar' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SolicitudRrhh' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+  /rrhh/asistencia/mia:
+    get:
+      tags: [RRHH]
+      operationId: miAsistencia
+      summary: 'Mi asistencia: la jornada abierta de hoy, mi horario y los últimos 30 días'
+      x-roles: [EQUIPO]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MiAsistencia' }
+  /rrhh/asistencia/entrada:
+    post:
+      tags: [RRHH]
+      operationId: marcarEntrada
+      summary: 'Marcar la entrada con foto (comprimida en el navegador) y, si se puede, la ubicación. Desde el minuto 11 cuenta como tarde'
+      x-roles: [EQUIPO]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [foto]
+              properties:
+                foto: { type: string, description: 'data:image/webp|jpeg|png;base64,… (hasta ~300 KB)' }
+                ubicacion:
+                  type: [object, 'null']
+                  properties:
+                    lat: { type: number }
+                    lng: { type: number }
+      responses:
+        '201':
+          description: Marcada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Asistencia' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '422': { $ref: '#/components/responses/Validacion' }
+  /rrhh/asistencia/salida:
+    post:
+      tags: [RRHH]
+      operationId: marcarSalida
+      summary: 'Marcar la salida. Si pasa la hora de salida, sugiere horas extra'
+      x-roles: [EQUIPO]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SalidaMarcada' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+  /rrhh/asistencia/{id}/foto:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [RRHH]
+      operationId: fotoAsistencia
+      summary: 'La foto de una entrada (la persona o Administración). Se borran a los 3 meses'
+      x-roles: [EQUIPO]
+      responses:
+        '200': { description: La imagen }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+  /rrhh/asistencia/equipo:
+    get:
+      tags: [RRHH]
+      operationId: asistenciaEquipo
+      summary: 'Asistencia del equipo en un día: Administración ve a todos; un lead, a la gente de sus áreas'
+      x-roles: [EQUIPO]
+      parameters:
+        - { name: fecha, in: query, schema: { type: string, format: date }, description: 'Por defecto, hoy en Lima' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AsistenciaEquipo' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+
   /panel/personas/{usuarioId}/enlace-acceso:
     parameters:
       - { name: usuarioId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -9560,6 +9757,105 @@ components:
         tableros: { type: array, items: { $ref: '#/components/schemas/TableroEmpresa' }, description: 'Los tableros de Proyectos con este cliente (16 nov: antes no salían)' }
         accesos: { type: array, items: { $ref: '#/components/schemas/AccesoEmpresa' } }
 
+    TipoSolicitudRrhh: { type: string, enum: [HORAS_EXTRA, PERMISO, MEDICA, VACACIONES, CANJE, REMOTO, TARDANZA, OTRA] }
+    SolicitudRrhh:
+      type: object
+      required: [id, usuarioId, persona, tipo, fecha, fechaFin, motivo, horas, horasAusencia, estado, aprobadores, revisadoPor, revisadoEn, motivoRechazo, adjunto, creadoEn, puedeDecidir]
+      properties:
+        id: { type: string, format: uuid }
+        usuarioId: { type: [string, 'null'], format: uuid, description: 'null = alguien que ya no está (historia de InooWork)' }
+        persona: { type: string }
+        tipo: { $ref: '#/components/schemas/TipoSolicitudRrhh' }
+        fecha: { type: string, format: date }
+        fechaFin: { type: [string, 'null'], format: date }
+        motivo: { type: string }
+        horas: { type: number }
+        horasAusencia: { type: number }
+        estado: { type: string, enum: [PENDIENTE, APROBADA, RECHAZADA] }
+        aprobadores:
+          type: array
+          items: { type: object, required: [id, nombre], properties: { id: { type: string, format: uuid }, nombre: { type: string } } }
+        revisadoPor:
+          type: [object, 'null']
+          required: [id, nombre]
+          properties: { id: { type: string, format: uuid }, nombre: { type: string } }
+        revisadoEn: { type: [string, 'null'], format: date-time }
+        motivoRechazo: { type: [string, 'null'] }
+        adjunto:
+          type: [object, 'null']
+          required: [nombre, ruta]
+          properties: { nombre: { type: string }, ruta: { type: string, description: 'Ruta de la API para abrirlo' } }
+        creadoEn: { type: string, format: date-time }
+        puedeDecidir: { type: boolean }
+    SaldoHoras:
+      type: object
+      required: [extra, canjeadas, ausencias, neto]
+      properties:
+        extra: { type: number }
+        canjeadas: { type: number }
+        ausencias: { type: number }
+        neto: { type: number, description: 'Negativo = horas que debe' }
+    MisSolicitudesRrhh:
+      type: object
+      required: [datos, saldo]
+      properties:
+        datos: { type: array, items: { $ref: '#/components/schemas/SolicitudRrhh' } }
+        saldo: { $ref: '#/components/schemas/SaldoHoras' }
+    PorAprobarRrhh:
+      type: object
+      required: [datos, todas]
+      properties:
+        datos: { type: array, items: { $ref: '#/components/schemas/SolicitudRrhh' } }
+        todas: { type: boolean, description: 'Administración: ve todas, no solo las suyas' }
+    Asistencia:
+      type: object
+      required: [id, fecha, entrada, salida, horas, estado, justificada, justificacionTipo, manual, conFoto]
+      properties:
+        id: { type: string, format: uuid }
+        fecha: { type: string, format: date }
+        entrada: { type: [string, 'null'], format: date-time }
+        salida: { type: [string, 'null'], format: date-time }
+        horas: { type: number }
+        estado: { type: string, enum: [A_TIEMPO, TARDE, JUSTIFICADO] }
+        justificada: { type: boolean }
+        justificacionTipo: { type: [string, 'null'] }
+        manual: { type: boolean }
+        conFoto: { type: boolean }
+    MiAsistencia:
+      type: object
+      required: [hoy, abierta, toleranciaMinutos, horario, datos]
+      properties:
+        hoy: { type: string, format: date }
+        abierta: { oneOf: [{ $ref: '#/components/schemas/Asistencia' }, { type: 'null' }] }
+        toleranciaMinutos: { type: integer }
+        horario:
+          type: object
+          required: [inicio, fin, conHorario]
+          properties: { inicio: { type: string }, fin: { type: string }, conHorario: { type: boolean } }
+        datos: { type: array, items: { $ref: '#/components/schemas/Asistencia' } }
+    SalidaMarcada:
+      type: object
+      required: [asistencia, horasExtraSugeridas]
+      properties:
+        asistencia: { $ref: '#/components/schemas/Asistencia' }
+        horasExtraSugeridas: { type: number, description: '> 0 si salió después de su hora: se ofrece la solicitud llenada' }
+    AsistenciaEquipo:
+      type: object
+      required: [fecha, toleranciaMinutos, personas]
+      properties:
+        fecha: { type: string, format: date }
+        toleranciaMinutos: { type: integer }
+        personas:
+          type: array
+          items:
+            type: object
+            required: [usuarioId, nombre, area, jornadas, ausencia]
+            properties:
+              usuarioId: { type: string, format: uuid }
+              nombre: { type: string }
+              area: { type: [string, 'null'] }
+              jornadas: { type: array, items: { $ref: '#/components/schemas/Asistencia' } }
+              ausencia: { oneOf: [{ $ref: '#/components/schemas/TipoSolicitudRrhh' }, { type: 'null' }], description: 'Vacaciones, descanso médico, remoto o permiso aprobado ese día' }
     MiCuentaEquipo:
       type: object
       required: [perfil, accesos, proyectosACargo, jarvis, claveEnPortal, cambiarClaveUrl, sesionesCerradasEn]
