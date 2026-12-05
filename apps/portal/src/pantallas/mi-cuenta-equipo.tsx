@@ -5,6 +5,7 @@
  * Jarvis este mes y cerrar la sesión en los demás dispositivos.
  */
 import { SeccionDosPasos } from "./dos-pasos";
+import { CambiarClave } from "./cuenta";
 import { useEffect, useState, type ReactNode } from "react";
 import { LuBell, LuBot, LuBuilding2, LuExternalLink, LuKeyRound, LuLogOut, LuPlug, LuUserRound } from "react-icons/lu";
 import { actualizarSesion, api, Enlace, fDiaHora, type ProblemaApi, useConsulta, type S } from "../base";
@@ -40,7 +41,7 @@ function MiCuenta() {
   const p = d.perfil;
   return (
     <>
-      <Cabecera titulo="Mi cuenta" bajada="Tus datos, tus accesos y tu sesión. Los datos personales y la contraseña se cambian en InooWork." />
+      <Cabecera titulo="Mi cuenta" bajada={d.claveEnPortal ? "Tus datos, tus accesos y tu sesión." : "Tus datos, tus accesos y tu sesión. Los datos personales y la contraseña se cambian en InooWork."} />
       <div style={{ display: "grid", gap: 18, gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))" }}>
         <Tarjeta titulo="Perfil" icono={<LuUserRound size={18} />}>
           <div className="fila" style={{ gap: 14 }}>
@@ -92,8 +93,12 @@ function MiCuenta() {
         </Tarjeta>
 
         <Tarjeta titulo="Contraseña y sesiones" icono={<LuKeyRound size={18} />}>
-          <p className="texto-sm">Entras con tu usuario de InooWork: la contraseña es la misma y se cambia allá.</p>
-          {d.cambiarClaveUrl ? (
+          {d.claveEnPortal ? (
+            <p className="texto-sm">Entras con tu correo o tu usuario de siempre. Cambia tu contraseña aquí abajo.</p>
+          ) : (
+            <p className="texto-sm">Entras con tu usuario de InooWork: la contraseña es la misma y se cambia allá.</p>
+          )}
+          {d.claveEnPortal ? null : d.cambiarClaveUrl ? (
             <a href={d.cambiarClaveUrl} target="_blank" rel="noreferrer" className="boton boton--chico" style={{ justifySelf: "start" }}>
               <LuExternalLink size={14} /> Cambiar contraseña en InooWork
             </a>
@@ -103,6 +108,7 @@ function MiCuenta() {
           <CerrarSesiones ultima={d.sesionesCerradasEn} alCerrar={() => void recargar()} />
         </Tarjeta>
 
+        {d.claveEnPortal && <CambiarClave />}
         <SeccionDosPasos />
         <JarvisDesdeChrome />
         <ConectarUnaIa />

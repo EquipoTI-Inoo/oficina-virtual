@@ -48,7 +48,7 @@ import { ErrorApi, problema, traducirErrorDb } from "./errores";
 import { aniversarioHoy, diasNoLaborables, enHorarioDeAtencion, siguienteApertura } from "../dominio/calendario";
 import { aliasDeCorreo, areaDeDepartamento, cambiosDesdeEmpleado, correosRepetidos, errorReportaA, textoAreasLideradas, correoValido as correoValidoPersona, ROL_DEL_AREA, ROL_SIN_AREA, validarNuevaPersona, validarPersonaEquipo, departamentoDe, type CambioPersona } from "../dominio/personas-equipo";
 import { enviadorSmtp } from "./correo-smtp";
-import { hashClave, hashToken, nuevoToken as nuevoTokenEnlace, verificarClave } from "./claves";
+import { esBcrypt, hashClave, hashToken, nuevoToken as nuevoTokenEnlace, verificarClave } from "./claves";
 import { DIAS_ENLACE_ACCESO, errorClaveNueva, HORAS_ENLACE_RESTABLECER, rutaCrearClave } from "../dominio/claves";
 import { fotoDeEmpleado, inooworkConectado, leerEmpleados, sincronizarPersona } from "./inoowork";
 import { descifrarConLlaveCruda, validarAccesoBoveda, validarBovedaGuardada } from "../dominio/boveda-cripto";
@@ -80,7 +80,7 @@ import { tablerosDelPanel } from "../dominio/tableros";
 import { buscar, textoBusqueda, type Candidato } from "../dominio/busqueda";
 import { bloqueadoEnPruebas, descripcionPrueba, EMPLEADO_DE_PRUEBA, MENSAJE_PRUEBAS, permitidoACuentaPruebas } from "../dominio/pruebas";
 import { MAX_PENDIENTES_JARVIS, resumenAccionJarvis, rutaDeAccionJarvis, validarAccionJarvis, type DatosAccion, type TipoAccionJarvis } from "../dominio/acciones-jarvis";
-import { anotarFallido, firmarSesion, ingresoConInooWork, leerPaseInooWork, olvidarFallidos, revisarIntentos, validarEnInooWork } from "./sesion-inoowork";
+import { anotarFallido, firmarSesion, ingresoConInooWork, ingresoEquipoEnPortal, leerPaseInooWork, olvidarFallidos, revisarIntentos, validarEnInooWork } from "./sesion-inoowork";
 import * as DP from "./dos-pasos";
 import { itemsDesdeTexto, resumirTablero } from "./ia-tableros";
 import { resumenParaCliente, TOPE_RESUMENES_MES, type DatosResumen } from "./resumen-cliente";
@@ -622,7 +622,8 @@ ruta("GET", "/me/notificaciones", async (ctx) => {
 
 // El cliente cambia su contraseña. Las demás sesiones abiertas dejan de valer; esta sigue con un token nuevo.
 ruta("POST", "/me/clave", async (ctx, _p, _q, cuerpo) => {
-  if ((ctx.u.tipo !== "CLIENTE" && ctx.u.tipo !== "INVITADO") || ctx.enNombreDe || process.env.AUTH_MODO !== "portal") throw new ErrorApi(409, "NO_DISPONIBLE", "Esta cuenta cambia su contraseña en InooWork");
+  const conClave = ctx.u.tipo === "CLIENTE" || ctx.u.tipo === "INVITADO" || (ctx.u.tipo === "EQUIPO" && ingresoEquipoEnPortal() && !ctx.esServicio && !ctx.u.jarvis);
+  if (!conClave || ctx.enNombreDe || process.env.AUTH_MODO !== "portal") throw new ErrorApi(409, "NO_DISPONIBLE", "Esta cuenta cambia su contraseña en InooWork");
   const b = (await cuerpo()) as { actual?: unknown; nueva?: unknown };
   revisarIntentos(`clave:${ctx.u.usuarioId}`);
   const f = (await ctx.c.query<{ clave_hash: string | null }>("SELECT clave_hash FROM usuario WHERE id = $1", [ctx.u.usuarioId])).rows[0];
@@ -2612,7 +2613,7 @@ const correoEnUso = async (ctx: Ctx, correo: string, salvo: string | null = null
 ruta("GET", "/panel/personas", async (ctx) => {
   exigirPermiso(ctx, "GESTIONAR_EQUIPO");
   const { rows } = await ctx.c.query<FilaFichaPersona>(`SELECT ${COLUMNAS_FICHA_PERSONA} FROM usuario WHERE tipo = 'EQUIPO' ORDER BY activo DESC, nombre`);
-  return { datos: rows.map(fichaPersonaVista), inooworkConectado: inooworkConectado() };
+  return { datos: rows.map(fichaPersonaVista), inooworkConectado: inooworkConectado(), claveEnPortal: ingresoEquipoEnPortal() };
 });
 
 ruta("GET", "/panel/personas/:id/cambios-acceso", async (ctx, p) => {
@@ -2652,6 +2653,23 @@ ruta("POST", "/panel/personas/:id/inoowork", async (ctx, p) => {
   const u = (await ctx.c.query<FilaFichaPersona>(`SELECT ${COLUMNAS_FICHA_PERSONA} FROM usuario WHERE id = $1 AND tipo = 'EQUIPO'`, [p.id])).rows[0];
   if (!u) throw new ErrorApi(404, "NO_ENCONTRADO", "No encontramos a esa persona del equipo");
   return fichaPersonaVista(await enviarAInooWorkDb(ctx, u, true));
+});
+
+/**
+ * Fusión (5 dic): enlace de un solo uso para que alguien del equipo cree o restablezca su contraseña del portal
+ * (AUTH_EQUIPO=portal). La cuenta de un super usuario o de un ADMIN solo la toca un super usuario.
+ */
+ruta("POST", "/panel/personas/:id/enlace-acceso", async (ctx, p) => {
+  exigirPermiso(ctx, "GESTIONAR_EQUIPO");
+  if (!ingresoEquipoEnPortal()) throw new ErrorApi(409, "CLAVE_EN_INOOWORK", "La contraseña del equipo se cambia en InooWork");
+  const u = esUuid(p.id) ? (await ctx.c.query<FilaFichaPersona>(`SELECT ${COLUMNAS_FICHA_PERSONA} FROM usuario WHERE id = $1 AND tipo = 'EQUIPO'`, [p.id])).rows[0] : undefined;
+  if (!u) throw new ErrorApi(404, "NO_ENCONTRADO", "No encontramos a esa persona del equipo");
+  if (!u.activo) throw new ErrorApi(409, "DESACTIVADA", "Esa persona está desactivada");
+  if (nivelDe(accesoDeFila(u)) === "ADMIN" && !ctx.u.esSuperUsuario) throw new ErrorApi(403, "SIN_PERMISO", "La contraseña de un ADMIN o de un super usuario solo la restablece un super usuario");
+  const token = nuevoTokenEnlace();
+  const expira = new Date(Date.now() + DIAS_ENLACE_ACCESO * 86_400_000);
+  await ctx.c.query("INSERT INTO enlace_clave (usuario_id, token_hash, creado_por, expira_en) VALUES ($1, $2, $3, $4)", [u.id, hashToken(token), ctx.u.usuarioId, expira]);
+  return { ruta: rutaCrearClave(token), expiraEn: expira.toISOString() };
 });
 
 /** Personas que llegan de InooWork (n8n o webhook): se aplican sin reenviarlas, así no hay bucles. */
@@ -2949,7 +2967,9 @@ ruta("GET", "/me/cuenta", async (ctx) => {
     },
     accesos, proyectosACargo: aCargo,
     jarvis: { gastoMesUsd: Math.round(Number(j.gasto ?? 0) * 100) / 100, mensajesMes: j.n, area: u.area },
-    cambiarClaveUrl: base ? `${base}/` : null,
+    // Fusión (5 dic): con el ingreso propio del equipo, la contraseña se cambia en el portal.
+    claveEnPortal: ingresoEquipoEnPortal() && process.env.AUTH_MODO === "portal",
+    cambiarClaveUrl: ingresoEquipoEnPortal() ? null : base ? `${base}/` : null,
     sesionesCerradasEn: iso(u.sesiones_desde),
   } satisfies S<"MiCuentaEquipo">;
 });
@@ -9270,6 +9290,49 @@ async function ingresarConInooWork(req: Request): Promise<Response | null> {
   return conDosPasos(id, req, async () => sesionEquipo(id));
 }
 
+/**
+ * Fusión (5 dic), AUTH_EQUIPO=portal: el equipo entra con su correo o su usuario de InooWork y la contraseña guardada en
+ * el portal. La que vino de InooWork (bcrypt) se vuelve a guardar con scrypt al entrar. Si no cuadra y InooWork sigue
+ * conectado (semana en paralelo), se le pregunta a InooWork; si acepta, esa contraseña queda en el portal.
+ * Devuelve null si no es alguien del equipo (sigue el ingreso de los clientes).
+ */
+async function ingresarEquipoPortal(req: Request): Promise<Response | null> {
+  let b: { email?: unknown; clave?: unknown } = {};
+  try {
+    b = (await req.clone().json()) as typeof b;
+  } catch {
+    return null;
+  }
+  const quien = typeof b.email === "string" ? b.email.trim() : "";
+  const clave = typeof b.clave === "string" ? b.clave : "";
+  if (!quien || !clave) return null;
+  const db = await baseDatos();
+  // usuario no tiene RLS (igual que en autenticar).
+  const u = (await db.transaccion((c) => c.query<{ id: string; clave_hash: string | null; inoowork_usuario: string | null }>(
+    `SELECT id, clave_hash, inoowork_usuario FROM usuario WHERE tipo = 'EQUIPO' AND activo AND NOT es_prueba
+       AND (lower(email::text) = lower($1) OR lower(inoowork_usuario) = lower($1)) ORDER BY (lower(email::text) = lower($1)) DESC LIMIT 1`, [quien]))).rows[0];
+  if (!u) return null;
+  const llave = `equipo:${u.id}`;
+  revisarIntentos(llave);
+  let ok = await verificarClave(clave, u.clave_hash);
+  let guardar = ok && esBcrypt(u.clave_hash);
+  if (!ok && inooworkConectado()) {
+    const r = await validarEnInooWork(u.inoowork_usuario || quien, clave).catch(() => null);
+    ok = !!r;
+    guardar = ok;
+  }
+  if (!ok) {
+    anotarFallido(llave);
+    throw new ErrorApi(401, "CREDENCIALES_INVALIDAS", "Usuario o contraseña incorrectos");
+  }
+  olvidarFallidos(llave);
+  if (guardar) {
+    const hash = await hashClave(clave);
+    await db.transaccion((c) => c.query("UPDATE usuario SET clave_hash = $2 WHERE id = $1", [u.id, hash]));
+  }
+  return conDosPasos(u.id, req, async () => sesionEquipo(u.id));
+}
+
 const sesionEquipo = (id: string) => {
   const s = firmarSesion(id);
   return Response.json({ token: s.token, refreshToken: null, expiraEn: s.expiraEn, tipo: "EQUIPO", clienteId: null });
@@ -9416,7 +9479,9 @@ async function sesionPortal(camino: string, req: Request): Promise<Response> {
   const db = await baseDatos();
   // usuario y enlace_clave se leen antes de activar una sesión restringida, igual que en autenticar.
   // 17 nov: los invitados de afuera entran igual que los clientes, con su correo y su contraseña.
-  const cliente = (c: Consultor) => c.query<{ id: string; nombre: string; clave_hash: string | null }>("SELECT id, nombre, clave_hash FROM usuario WHERE lower(email::text) = $1 AND activo AND tipo IN ('CLIENTE', 'INVITADO')", [email]);
+  // Fusión (5 dic): con AUTH_EQUIPO=portal el equipo también pide y crea su contraseña aquí.
+  const tipos = ingresoEquipoEnPortal() ? ["CLIENTE", "INVITADO", "EQUIPO"] : ["CLIENTE", "INVITADO"];
+  const cliente = (c: Consultor) => c.query<{ id: string; nombre: string; clave_hash: string | null }>("SELECT id, nombre, clave_hash FROM usuario WHERE lower(email::text) = $1 AND activo AND tipo::text = ANY($2)", [email, tipos]);
   switch (camino) {
     case "/sesion/ingresar": {
       const clave = typeof b.clave === "string" ? b.clave : "";
@@ -9448,17 +9513,18 @@ async function sesionPortal(camino: string, req: Request): Promise<Response> {
       const hash = await hashClave(b.clave as string);
       // 16 nov: con 2FA activo, crear o restablecer la contraseña no salta el código.
       const usuarioId = await db.transaccion(async (c) => {
-        const e = (await c.query<{ id: string; usuario_id: string }>(
-          `SELECT e.id, e.usuario_id FROM enlace_clave e JOIN usuario u ON u.id = e.usuario_id AND u.activo AND u.tipo IN ('CLIENTE', 'INVITADO')
-           WHERE e.token_hash = $1 AND e.usado_en IS NULL AND e.expira_en > now() FOR UPDATE OF e`, [hashToken(t("token"))],
+        const e = (await c.query<{ id: string; usuario_id: string; tipo: string }>(
+          `SELECT e.id, e.usuario_id, u.tipo::text AS tipo FROM enlace_clave e JOIN usuario u ON u.id = e.usuario_id AND u.activo AND u.tipo::text = ANY($2)
+           WHERE e.token_hash = $1 AND e.usado_en IS NULL AND e.expira_en > now() FOR UPDATE OF e`, [hashToken(t("token")), tipos],
         )).rows[0];
         if (!e) throw new ErrorApi(422, "VALIDACION", "Revisa los campos marcados", undefined, [{ campo: "token", mensaje: "Este enlace ya se usó o venció. Pídele uno nuevo a tu equipo Inoo." }]);
         await c.query("UPDATE usuario SET clave_hash = $2, sesiones_desde = now() WHERE id = $1", [e.usuario_id, hash]);
         // Un enlace que se usa invalida los demás de esa persona.
         await c.query("UPDATE enlace_clave SET usado_en = now() WHERE usuario_id = $1 AND usado_en IS NULL", [e.usuario_id]);
-        return e.usuario_id;
+        return { id: e.usuario_id, equipo: e.tipo === "EQUIPO" };
       });
-      return conDosPasos(usuarioId, req, () => db.transaccion((c) => iniciarSesionCliente(c, usuarioId)));
+      if (usuarioId.equipo) return conDosPasos(usuarioId.id, req, async () => sesionEquipo(usuarioId.id));
+      return conDosPasos(usuarioId.id, req, () => db.transaccion((c) => iniciarSesionCliente(c, usuarioId.id)));
     }
     default:
       throw new ErrorApi(409, "SOLO_COGNITO", "Disponible solo con Cognito");
@@ -9507,6 +9573,10 @@ async function sesion(camino: string, req: Request): Promise<Response> {
   try {
     if (camino === "/sesion/ingresar" && ingresoConInooWork()) {
       const r = await ingresarConInooWork(req);
+      if (r) return r;
+    }
+    if (camino === "/sesion/ingresar" && ingresoEquipoEnPortal()) {
+      const r = await ingresarEquipoPortal(req);
       if (r) return r;
     }
     if (camino === "/sesion/desde-inoowork") return await ingresarConPase(req);

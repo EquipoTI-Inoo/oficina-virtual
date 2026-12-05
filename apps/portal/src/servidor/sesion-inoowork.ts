@@ -16,6 +16,11 @@ export const HORAS_SESION = 7 * 24;
 const PREFIJO = "iw.";
 
 export const ingresoConInooWork = () => env("AUTH_EQUIPO") === "inoowork" && !!env("INOOWORK_URL");
+/**
+ * Fusión (5 dic): AUTH_EQUIPO=portal. El equipo entra con la contraseña guardada en el portal (copiada de InooWork);
+ * si no cuadra y INOOWORK_URL sigue puesta (semana en paralelo), se le pregunta a InooWork como plan B.
+ */
+export const ingresoEquipoEnPortal = () => env("AUTH_EQUIPO") === "portal";
 
 function secreto() {
   const s = env("SESION_SECRETO");

@@ -7,7 +7,7 @@
  *  · «Organigrama» (todo el equipo): quién reporta a quién.
  */
 import { useState } from "react";
-import { LuFlaskConical, LuNetwork, LuPencil, LuRefreshCw, LuUserPlus } from "react-icons/lu";
+import { LuFlaskConical, LuKeyRound, LuNetwork, LuPencil, LuRefreshCw, LuUserPlus } from "react-icons/lu";
 import { api, Enlace, fCorta, ProblemaApi, useConsulta, type S } from "../base";
 import { Cabecera, Cargando, ErrorCarga, Estructura, Etiqueta, Modal, useAviso, usePortal, confirmar } from "../componentes";
 import { NIVELES, NOMBRE_NIVEL, NOMBRE_PERMISO, permisosDe, PERMISOS, type Nivel, type Permiso } from "../dominio/accesos";
@@ -31,7 +31,7 @@ export function PantallaPersonas() {
 }
 
 function Personas() {
-  const r = useConsulta<{ datos: Ficha[]; inooworkConectado: boolean }>("/panel/personas");
+  const r = useConsulta<{ datos: Ficha[]; inooworkConectado: boolean; claveEnPortal: boolean }>("/panel/personas");
   const [editando, setEditando] = useState<Ficha | "nueva" | null>(null);
   const [verInactivas, setVerInactivas] = useState(false);
   // 20 nov (Alonso): ver de un vistazo quién es super usuario y qué accesos tiene cada uno.
@@ -43,6 +43,7 @@ function Personas() {
   if (r.error) return <ErrorCarga error={r.error} reintentar={r.recargar} />;
   if (!r.datos) return <Cargando />;
   const todas = r.datos.datos;
+  const claveEnPortal = r.datos.claveEnPortal;
   const inactivas = todas.filter((p) => !p.activo).length;
   const lista = todas.filter((p) => (verInactivas || p.activo) && (filtroAcceso === "TODOS" || (filtroAcceso === "SUPER" ? p.esSuperUsuario : !p.esSuperUsuario && p.nivel === filtroAcceso)));
   const supers = todas.filter((p) => p.esSuperUsuario && p.activo);
@@ -74,6 +75,17 @@ function Personas() {
     const x = await api<Ficha>(`/panel/personas/${p.id}/inoowork`, { metodo: "POST" }).catch(() => null);
     avisar({ titulo: x && x.inoowork.estado !== "PENDIENTE" ? `${p.nombre} ya está en InooWork` : "InooWork sigue sin responder", texto: x?.inoowork.error ?? undefined });
     void r.recargar();
+  };
+
+  /** Fusión (5 dic): enlace de un solo uso para que la persona cree o restablezca su contraseña del portal. */
+  const enlaceClave = async (p: Ficha) => {
+    try {
+      const x = await api<{ ruta: string; expiraEn: string }>(`/panel/personas/${p.id}/enlace-acceso`, { metodo: "POST" });
+      await navigator.clipboard.writeText(`${window.location.origin}${x.ruta}`).catch(() => undefined);
+      avisar({ titulo: `Enlace de ${p.nombre} copiado`, texto: `Con él crea su contraseña. Sirve una sola vez y vence el ${fCorta(x.expiraEn)}. Pásaselo solo a esa persona.` });
+    } catch (e) {
+      avisar({ titulo: "No pudimos crear el enlace", texto: e instanceof ProblemaApi ? e.titulo : undefined, error: true });
+    }
   };
 
   /** pruebas@inoo.pe (6 nov): un enlace de un solo uso para ponerle o cambiarle la contraseña. */
@@ -174,6 +186,11 @@ function Personas() {
                           <button className="boton boton--chico" onClick={() => setEditando(p)} aria-label={`Editar a ${p.nombre}`}>
                             <LuPencil size={13} /> Editar
                           </button>
+                          {claveEnPortal && p.activo && (soySuper || p.nivel !== "ADMIN") && (
+                            <button className="boton boton--chico" onClick={() => void enlaceClave(p)} aria-label={`Enlace para que ${p.nombre} cree su contraseña`} title="Copia un enlace para que cree o restablezca su contraseña">
+                              <LuKeyRound size={13} /> Contraseña
+                            </button>
+                          )}
                           <button className="boton boton--chico" onClick={() => void activar(p, !p.activo)}>
                             {p.activo ? "Desactivar" : "Reactivar"}
                           </button>

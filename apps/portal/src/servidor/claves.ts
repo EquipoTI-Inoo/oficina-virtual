@@ -3,6 +3,7 @@
  * Del enlace solo se guarda el hash: el token completo existe en el enlace que recibe la persona.
  */
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import bcrypt from "bcryptjs";
 
 const N = 16384;
 const R = 8;
@@ -22,7 +23,14 @@ export async function hashClave(clave: string) {
 // Sin usuario o sin contraseña se hace el mismo trabajo, para no revelar por el tiempo si el correo existe.
 const FICTICIA = randomBytes(16);
 
+/**
+ * Fusión (5 dic): las contraseñas del equipo llegan de InooWork en bcrypt ($2a$/$2b$) y se aceptan tal cual; al entrar
+ * se vuelven a guardar con scrypt. Así nadie cambia su contraseña.
+ */
+export const esBcrypt = (guardada: string | null | undefined) => /^\$2[aby]\$\d{2}\$.{53}$/.test(guardada ?? "");
+
 export async function verificarClave(clave: string, guardada: string | null | undefined) {
+  if (esBcrypt(guardada)) return bcrypt.compare(clave, guardada!);
   const [tipo, n, r, p, sal, hash] = (guardada ?? "").split("$");
   if (tipo !== "scrypt" || !sal || !hash) {
     await derivar(clave, FICTICIA);

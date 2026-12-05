@@ -578,6 +578,7 @@ paths:
       description: |
         La foto sale de la ficha de InooWork (`avatar`); si InooWork no responde, llega en null y se muestran las iniciales.
         La contraseña del equipo se cambia en InooWork: `cambiarClaveUrl` lleva allá (null si InooWork no está conectado).
+        Fusión (5 dic): con el ingreso propio del equipo (AUTH_EQUIPO=portal), `claveEnPortal` es true y se cambia con POST /me/clave.
       x-roles: [EQUIPO]
       responses:
         '200':
@@ -3336,10 +3337,11 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [datos, inooworkConectado]
+                required: [datos, inooworkConectado, claveEnPortal]
                 properties:
                   datos: { type: array, items: { $ref: '#/components/schemas/FichaPersona' } }
                   inooworkConectado: { type: boolean, description: 'false = la conexión con InooWork está simulada (falta INOOWORK_URL)' }
+                  claveEnPortal: { type: boolean, description: 'Fusión (5 dic): el equipo entra con la contraseña del portal; se puede pedir un enlace para crearla (POST /panel/personas/{id}/enlace-acceso)' }
         '403': { $ref: '#/components/responses/SinPermiso' }
     post:
       tags: [Panel interno]
@@ -3533,6 +3535,32 @@ paths:
                   datos: { type: array, items: { $ref: '#/components/schemas/CambioAcceso' } }
         '403': { $ref: '#/components/responses/SinPermiso' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
+
+  /panel/personas/{usuarioId}/enlace-acceso:
+    parameters:
+      - { name: usuarioId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Equipo]
+      operationId: enlaceAccesoPersona
+      summary: 'Fusión (5 dic): enlace de un solo uso para que alguien del equipo cree o restablezca su contraseña del portal (AUTH_EQUIPO=portal). Vence en 7 días'
+      description: |
+        Con GESTIONAR_EQUIPO. La cuenta de un super usuario o de un ADMIN solo la toca un super usuario.
+        Si el equipo todavía entra con InooWork, 409 CLAVE_EN_INOOWORK.
+      x-roles: [EQUIPO]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ruta, expiraEn]
+                properties:
+                  ruta: { type: string, description: 'Ruta de la página pública: /crear-clave/{token}' }
+                  expiraEn: { type: string, format: date-time }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
 
   /panel/personas/{usuarioId}/inoowork:
     post:
@@ -9534,7 +9562,7 @@ components:
 
     MiCuentaEquipo:
       type: object
-      required: [perfil, accesos, proyectosACargo, jarvis, cambiarClaveUrl, sesionesCerradasEn]
+      required: [perfil, accesos, proyectosACargo, jarvis, claveEnPortal, cambiarClaveUrl, sesionesCerradasEn]
       properties:
         perfil:
           type: object
@@ -9566,6 +9594,7 @@ components:
             gastoMesUsd: { type: number, description: Lo que gasté en Jarvis este mes (hora de Lima) }
             mensajesMes: { type: integer }
             area: { type: [string, 'null'], description: Área a la que se cobra }
+        claveEnPortal: { type: boolean, description: 'La contraseña se cambia aquí (POST /me/clave) y no en InooWork' }
         cambiarClaveUrl: { type: [string, 'null'] }
         sesionesCerradasEn: { type: [string, 'null'], format: date-time, description: 'Última vez que se cerraron todas las sesiones' }
     MiJarvis:

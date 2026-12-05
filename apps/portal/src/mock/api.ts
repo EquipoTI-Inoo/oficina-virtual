@@ -4038,7 +4038,7 @@ ruta("GET", "/panel/personas/:id/cambios-acceso", (ctx, p) => {
 ruta("GET", "/panel/personas", (ctx) => {
   exigirPermiso(ctx, "GESTIONAR_EQUIPO");
   const equipo =E.usuarios.filter((u) => u.tipo === "EQUIPO").sort((a, b) => Number(b.activo !== false) - Number(a.activo !== false) || a.nombre.localeCompare(b.nombre, "es"));
-  return { datos: equipo.map(fichaVista), inooworkConectado: false };
+  return { datos: equipo.map(fichaVista), inooworkConectado: false, claveEnPortal: true };
 });
 
 ruta("POST", "/panel/personas", async (ctx, _p, _q, req) => {
@@ -4061,6 +4061,18 @@ ruta("POST", "/panel/personas", async (ctx, _p, _q, req) => {
   registrarCambiosAcceso(ctx, u.id, { ...creada, nivelAcceso: null }, creada);
   emitir("equipo.persona_creada", null, { usuarioId: u.id, email: u.email, nombre: u.nombre, origen: "PORTAL", creadoPor: ctx.usuario.id });
   return { __status: 201, ...fichaVista(u) };
+});
+
+/** Fusión (5 dic): enlace para que alguien del equipo cree su contraseña. ADMIN y super usuarios, solo un super usuario. */
+ruta("POST", "/panel/personas/:id/enlace-acceso", (ctx, p) => {
+  exigirPermiso(ctx, "GESTIONAR_EQUIPO");
+  const u = E.usuarios.find((x) => x.id === p.id && x.tipo === "EQUIPO");
+  if (!u) throw new ErrorApi(404, "NO_ENCONTRADO", "No encontramos a esa persona del equipo");
+  if (u.activo === false) throw new ErrorApi(409, "DESACTIVADA", "Esa persona está desactivada");
+  if (nivelDe(u) === "ADMIN" && !ctx.usuario.esSuperUsuario) throw new ErrorApi(403, "SIN_PERMISO", "La contraseña de un ADMIN o de un super usuario solo la restablece un super usuario");
+  const token = `enlace-${nuevoId(1)}`;
+  E.enlacesClave[token] = u.id;
+  return { ruta: rutaCrearClave(token), expiraEn: new Date(Date.now() + DIAS_ENLACE_ACCESO * 86_400_000).toISOString() };
 });
 
 ruta("POST", "/panel/personas/:id/inoowork", (ctx, p) => {
@@ -4614,6 +4626,7 @@ ruta("GET", "/me/cuenta", (ctx) => {
     accesos: E.clientes.filter((c) => veCliente(ctx, c.id)).map((c) => ({ clienteId: c.id, nombre: c.nombre, acceso: veCliente(ctx, c.id, true) ? ("COMPLETO" as const) : ("PROYECTOS" as const) })),
     proyectosACargo: E.servicios.filter((s) => s.responsableId === u.id && (s.estado === "ACTIVO" || s.estado === "STANDBY")).length,
     jarvis: { gastoMesUsd: Math.round(mios.reduce((t, c) => t + c.costoUsd, 0) * 100) / 100, mensajesMes: mios.length, area: u.area },
+    claveEnPortal: false,
     cambiarClaveUrl: null,
     sesionesCerradasEn: E.sesionesCerradas.get(u.id) ?? null,
   } satisfies S<"MiCuentaEquipo">;

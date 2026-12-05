@@ -75,7 +75,7 @@ const Dato = ({ etiqueta, children }: { etiqueta: string; children: ReactNode })
 
 // ───────────────────────────── Mi cuenta
 
-function CambiarClave() {
+export function CambiarClave() {
   const avisar = useAviso();
   const [actual, setActual] = useState("");
   const [nueva, setNueva] = useState("");

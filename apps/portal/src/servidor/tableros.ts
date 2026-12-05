@@ -25,7 +25,9 @@ import { info, valorCalculado, type ItemCalc } from "../dominio/columnas";
 import { PROYECTOS_DEMO } from "../mock/inoowork-demo";
 
 const env = (k: string) => process.env[k]?.trim() || undefined;
-export const tablerosConectados = () => !!env("INOOWORK_URL");
+/** Fusión (5 dic): con TABLEROS_FUENTE=portal los proyectos viven en Postgres (tabla proyecto_tablero, migración 0080). */
+export const tablerosEnPortal = () => env("TABLEROS_FUENTE") === "portal";
+export const tablerosConectados = () => tablerosEnPortal() || !!env("INOOWORK_URL");
 
 // ───────────────────────────── almacén: InooWork real o simulado
 
@@ -84,7 +86,7 @@ export function olvidarCopiaInooWork() { copiaIW = null; renovandoIW = null; }
 
 const descargarIW = () => llamar("GET", "/api/projects").then((xs) => (Array.isArray(xs) ? (xs as ProyectoIW[]) : []));
 
-async function listarIW(prueba?: boolean): Promise<ProyectoIW[]> {
+async function listarIWHttp(prueba?: boolean): Promise<ProyectoIW[]> {
   // Copia: un cambio que falla a medias no toca los datos guardados.
   if (demo(prueba)) return structuredClone(simulados());
   const ahora = Date.now();
@@ -110,7 +112,7 @@ async function listarIW(prueba?: boolean): Promise<ProyectoIW[]> {
  * Un proyecto (una copia: un cambio que falla no ensucia la lista guardada). Con `fresco`, tal como está ahora en
  * InooWork: con la ruta de un solo proyecto, o si InooWork todavía no la tiene, bajando la lista nueva.
  */
-async function obtenerIW(id: string, prueba?: boolean, fresco = false): Promise<ProyectoIW | null> {
+async function obtenerIWHttp(id: string, prueba?: boolean, fresco = false): Promise<ProyectoIW | null> {
   if (fresco && !demo(prueba)) {
     const base = env("INOOWORK_URL")!.replace(/\/+$/, "");
     let r: Response;
@@ -135,7 +137,7 @@ async function obtenerIW(id: string, prueba?: boolean, fresco = false): Promise<
     const p = (await datos).find((x) => x.id === id);
     return p ? structuredClone(p) : null;
   }
-  const p = (await listarIW(prueba)).find((x) => x.id === id);
+  const p = (await listarIWHttp(prueba)).find((x) => x.id === id);
   return p ? structuredClone(p) : null;
 }
 /** Después de guardar o crear en InooWork, la copia en memoria queda igual que InooWork. */
@@ -147,7 +149,7 @@ async function anotarEnCopia(p: ProyectoIW) {
   if (i >= 0) xs[i] = structuredClone(p);
   else xs.push(structuredClone(p));
 }
-async function guardarIW(p: ProyectoIW, prueba?: boolean) {
+async function guardarIWHttp(p: ProyectoIW, prueba?: boolean) {
   if (demo(prueba)) {
     const xs = simulados();
     const i = xs.findIndex((x) => x.id === p.id);
@@ -157,7 +159,7 @@ async function guardarIW(p: ProyectoIW, prueba?: boolean) {
   await llamar("PUT", `/api/projects/${encodeURIComponent(p.id)}`, p);
   await anotarEnCopia(p);
 }
-async function crearIW(p: ProyectoIW, prueba?: boolean) {
+async function crearIWHttp(p: ProyectoIW, prueba?: boolean) {
   if (demo(prueba)) {
     simulados().push(structuredClone(p));
     return;
@@ -165,6 +167,116 @@ async function crearIW(p: ProyectoIW, prueba?: boolean) {
   await llamar("POST", "/api/projects", p);
   await anotarEnCopia(p);
 }
+
+// ───────────────────────────── almacén en Postgres (fusión, 5 dic)
+
+/** Otro guardó el mismo proyecto entre que lo leímos y lo guardamos. `cambiar` lo vuelve a aplicar solo. */
+export class ProyectoCambiado extends Error {}
+/** Versión de la fila que se leyó, por objeto: el guardado solo pasa si nadie guardó entretanto. */
+const versionLeida = new WeakMap<ProyectoIW, number>();
+type FilaPg = { p: ProyectoIW; version: number };
+/**
+ * Copia en memoria de todos los proyectos (hoy ~21 MB): el portal es el único que escribe, así que lo que guarda se
+ * anota al momento; cada 5 s se preguntan a la base solo las filas cambiadas desde la última lectura (por si
+ * otro proceso, como la importación, escribió algo).
+ */
+let copiaPg: { filas: Map<string, FilaPg>; lista: ProyectoIW[]; desde: string; revisadaEn: number } | null = null;
+let leyendoPg: Promise<void> | null = null;
+const REVISION_PG = 5_000;
+/** Pruebas: que la próxima lectura vaya a la base. */
+export function olvidarCopiaPortal() { copiaPg = null; leyendoPg = null; }
+
+async function consultaPg<T>(sql: string, params: unknown[] = []) {
+  const { baseDatos } = await import("./db");
+  return (await baseDatos()).transaccion(async (c) => (await c.query<T & Record<string, unknown>>(sql, params)).rows);
+}
+const armarLista = (filas: Map<string, FilaPg>) => [...filas.values()].map((f) => f.p);
+
+async function refrescarPg(): Promise<void> {
+  if (!copiaPg) {
+    const rows = await consultaPg<{ datos: ProyectoIW; version: number; marca: string }>(
+      "SELECT datos, version, to_char(actualizado_en AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US') AS marca FROM proyecto_tablero ORDER BY creado_en, id",
+    );
+    const filas = new Map(rows.map((r) => [r.datos.id, { p: r.datos, version: r.version }]));
+    const desde = rows.reduce((m, r) => (r.marca > m ? r.marca : m), "1970-01-01T00:00:00.000000");
+    copiaPg = { filas, lista: armarLista(filas), desde, revisadaEn: Date.now() };
+    return;
+  }
+  // Con 10 s de margen: una transacción que empezó antes y confirmó después igual entra (la versión decide).
+  const rows = await consultaPg<{ datos: ProyectoIW; version: number; marca: string }>(
+    "SELECT datos, version, to_char(actualizado_en AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US') AS marca FROM proyecto_tablero WHERE actualizado_en > ($1::timestamp AT TIME ZONE 'UTC') - interval '10 seconds'",
+    [copiaPg.desde],
+  );
+  const c = copiaPg;
+  let cambio = false;
+  for (const r of rows) {
+    const ya = c.filas.get(r.datos.id);
+    if (!ya || ya.version < r.version) {
+      c.filas.set(r.datos.id, { p: r.datos, version: r.version });
+      cambio = true;
+    }
+    if (r.marca > c.desde) c.desde = r.marca;
+  }
+  if (cambio) c.lista = armarLista(c.filas);
+  c.revisadaEn = Date.now();
+}
+async function listarPg(): Promise<ProyectoIW[]> {
+  if (!copiaPg || Date.now() - copiaPg.revisadaEn > REVISION_PG) {
+    leyendoPg ??= refrescarPg().finally(() => { leyendoPg = null; });
+    await leyendoPg;
+  }
+  return copiaPg!.lista;
+}
+async function obtenerPg(id: string, fresco: boolean): Promise<ProyectoIW | null> {
+  if (fresco) {
+    const [r] = await consultaPg<{ datos: ProyectoIW; version: number }>("SELECT datos, version FROM proyecto_tablero WHERE id = $1", [id]);
+    if (!r) return null;
+    const ya = copiaPg?.filas.get(id);
+    if (copiaPg && (!ya || ya.version < r.version)) {
+      copiaPg.filas.set(id, { p: structuredClone(r.datos), version: r.version });
+      copiaPg.lista = armarLista(copiaPg.filas);
+    }
+    versionLeida.set(r.datos, r.version);
+    return r.datos;
+  }
+  await listarPg();
+  const f = copiaPg!.filas.get(id);
+  if (!f) return null;
+  const p = structuredClone(f.p);
+  versionLeida.set(p, f.version);
+  return p;
+}
+function anotarPg(p: ProyectoIW, version: number) {
+  if (!copiaPg) return;
+  copiaPg.filas.set(p.id, { p: structuredClone(p), version });
+  copiaPg.lista = armarLista(copiaPg.filas);
+}
+async function guardarPg(p: ProyectoIW) {
+  // Sin versión leída (p. ej. una copia de la lista): la que tiene la copia en memoria.
+  const v = versionLeida.get(p) ?? copiaPg?.filas.get(p.id)?.version;
+  const rows = v === undefined
+    ? await consultaPg<{ version: number }>("UPDATE proyecto_tablero SET datos = $2, version = version + 1, actualizado_en = now() WHERE id = $1 RETURNING version", [p.id, JSON.stringify(p)])
+    : await consultaPg<{ version: number }>("UPDATE proyecto_tablero SET datos = $2, version = version + 1, actualizado_en = now() WHERE id = $1 AND version = $3 RETURNING version", [p.id, JSON.stringify(p), v]);
+  if (!rows.length) {
+    copiaPg?.filas.delete(p.id); // que la próxima lectura traiga la nueva
+    if (copiaPg) copiaPg.revisadaEn = 0;
+    throw new ProyectoCambiado(`El proyecto ${p.id} cambió mientras se guardaba`);
+  }
+  versionLeida.set(p, rows[0].version);
+  anotarPg(p, rows[0].version);
+}
+async function crearPg(p: ProyectoIW) {
+  await consultaPg("INSERT INTO proyecto_tablero (id, datos) VALUES ($1, $2)", [p.id, JSON.stringify(p)]);
+  versionLeida.set(p, 1);
+  anotarPg(p, 1);
+}
+
+// Cada operación va a la demo, a Postgres o a InooWork.
+const enPg = (prueba?: boolean) => !prueba && tablerosEnPortal();
+const listarIW = (prueba?: boolean) => (enPg(prueba) ? listarPg() : listarIWHttp(prueba));
+const obtenerIW = (id: string, prueba?: boolean, fresco = false) => (enPg(prueba) ? obtenerPg(id, fresco) : obtenerIWHttp(id, prueba, fresco));
+const guardarIW = (p: ProyectoIW, prueba?: boolean) => (enPg(prueba) ? guardarPg(p) : guardarIWHttp(p, prueba));
+const crearIW = (p: ProyectoIW, prueba?: boolean) => (enPg(prueba) ? crearPg(p) : crearIWHttp(p, prueba));
 
 // ───────────────────────────── lo pendiente de una persona en los tableros (Mi trabajo, Mi panel, calendario)
 
@@ -354,6 +466,7 @@ export function crearTableros(fallar: Fallar) {
       return await fn();
     } catch (e) {
       if (e instanceof SinInooWork) throw fallar(502, "INOOWORK_NO_RESPONDE", "No pudimos hablar con InooWork", [{ campo: "inoowork", mensaje: e.message }]);
+      if (e instanceof ProyectoCambiado) throw fallar(409, "PROYECTO_CAMBIADO", "Alguien cambió este proyecto recién: vuelve a intentarlo");
       throw e;
     }
   };
@@ -363,15 +476,23 @@ export function crearTableros(fallar: Fallar) {
     return p;
   };
   /** Vuelve a leer, revisa permisos, aplica el cambio y guarda. */
+  /** Si otro guardó el mismo proyecto entretanto (Postgres), se vuelve a leer y a aplicar, hasta 3 veces. */
   const cambiar = (id: string, yo: Yo, fn: (p: ProyectoIW, conectados: Conectados) => void | Promise<void>) =>
     protegido(async () => {
-      const p = await visible(id, yo, true);
-      if (!editaProyecto(p, yo.empleadoId, yo.esAdmin)) throw fallar(403, "SIN_PERMISO", "Solo el líder y los miembros del proyecto lo pueden cambiar");
-      if (p.archived) throw fallar(409, "ARCHIVADO", "Este proyecto está archivado: desarchívalo para cambiarlo");
-      const antes = await conectadosDe(p, yo);
-      await fn(p, soloNombres(antes));
-      await guardarIW(p, yo.prueba);
-      return tableroVista(p, yo, await conectadosDe(p, yo));
+      for (let intento = 1; ; intento++) {
+        const p = await visible(id, yo, true);
+        if (!editaProyecto(p, yo.empleadoId, yo.esAdmin)) throw fallar(403, "SIN_PERMISO", "Solo el líder y los miembros del proyecto lo pueden cambiar");
+        if (p.archived) throw fallar(409, "ARCHIVADO", "Este proyecto está archivado: desarchívalo para cambiarlo");
+        const antes = await conectadosDe(p, yo);
+        await fn(p, soloNombres(antes));
+        try {
+          await guardarIW(p, yo.prueba);
+        } catch (e) {
+          if (e instanceof ProyectoCambiado && intento < 3) continue;
+          throw e;
+        }
+        return tableroVista(p, yo, await conectadosDe(p, yo));
+      }
     });
   const validar = (errores: { campo: string; mensaje: string }[]) => {
     if (errores.length) throw fallar(422, "VALIDACION", "Revisa los campos marcados", errores);

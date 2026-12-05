@@ -5,6 +5,8 @@
  */
 import assert from "node:assert/strict";
 import { createHmac, randomBytes } from "node:crypto";
+import bcrypt from "bcryptjs";
+import { hashClave } from "../../src/servidor/claves";
 import { readFileSync } from "node:fs";
 import { after, before, describe, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
@@ -155,6 +157,8 @@ before(async () => {
   await db.exec(sql("migraciones/0076_cliente_en_tableros.sql"));
   await db.exec(sql("migraciones/0077_calendario_equipo.sql"));
   await db.exec(sql("migraciones/0078_cliente_dominio.sql"));
+  await db.exec(sql("migraciones/0079_videos_drive_grandes.sql"));
+  await db.exec(sql("migraciones/0080_proyectos_en_portal.sql"));
   // Todo lo que no es catálogo cargado por el esquema se vacía y se vuelve a sembrar en cada prueba.
   const { rows } = await db.query<{ t: string }>(
     "SELECT string_agg(format('%I', tablename), ', ') AS t FROM pg_tables WHERE schemaname = 'public' AND tablename NOT IN ('conector_catalogo', 'servicio', 'transicion_pieza', 'tarifa_modelo', 'plantilla_proyecto', 'etapa_plantilla', 'plantilla_requerimiento')",
@@ -1157,6 +1161,91 @@ describe("Entorno de pruebas · Postgres", () => {
     assert.match(enlace.json.ruta, /^\/crear-clave\//, "un super usuario real crea el enlace de su contraseña");
     assert.equal((await llamar("POST", "/panel/cuenta-pruebas/enlace", t(5), {})).status, 403, "el super usuario de prueba no");
     if (antesSecreto === undefined) delete process.env.SESION_SECRETO;
+  });
+});
+
+describe("Fusión: el equipo entra con la contraseña guardada en el portal (AUTH_EQUIPO=portal) · Postgres", () => {
+  const llamar = crearLlamar((req) => manejarSolicitudDb(req));
+  const ingresar = (email: string, clave: string) => llamar("POST", "/sesion/ingresar", undefined, { email, clave });
+  const claves = ["AUTH_EQUIPO", "AUTH_MODO", "INOOWORK_URL", "SESION_SECRETO"] as const;
+  const antes = Object.fromEntries(claves.map((k) => [k, process.env[k]]));
+  const hashDe = async (id: string) => (await db.query<{ h: string | null }>("SELECT clave_hash AS h FROM usuario WHERE id = $1", [id])).rows[0].h;
+  before(() => {
+    process.env.AUTH_EQUIPO = "portal";
+    process.env.AUTH_MODO = "portal";
+    process.env.SESION_SECRETO = "s".repeat(40);
+    delete process.env.INOOWORK_URL;
+    // InooWork como plan B: solo acepta a diegocastro con «nueva-iw».
+    usarFetchIngreso(async (_url, init) => {
+      const b = JSON.parse(String(init?.body)) as { username: string; password: string };
+      if (b.username === "diegocastro" && b.password === "nueva-iw") return Response.json({ message: "ok", username: "diegocastro", employeeId: "EMP-002" });
+      return Response.json({ error: "Usuario o contraseña incorrectos" }, { status: 401 });
+    });
+  });
+  after(() => {
+    usarFetchIngreso(null);
+    for (const k of claves) if (antes[k] === undefined) delete process.env[k]; else process.env[k] = antes[k];
+  });
+
+  test("la contraseña copiada de InooWork (bcrypt) sirve y al entrar queda en scrypt; sin InooWork", async () => {
+    await reiniciar();
+    const diego = uid(1, 3);
+    await db.query("UPDATE usuario SET clave_hash = $2, inoowork_usuario = 'diegocastro' WHERE id = $1", [diego, bcrypt.hashSync("clave-iw", 4)]);
+    const r = await ingresar("diegocastro", "clave-iw");
+    assert.deepEqual([r.status, r.json.tipo], [200, "EQUIPO"]);
+    assert.equal((await llamar("GET", "/me", r.json.token)).json.usuario.id, diego);
+    assert.match((await hashDe(diego))!, /^scrypt\$/, "se vuelve a guardar con scrypt");
+    assert.equal((await ingresar("Diego.Castro@inoo.pe", "clave-iw")).status, 200, "con el correo también");
+    const mala = await ingresar("diegocastro", "otra");
+    assert.deepEqual([mala.status, mala.json.codigo], [401, "CREDENCIALES_INVALIDAS"]);
+  });
+
+  test("semana en paralelo: si cambió su contraseña en InooWork, InooWork la confirma y queda en el portal", async () => {
+    await reiniciar();
+    const diego = uid(1, 3);
+    await db.query("UPDATE usuario SET clave_hash = $2, inoowork_usuario = 'diegocastro' WHERE id = $1", [diego, bcrypt.hashSync("vieja", 4)]);
+    assert.equal((await ingresar("diegocastro", "nueva-iw")).status, 401, "sin InooWork conectado, no");
+    process.env.INOOWORK_URL = "http://inoowork.falso";
+    try {
+      assert.equal((await ingresar("diegocastro", "nueva-iw")).status, 200);
+    } finally {
+      delete process.env.INOOWORK_URL;
+    }
+    assert.equal((await ingresar("diegocastro", "nueva-iw")).status, 200, "ya sin InooWork");
+    assert.equal((await ingresar("diegocastro", "vieja")).status, 401);
+  });
+
+  test("un admin saca el enlace para crear la contraseña; la de un ADMIN solo la saca un super usuario", async () => {
+    await reiniciar();
+    const [admin, rosa, diego] = [uid(1, 4), uid(1, 5), uid(1, 3)];
+    for (const id of [admin, rosa]) await db.query("UPDATE usuario SET clave_hash = $2 WHERE id = $1", [id, await hashClave("Clave1234")]);
+    await db.query("UPDATE usuario SET clave_hash = NULL WHERE id = $1", [diego]);
+    const tAdmin = (await ingresar("admin@inoo.pe", "Clave1234")).json.token;
+    const tRosa = (await ingresar("finanzas@inoo.pe", "Clave1234")).json.token;
+    assert.equal((await llamar("GET", "/panel/personas", tAdmin)).json.claveEnPortal, true);
+    assert.equal((await llamar("POST", `/panel/personas/${admin}/enlace-acceso`, tRosa)).status, 403, "Rosa (ADMIN, no super) no toca al super usuario");
+    const e = await llamar("POST", `/panel/personas/${diego}/enlace-acceso`, tAdmin);
+    assert.equal(e.status, 200);
+    const token = e.json.ruta.split("/").at(-1);
+    const c = await llamar("POST", "/sesion/crear-clave", undefined, { token, clave: "MiClave2026" });
+    assert.deepEqual([c.status, c.json.tipo], [200, "EQUIPO"]);
+    assert.equal((await ingresar("diego.castro@inoo.pe", "MiClave2026")).status, 200);
+    assert.equal((await llamar("POST", "/sesion/crear-clave", undefined, { token, clave: "OtraMas2026" })).status, 422, "sirve una sola vez");
+  });
+
+  test("los clientes entran igual, y el equipo cambia su contraseña desde Mi cuenta", async () => {
+    await reiniciar();
+    await db.query("UPDATE usuario SET clave_hash = $2 WHERE id = $1", [uid(1, 1), await hashClave("Clave1234")]);
+    const v = await ingresar("valeria@casaoliva.pe", "Clave1234");
+    assert.deepEqual([v.status, v.json.tipo], [200, "CLIENTE"]);
+    const diego = uid(1, 3);
+    await db.query("UPDATE usuario SET clave_hash = $2 WHERE id = $1", [diego, await hashClave("clave-iw")]);
+    const t = (await ingresar("diego.castro@inoo.pe", "clave-iw")).json.token;
+    const cuenta = (await llamar("GET", "/me/cuenta", t)).json;
+    assert.deepEqual([cuenta.claveEnPortal, cuenta.cambiarClaveUrl], [true, null]);
+    const c = await llamar("POST", "/me/clave", t, { actual: "clave-iw", nueva: "OtraClave2026" });
+    assert.equal(c.status, 200);
+    assert.equal((await ingresar("diego.castro@inoo.pe", "OtraClave2026")).status, 200);
   });
 });
 

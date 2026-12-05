@@ -440,6 +440,7 @@ export interface paths {
          * «Mi cuenta» del equipo (reunión 6 nov): perfil con la foto de InooWork, accesos, proyectos a cargo y gasto de Jarvis del mes
          * @description La foto sale de la ficha de InooWork (`avatar`); si InooWork no responde, llega en null y se muestran las iniciales.
          *     La contraseña del equipo se cambia en InooWork: `cambiarClaveUrl` lleva allá (null si InooWork no está conectado).
+         *     Fusión (5 dic): con el ingreso propio del equipo (AUTH_EQUIPO=portal), `claveEnPortal` es true y se cambia con POST /me/clave.
          */
         get: operations["miCuentaEquipo"];
         put?: never;
@@ -2484,6 +2485,29 @@ export interface paths {
         get: operations["listarCambiosAcceso"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/panel/personas/{usuarioId}/enlace-acceso": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                usuarioId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fusión (5 dic): enlace de un solo uso para que alguien del equipo cree o restablezca su contraseña del portal (AUTH_EQUIPO=portal). Vence en 7 días
+         * @description Con GESTIONAR_EQUIPO. La cuenta de un super usuario o de un ADMIN solo la toca un super usuario.
+         *     Si el equipo todavía entra con InooWork, 409 CLAVE_EN_INOOWORK.
+         */
+        post: operations["enlaceAccesoPersona"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7707,6 +7731,8 @@ export interface components {
                 /** @description Área a la que se cobra */
                 area: string | null;
             };
+            /** @description La contraseña se cambia aquí (POST /me/clave) y no en InooWork */
+            claveEnPortal: boolean;
             cambiarClaveUrl: string | null;
             /**
              * Format: date-time
@@ -15128,6 +15154,8 @@ export interface operations {
                         datos: components["schemas"]["FichaPersona"][];
                         /** @description false = la conexión con InooWork está simulada (falta INOOWORK_URL) */
                         inooworkConectado: boolean;
+                        /** @description Fusión (5 dic): el equipo entra con la contraseña del portal; se puede pedir un enlace para crearla (POST /panel/personas/{id}/enlace-acceso) */
+                        claveEnPortal: boolean;
                     };
                 };
             };
@@ -15368,6 +15396,36 @@ export interface operations {
             };
             403: components["responses"]["SinPermiso"];
             404: components["responses"]["NoEncontrado"];
+        };
+    };
+    enlaceAccesoPersona: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                usuarioId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Ruta de la página pública: /crear-clave/{token} */
+                        ruta: string;
+                        /** Format: date-time */
+                        expiraEn: string;
+                    };
+                };
+            };
+            403: components["responses"]["SinPermiso"];
+            404: components["responses"]["NoEncontrado"];
+            409: components["responses"]["Conflicto"];
         };
     };
     reintentarInooWork: {
