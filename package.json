@@ -10,6 +10,7 @@
     "test:e2e": "npm run test:e2e -w @inoo/portal",
     "vista-previa": "npm run vista-previa -w @inoo/portal",
     "db:semillas": "npm run db:semillas -w @inoo/portal",
+    "validar-fusion": "npm run validar-fusion -w @inoo/portal",
     "entorno:arriba": "docker compose -f infra/local/docker-compose.yml up --build -d",
     "entorno:abajo": "docker compose -f infra/local/docker-compose.yml down"
   },
