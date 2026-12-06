@@ -138,7 +138,7 @@ export function TarjetaAsistencia() {
     <section className="tarjeta asistencia-tarjeta" aria-label="Asistencia de hoy" style={{ padding: "16px 18px", marginBottom: 18 }}>
       <div className="fila entre" style={{ gap: 12, flexWrap: "wrap" }}>
         <div className="pila" style={{ gap: 4 }}>
-          <span className="texto-xs texto-muted">Hoy · tu horario {d.horario.inicio} a {d.horario.fin} · {d.toleranciaMinutos} min de tolerancia</span>
+          <span className="texto-xs texto-muted">Hoy · tu horario {d.horario.inicio} a {d.horario.fin}</span>
           {abierta ? (
             <strong>En jornada desde las {hora(abierta.entrada)} <span className="texto-muted" style={{ fontWeight: 400 }}>({desde})</span></strong>
           ) : hoy.some((a) => a.salida) ? (
