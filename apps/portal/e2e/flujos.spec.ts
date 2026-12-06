@@ -962,7 +962,7 @@ test("Jarvis desde Chrome (16 nov): la página que llega por el enlace queda lis
   const guardado = await page.evaluate(() => sessionStorage.getItem("inoo.jarvis.contexto"));
   expect(guardado).toContain("Sobre esta página: «Propuesta de Nativa»");
   expect(guardado).toContain("> Presupuesto: 3 500 soles");
-  await page.goto("/equipo/mi-cuenta");
+  await page.goto("/equipo/mi-cuenta?seccion=ia"); // 6 dic: Mi cuenta va por secciones
   await expect(page.getByRole("link", { name: "Descarga la extensión" })).toHaveAttribute("href", "/descargas/jarvis-chrome.zip", { timeout: 30_000 });
   expect((await page.request.get("/descargas/jarvis-chrome.zip")).status()).toBe(200);
 });
@@ -971,7 +971,7 @@ test("2FA (16 nov): se activa desde Mi cuenta con el QR, muestra los códigos de
   test.setTimeout(120_000);
   await reiniciar(request);
   await entrarComo(page, "equipo");
-  await page.goto("/equipo/mi-cuenta");
+  await page.goto("/equipo/mi-cuenta?seccion=seguridad"); // 6 dic: Mi cuenta va por secciones
   await page.getByRole("button", { name: "Activar la verificación en dos pasos" }).click({ timeout: 30_000 });
   await expect(page.getByRole("img", { name: "Código QR para la app autenticadora" })).toBeVisible();
   const secreto = (await page.locator("code").first().textContent())!.trim();

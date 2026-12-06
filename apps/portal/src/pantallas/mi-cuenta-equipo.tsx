@@ -9,7 +9,7 @@ import { CambiarClave } from "./cuenta";
 import { MiPerfilRrhh } from "./rrhh-inoowork";
 import { Bienvenida } from "./rrhh";
 import { useEffect, useState, type ReactNode } from "react";
-import { LuBell, LuBot, LuBuilding2, LuExternalLink, LuKeyRound, LuLogOut, LuPlug, LuUserRound } from "react-icons/lu";
+import { LuBell, LuBot, LuBuilding2, LuClapperboard, LuExternalLink, LuKeyRound, LuLogOut, LuPlug, LuUserRound } from "react-icons/lu";
 import { actualizarSesion, api, Enlace, fDiaHora, type ProblemaApi, useConsulta, type S } from "../base";
 import { Cabecera, Cargando, ErrorCarga, Estructura, Etiqueta, useAviso, confirmar } from "../componentes";
 import { NOMBRE_AREA, type Area } from "../dominio/ia-equipo";
@@ -36,15 +36,64 @@ function Tarjeta({ titulo, icono, children }: { titulo: string; icono: ReactNode
   );
 }
 
+type Seccion = "perfil" | "seguridad" | "accesos" | "ia" | "notificaciones" | "bienvenida";
+const SECCIONES: [Seccion, string, ReactNode][] = [
+  ["perfil", "Perfil y horario", <LuUserRound key="p" size={16} />], ["seguridad", "Seguridad", <LuKeyRound key="s" size={16} />],
+  ["accesos", "Mis accesos", <LuBuilding2 key="a" size={16} />], ["ia", "Jarvis e IA", <LuBot key="i" size={16} />],
+  ["notificaciones", "Notificaciones", <LuBell key="n" size={16} />], ["bienvenida", "Bienvenida", <LuClapperboard key="b" size={16} />],
+];
 function MiCuenta() {
   const { datos: d, error, recargar } = useConsulta<S<"MiCuentaEquipo">>("/me/cuenta");
+  const [sec, setSec] = useState<Seccion>("perfil");
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get("seccion") ?? window.location.hash.slice(1);
+    if (SECCIONES.some(([k]) => k === q)) setSec(q as Seccion);
+  }, []);
+  // En el celular, que la pestaña elegida quede a la vista.
+  useEffect(() => { document.querySelector(".ajustes-menu .activo")?.scrollIntoView({ block: "nearest", inline: "center" }); }, [sec, d]);
+  const elegir = (k: Seccion) => {
+    setSec(k);
+    window.history.replaceState(null, "", k === "perfil" ? window.location.pathname : `?seccion=${k}`);
+  };
   if (error) return <ErrorCarga error={error} reintentar={recargar} />;
   if (!d) return <Cargando />;
   const p = d.perfil;
+  const accesosTarjeta = (
+    <>
+        <Tarjeta titulo="Mis accesos" icono={<LuBuilding2 size={18} />}>
+          <p className="texto-sm">
+            <Enlace a="/equipo/proyectos" className="enlace">{d.proyectosACargo} {d.proyectosACargo === 1 ? "proyecto" : "proyectos"} a tu cargo</Enlace>
+          </p>
+          {d.accesos.length ? (
+            <ul style={{ display: "grid", gap: 6, listStyle: "none", padding: 0, margin: 0, maxHeight: 260, overflow: "auto" }}>
+              {d.accesos.map((a) => (
+                <li key={a.clienteId} className="fila entre" style={{ gap: 8 }}>
+                  <Enlace a={`/equipo/clientes/${a.clienteId}`} className="texto-sm">{a.nombre}</Enlace>
+                  <Etiqueta tono={a.acceso === "COMPLETO" ? "verde" : "gris"} sinPunto>{a.acceso === "COMPLETO" ? "Toda la cuenta" : "Sus proyectos"}</Etiqueta>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="texto-sm texto-muted">Todavía no tienes clientes asignados.</p>
+          )}
+          <p className="texto-xs texto-muted">Los accesos los cambia un administrador desde Equipo.</p>
+        </Tarjeta>
+
+    </>
+  );
   return (
     <>
-      <Cabecera titulo="Mi cuenta" bajada={d.claveEnPortal ? "Tus datos, tus accesos y tu sesión." : "Tus datos, tus accesos y tu sesión. Los datos personales y la contraseña se cambian en InooWork."} />
-      <div style={{ display: "grid", gap: 18, gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))" }}>
+      <Cabecera titulo="Mi cuenta" bajada={d.claveEnPortal ? "Tus datos, tus accesos y tu sesión." : "Tus datos, tus accesos y tu sesión. La contraseña se cambia en InooWork."} />
+      {/* 6 dic: ordenado por secciones, como «Configuración» de InooWork (antes, 14 tarjetas en una sola grilla). */}
+      <div className="ajustes">
+        <nav className="ajustes-menu" role="tablist" aria-label="Secciones de Mi cuenta">
+          {SECCIONES.map(([k, t, icono]) => (
+            <button key={k} type="button" role="tab" aria-selected={sec === k} className={sec === k ? "activo" : undefined} onClick={() => elegir(k)}>{icono}{t}</button>
+          ))}
+        </nav>
+        <div className="ajustes-contenido">
+          {sec === "perfil" && (
+            <>
         <Tarjeta titulo="Perfil" icono={<LuUserRound size={18} />}>
           <div className="fila" style={{ gap: 14 }}>
             {p.fotoUrl ? (
@@ -67,33 +116,11 @@ function MiCuenta() {
           {!p.fotoUrl && <p className="texto-xs texto-muted">Tu foto sale de tu ficha de InooWork.</p>}
         </Tarjeta>
 
-        <Tarjeta titulo="Mis accesos" icono={<LuBuilding2 size={18} />}>
-          <p className="texto-sm">
-            <Enlace a="/equipo/proyectos" className="enlace">{d.proyectosACargo} {d.proyectosACargo === 1 ? "proyecto" : "proyectos"} a tu cargo</Enlace>
-          </p>
-          {d.accesos.length ? (
-            <ul style={{ display: "grid", gap: 6, listStyle: "none", padding: 0, margin: 0, maxHeight: 260, overflow: "auto" }}>
-              {d.accesos.map((a) => (
-                <li key={a.clienteId} className="fila entre" style={{ gap: 8 }}>
-                  <Enlace a={`/equipo/clientes/${a.clienteId}`} className="texto-sm">{a.nombre}</Enlace>
-                  <Etiqueta tono={a.acceso === "COMPLETO" ? "verde" : "gris"} sinPunto>{a.acceso === "COMPLETO" ? "Toda la cuenta" : "Sus proyectos"}</Etiqueta>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="texto-sm texto-muted">Todavía no tienes clientes asignados.</p>
+              <MiPerfilRrhh />
+            </>
           )}
-          <p className="texto-xs texto-muted">Los accesos los cambia un administrador desde Equipo.</p>
-        </Tarjeta>
-
-        <Tarjeta titulo="Jarvis este mes" icono={<LuBot size={18} />}>
-          <p style={{ fontSize: "var(--t-4xl)", fontWeight: 700 }}>{usd(d.jarvis.gastoMesUsd)}</p>
-          <p className="texto-sm texto-muted">
-            {d.jarvis.mensajesMes} {d.jarvis.mensajesMes === 1 ? "respuesta" : "respuestas"}{d.jarvis.area ? ` · se cobra a ${nombreArea(d.jarvis.area)}` : ""}
-          </p>
-          <Enlace a="/equipo/jarvis" className="enlace texto-sm">Abrir Jarvis</Enlace>
-        </Tarjeta>
-
+          {sec === "seguridad" && (
+            <>
         <Tarjeta titulo="Contraseña y sesiones" icono={<LuKeyRound size={18} />}>
           {d.claveEnPortal ? (
             <p className="texto-sm">Entras con tu correo o tu usuario de siempre. Cambia tu contraseña aquí abajo.</p>
@@ -110,19 +137,34 @@ function MiCuenta() {
           <CerrarSesiones ultima={d.sesionesCerradasEn} alCerrar={() => void recargar()} />
         </Tarjeta>
 
-        {/* 5 dic: los Ajustes de perfil de InooWork (datos personales y mi horario semanal). */}
-        <MiPerfilRrhh />
-        <section id="bienvenida" className="tarjeta" style={{ padding: "16px 18px", gridColumn: "1 / -1" }} aria-label="Videos de bienvenida">
-          <h2 className="seccion-titulo">Videos de bienvenida</h2>
-          <Bienvenida />
-        </section>
-        {d.claveEnPortal && <CambiarClave />}
-        <SeccionDosPasos />
-        <JarvisDesdeChrome />
-        <ConectarUnaIa />
+              {d.claveEnPortal && <CambiarClave />}
+              <SeccionDosPasos />
+            </>
+          )}
+          {sec === "accesos" && accesosTarjeta}
+          {sec === "ia" && (
+            <>
+        <Tarjeta titulo="Jarvis este mes" icono={<LuBot size={18} />}>
+          <p style={{ fontSize: "var(--t-4xl)", fontWeight: 700 }}>{usd(d.jarvis.gastoMesUsd)}</p>
+          <p className="texto-sm texto-muted">
+            {d.jarvis.mensajesMes} {d.jarvis.mensajesMes === 1 ? "respuesta" : "respuestas"}{d.jarvis.area ? ` · se cobra a ${nombreArea(d.jarvis.area)}` : ""}
+          </p>
+          <Enlace a="/equipo/jarvis" className="enlace texto-sm">Abrir Jarvis</Enlace>
+        </Tarjeta>
 
-        <Conexiones />
-        <Notificaciones />
+              <JarvisDesdeChrome />
+              <ConectarUnaIa />
+              <Conexiones />
+            </>
+          )}
+          {sec === "notificaciones" && <Notificaciones />}
+          {sec === "bienvenida" && (
+            <section id="bienvenida" className="tarjeta" style={{ padding: "22px 20px" }} aria-label="Videos de bienvenida">
+              <h2 className="tarjeta-titulo">Videos de bienvenida</h2>
+              <Bienvenida />
+            </section>
+          )}
+        </div>
       </div>
     </>
   );

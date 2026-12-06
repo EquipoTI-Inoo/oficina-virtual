@@ -3286,3 +3286,16 @@ tr:hover > td > .fila-asa-alto::after, .redimensionando-alto .fila-asa-alto::aft
 /* 5 dic: las pestañas de Asistencia se deslizan en el celular en vez de partirse. */
 .segmentado--desplazable { max-width: 100%; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
 .segmentado--desplazable button { white-space: nowrap; flex: none; }
+
+/* 6 dic: Mi cuenta por secciones (menú a la izquierda; en el celular, pestañas que se deslizan). */
+.ajustes { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 24px; align-items: start; }
+.ajustes-menu { display: grid; gap: 2px; position: sticky; top: 84px; }
+.ajustes-menu button { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--c-muted); font: inherit; font-size: var(--t-sm); font-weight: 600; text-align: left; cursor: pointer; min-height: 44px; }
+.ajustes-menu button:hover { background: var(--c-neutro-suave); color: var(--c-texto); }
+.ajustes-menu button.activo { background: var(--c-neutro-suave); color: var(--c-tinta); box-shadow: inset 3px 0 0 var(--c-marca-morado); }
+.ajustes-contenido { display: grid; gap: 16px; }
+@media (max-width: 800px) {
+  .ajustes { grid-template-columns: 1fr; gap: 14px; }
+  .ajustes-menu { position: static; display: flex; overflow-x: auto; scrollbar-width: none; }
+  .ajustes-menu button { white-space: nowrap; flex: none; }
+}
