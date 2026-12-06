@@ -5,6 +5,7 @@
  * Nunca se avisan vacaciones del equipo: eso se resuelve internamente.
  * Los feriados y días no laborables dejan de contar como días hábiles en plazos y etapas.
  */
+import { GestionComunicaciones } from "./rrhh-inoowork";
 import { useState, type FormEvent } from "react";
 import { LuTrash2 } from "react-icons/lu";
 import { api, fCorta, type ProblemaApi, useConsulta, type S } from "../base";
@@ -30,6 +31,8 @@ export function PantallaAvisosEquipo() {
   return (
     <Estructura espacio="equipo" migas="Avisos">
       <AvisosEquipo />
+      {/* 5 dic (fusión con InooWork): comunicados y encuestas solo para el equipo. Administración los publica aquí. */}
+      <div style={{ marginTop: 24 }}><GestionComunicaciones soloAdmin /></div>
     </Estructura>
   );
 }

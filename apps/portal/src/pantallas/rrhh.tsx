@@ -182,7 +182,7 @@ export function NuevaSolicitud({ inicial, alTerminar, titulo, soloTipos, enPagin
   const avisar = useAviso();
   const aprobadores = useConsulta<{ datos: { id: string; nombre: string; cargo: string | null }[] }>("/rrhh/aprobadores");
   const tipos = soloTipos ?? TIPOS_SOLICITUD;
-  const [tipo, setTipo] = useState<TipoSolicitud>(inicial?.tipo ?? tipos[0]);
+  const [tipo, setTipo] = useState<TipoSolicitud>(inicial?.tipo ?? (tipos.includes("PERMISO") ? "PERMISO" : tipos[0]));
   const [fecha, setFecha] = useState(inicial?.fecha ?? "");
   const [fechaFin, setFechaFin] = useState("");
   const [motivo, setMotivo] = useState("");
@@ -229,14 +229,12 @@ export function NuevaSolicitud({ inicial, alTerminar, titulo, soloTipos, enPagin
     <form className="pila" style={{ gap: 12 }} onSubmit={enviar}>
       <h2 className="seccion-titulo">{titulo ?? "Nueva solicitud"}</h2>
       {tipos.length > 1 && (
-        <div className="campo">
-          <label htmlFor="sol-tipo">Qué pides</label>
-          <div className="entrada">
-            <select id="sol-tipo" value={tipo} onChange={(e) => setTipo(e.target.value as TipoSolicitud)}>
-              {tipos.map((t) => <option key={t} value={t}>{NOMBRE_TIPO_SOLICITUD[t]}</option>)}
-            </select>
+        <fieldset className="campo" style={{ border: 0, padding: 0, margin: 0 }}>
+          <legend className="texto-sm" style={{ fontWeight: 600, marginBottom: 6 }}>Qué pides</legend>
+          <div className="fila" style={{ gap: 6, flexWrap: "wrap" }} role="radiogroup" aria-label="Qué pides">
+            {tipos.map((t) => <button key={t} type="button" role="radio" aria-checked={tipo === t} className="chip" aria-pressed={tipo === t} onClick={() => setTipo(t)}>{NOMBRE_TIPO_SOLICITUD[t]}</button>)}
           </div>
-        </div>
+        </fieldset>
       )}
       <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))" }}>
         <div className="campo">
@@ -351,7 +349,8 @@ export function FilaSolicitud({ s, conPersona, alDecidir }: { s: S<"SolicitudRrh
   );
 }
 
-export function PorAprobar() {
+/** `enPorRevisar` (5 dic): dentro de «Por revisar», solo lo pendiente y nada si no hay. */
+export function PorAprobar({ enPorRevisar }: { enPorRevisar?: boolean } = {}) {
   const avisar = useAviso();
   const { datos: d, error, recargar } = useConsulta<S<"PorAprobarRrhh">>("/rrhh/solicitudes/por-aprobar");
   const [rechazando, setRechazando] = useState<S<"SolicitudRrhh"> | null>(null);
@@ -370,18 +369,21 @@ export function PorAprobar() {
       avisar({ titulo: "No pudimos guardarlo", texto: mensaje(x), error: true });
     }
   };
-  const pendientes = d.datos.filter((s) => s.estado === "PENDIENTE");
+  const pendientes = d.datos.filter((s) => s.estado === "PENDIENTE" && (!enPorRevisar || s.puedeDecidir));
   const resto = d.datos.filter((s) => s.estado !== "PENDIENTE");
+  if (enPorRevisar && !pendientes.some((s) => s.puedeDecidir)) return null;
   return (
     <div className="pila" style={{ gap: 14 }}>
-      {d.todas && <p className="texto-xs texto-muted" style={{ margin: 0 }}>Ves todas las solicitudes del equipo porque estás en Administración.</p>}
-      <h2 className="seccion-titulo">Pendientes ({pendientes.length})</h2>
+      {d.todas && !enPorRevisar && <p className="texto-xs texto-muted" style={{ margin: 0 }}>Ves todas las solicitudes del equipo porque estás en Administración.</p>}
+      {enPorRevisar ? (
+        <h2 className="fila" style={{ gap: 8, fontSize: "var(--t-md)", fontWeight: 600, marginBottom: 2 }}>Solicitudes de RRHH por aprobar <span className="pipeline-contador">{pendientes.filter((s) => s.puedeDecidir).length}</span></h2>
+      ) : <h2 className="seccion-titulo">Pendientes ({pendientes.length})</h2>}
       {!pendientes.length ? <p className="texto-sm texto-muted">No tienes nada por aprobar.</p> : (
         <ul className="pila" style={{ gap: 8, listStyle: "none", padding: 0, margin: 0 }}>
           {pendientes.map((s) => <FilaSolicitud key={s.id} s={s} conPersona alDecidir={(x, si) => (si ? void decidir(x, true) : setRechazando(x))} />)}
         </ul>
       )}
-      {resto.length > 0 && (
+      {resto.length > 0 && !enPorRevisar && (
         <>
           <button className="enlace texto-sm" style={{ justifySelf: "start" }} onClick={() => setVerTodas((x) => !x)}>
             {verTodas ? "Ocultar las ya decididas" : `Ver las ya decididas (${resto.length})`}
@@ -524,7 +526,7 @@ function NuevoVideo({ alTerminar }: { alTerminar: (creado: boolean) => void }) {
   );
 }
 
-function Bienvenida() {
+export function Bienvenida() {
   const avisar = useAviso();
   const { datos: d, error, recargar } = useConsulta<S<"VideosBienvenida">>("/rrhh/bienvenida");
   const [nuevo, setNuevo] = useState(false);

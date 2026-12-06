@@ -122,8 +122,6 @@ export function pruebasRrhh(nombre: string, manejar: Manejador, reiniciar: () =>
       const det = (await llamar("GET", `/rrhh/personas/${DIEGO_ID}?mes=2026-12`, ADMIN)).json;
       assert.deepEqual([det.persona.nombre, det.ficha.telefono, det.puedeEditar], ["Diego Castro", "999 000 111", true]);
       assert.equal((await llamar("GET", `/rrhh/personas/${ADMIN_ID}`, CAMILA)).status, 403, "sin área a cargo no ve a otros");
-      assert.equal((await llamar("PUT", "/me/presencia", DIEGO, { presencia: "RECESO" })).json.presencia, "RECESO");
-      assert.equal((await llamar("PUT", "/me/presencia", DIEGO, { presencia: "DURMIENDO" })).status, 422);
     });
 
     test("comunicados por área y encuestas: responder, cambiar la respuesta y ver resultados", async () => {
@@ -134,6 +132,9 @@ export function pruebasRrhh(nombre: string, manejar: Manejador, reiniciar: () =>
       const e = (await llamar("POST", "/rrhh/encuestas", ADMIN, { pregunta: "¿Cómo te sientes esta semana?", tipo: "OPCIONES", opciones: ["Bien", "Regular", "Mal"] })).json;
       assert.equal((await llamar("POST", "/rrhh/encuestas", ADMIN, { pregunta: "¿Algo?", tipo: "OPCIONES", opciones: ["Solo una"] })).status, 422);
       const c = (await llamar("GET", "/rrhh/comunicaciones", DIEGO)).json;
+      const campana = (await llamar("GET", "/me/notificaciones", DIEGO)).json;
+      assert.ok(JSON.stringify(campana).includes("Comunicado: Reunión general el lunes"), "le llega a la campana");
+      assert.ok(!JSON.stringify(campana).includes("Solo Diseño"), "el de Diseño, no");
       assert.deepEqual(c.comunicados.map((x: any) => x.titulo), ["Reunión general el lunes"], "Diego (CRM) no ve el de Diseño");
       assert.equal(c.encuestas[0].miRespuesta, null);
       assert.equal((await llamar("GET", "/rrhh/resumen", DIEGO)).json.avisos.encuestasPendientes, 1);

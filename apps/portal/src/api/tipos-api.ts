@@ -2812,24 +2812,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/me/presencia": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Mi estado del día */
-        get: operations["miPresencia"];
-        /** Estado del día: Activa, Receso o Ausente (el «Estado InooWork») */
-        put: operations["cambiarPresencia"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/rrhh/resumen": {
         parameters: {
             query?: never;
@@ -8389,8 +8371,6 @@ export interface components {
             datos: components["schemas"]["VideoBienvenida"][];
             puedeEditar: boolean;
         };
-        /** @enum {string} */
-        Presencia: "ACTIVA" | "RECESO" | "AUSENTE";
         TarjetasMes: {
             /** @description Porcentaje de días a tiempo */
             puntualidad: number;
@@ -8475,7 +8455,6 @@ export interface components {
                 nombre: string;
                 area: string | null;
                 cargo: string | null;
-                presencia: components["schemas"]["Presencia"];
             })[];
         };
         PersonaRrhh: {
@@ -8486,7 +8465,6 @@ export interface components {
                 cargo: string | null;
                 area: string | null;
                 correo: string;
-                presencia: components["schemas"]["Presencia"];
             };
             mes: string;
             tarjetas: components["schemas"]["TarjetasMes"];
@@ -8612,10 +8590,10 @@ export interface components {
             modelos: string[];
         };
         /**
-         * @description REUNION de un proyecto; TAREA que vence; REQUERIMIENTO que el cliente debe entregar; FERIADO o día no laborable; PENDIENTE y EVENTO los crea la persona
+         * @description REUNION de un proyecto; TAREA que vence; REQUERIMIENTO que el cliente debe entregar; FERIADO o día no laborable; PENDIENTE y EVENTO los crea la persona; CUMPLEANOS y VACACIONES del equipo (5 dic, RRHH)
          * @enum {string}
          */
-        TipoAgenda: "REUNION" | "TAREA" | "REQUERIMIENTO" | "FERIADO" | "PENDIENTE" | "EVENTO";
+        TipoAgenda: "REUNION" | "TAREA" | "REQUERIMIENTO" | "FERIADO" | "PENDIENTE" | "EVENTO" | "CUMPLEANOS" | "VACACIONES";
         EventoAgenda: {
             /** @description Único en la agenda: el tipo y el id de lo que representa */
             id: string;
@@ -16794,60 +16772,6 @@ export interface operations {
                 };
             };
             422: components["responses"]["Validacion"];
-        };
-    };
-    miPresencia: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        presencia: components["schemas"]["Presencia"];
-                        /** Format: date-time */
-                        desde: string | null;
-                    };
-                };
-            };
-        };
-    };
-    cambiarPresencia: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    presencia: components["schemas"]["Presencia"];
-                };
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        presencia: components["schemas"]["Presencia"];
-                        /** Format: date-time */
-                        desde: string;
-                    };
-                };
-            };
         };
     };
     resumenRrhh: {

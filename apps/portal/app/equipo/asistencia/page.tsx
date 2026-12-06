@@ -1,5 +1,5 @@
-import { PantallaMiAsistencia } from "@/src/pantallas/rrhh-inoowork";
+import { PantallaAsistencia } from "@/src/pantallas/rrhh-inoowork";
 
 export default function Pagina() {
-  return <PantallaMiAsistencia />;
+  return <PantallaAsistencia />;
 }

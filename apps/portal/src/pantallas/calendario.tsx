@@ -22,6 +22,9 @@ const TIPOS: { tipo: TipoAgenda; nombre: string; color: string }[] = [
   { tipo: "REQUERIMIENTO", nombre: "Entregas del cliente", color: "var(--c-categoria-violeta)" },
   { tipo: "PENDIENTE", nombre: "Pendientes", color: "var(--c-semaforo-verde)" },
   { tipo: "FERIADO", nombre: "Feriados", color: "var(--c-semaforo-rojo)" },
+  // 5 dic (RRHH en el portal): lo que antes estaba en el inicio de InooWork.
+  { tipo: "CUMPLEANOS", nombre: "Cumpleaños del equipo", color: "var(--c-marca-morado)" },
+  { tipo: "VACACIONES", nombre: "Vacaciones del equipo", color: "var(--c-info)" },
 ];
 const COLOR = Object.fromEntries(TIPOS.map((t) => [t.tipo, t.color])) as Record<TipoAgenda, string>;
 /** 26 nov: un evento del calendario del equipo va con el color de su calendario de Google. */
@@ -30,7 +33,7 @@ const colorDe = (e: Evento) => e.color ?? COLOR[e.tipo];
 type Filtro = TipoAgenda | "EQUIPO";
 const filtroDe = (e: Evento): Filtro => (e.origen === "EQUIPO" ? "EQUIPO" : e.tipo);
 const FILTROS: { tipo: Filtro; nombre: string; color: string }[] = [...TIPOS.slice(0, 2), { tipo: "EQUIPO", nombre: "Calendario del equipo", color: "#0b8043" }, ...TIPOS.slice(2)];
-const NOMBRE_TIPO: Record<TipoAgenda, string> = { REUNION: "Reunión de proyecto", EVENTO: "Evento", TAREA: "Vence una tarea", REQUERIMIENTO: "Entrega del cliente", PENDIENTE: "Pendiente", FERIADO: "Feriado" };
+const NOMBRE_TIPO: Record<TipoAgenda, string> = { REUNION: "Reunión de proyecto", EVENTO: "Evento", TAREA: "Vence una tarea", REQUERIMIENTO: "Entrega del cliente", PENDIENTE: "Pendiente", FERIADO: "Feriado", CUMPLEANOS: "Cumpleaños", VACACIONES: "Vacaciones" };
 
 // ───────────────────────────── fechas (AAAA-MM-DD, a mediodía UTC para no cruzar de día)
 

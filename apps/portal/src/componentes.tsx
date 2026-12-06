@@ -3,7 +3,7 @@ import { createContext, Fragment, useCallback, useContext, useEffect, useRef, us
 import {
   LuBell, LuChartNoAxesColumnIncreasing, LuChevronRight, LuChevronsUpDown, LuCircleAlert, LuCircleCheck, LuHouse, LuLayers, LuLogOut, LuMenu, LuSquareKanban, LuUserRound, LuExternalLink, LuBot, LuEye, LuIdCard,
   LuSparkles, LuUsers, LuX, LuCalendarDays, LuInstagram, LuVideo, LuMegaphone, LuGlobe, LuSquareUser,
-  LuUserCog, LuNetwork, LuBuilding2, LuVault, LuCoins, LuPalette, LuPlug, LuLifeBuoy, LuWallet, LuClipboardList, LuCalendarOff, LuPartyPopper, LuSearch, LuFileCheck, LuLayoutDashboard, LuListChecks, LuFileClock, LuClock, LuClapperboard, LuZap, LuClipboardCheck, LuChartColumn, LuSun, LuMoon, LuMonitor, LuPanelLeftClose, LuPanelLeftOpen,
+  LuUserCog, LuNetwork, LuBuilding2, LuVault, LuCoins, LuPalette, LuPlug, LuLifeBuoy, LuWallet, LuClipboardList, LuCalendarOff, LuPartyPopper, LuSearch, LuFileCheck, LuLayoutDashboard, LuListChecks, LuClock, LuSun, LuMoon, LuMonitor, LuPanelLeftClose, LuPanelLeftOpen,
   LuKeyRound,
   LuShieldCheck,
   LuLayoutGrid,
@@ -453,6 +453,8 @@ const NAV_EQUIPO = [
   { a: "/equipo/mi-panel", texto: "Mi panel", icono: <LuUserRound />, contador: "panel" },
   // 12 nov: Mi trabajo, como en Monday (lo asignado a cada uno en todos los tableros).
   { a: "/equipo/mi-trabajo", texto: "Mi trabajo", icono: <LuListChecks />, contador: "trabajo" },
+  // 5 dic (fusión con InooWork): marcar, pedir permisos u horas extra y ver el mes. Lo del equipo, en pestañas de la misma página.
+  { a: "/equipo/asistencia", texto: "Asistencia", icono: <LuClock /> },
   // 13 nov (auditoría): la bandeja del AM (requerimientos enviados y entregables por enviar o corregir).
   { a: "/equipo/por-revisar", texto: "Por revisar", icono: <LuFileCheck />, contador: "porRevisar" },
   { a: "/equipo/calendario", texto: "Calendario", icono: <LuCalendarDays /> },
@@ -460,16 +462,6 @@ const NAV_EQUIPO = [
   { a: "/equipo/jarvis", texto: "Jarvis", icono: <LuBot /> },
   { a: "/equipo/proyectos", texto: "Proyectos", icono: <LuSquareKanban /> },
   { a: "/equipo/clientes", texto: "Clientes", icono: <LuUsers /> },
-  // 5 dic (fusión): RRHH con la misma estructura que InooWork. Solicitudes, para quien aprueba; panel y reportes, para
-  // Administración y los leads.
-  { a: "/equipo/asistencia", texto: "Asistencia", icono: <LuClock />, grupo: "RRHH" },
-  { a: "/equipo/justificaciones", texto: "Justificaciones", icono: <LuFileClock />, grupo: "RRHH" },
-  { a: "/equipo/horas-extra", texto: "Horas extra", icono: <LuZap />, grupo: "RRHH" },
-  { a: "/equipo/solicitudes", texto: "Solicitudes", icono: <LuClipboardCheck />, grupo: "RRHH", aprueba: true },
-  { a: "/equipo/comunicaciones", texto: "Comunicaciones", icono: <LuMegaphone />, grupo: "RRHH" },
-  { a: "/equipo/onboarding", texto: "Onboarding", icono: <LuClapperboard />, grupo: "RRHH" },
-  { a: "/equipo/rrhh", texto: "Panel de RRHH", icono: <LuLayoutDashboard />, grupo: "RRHH", rrhhEquipo: true },
-  { a: "/equipo/reportes", texto: "Reportes", icono: <LuChartColumn />, grupo: "RRHH", rrhhEquipo: true },
   // Empresas (6 nov): Inoo y cada cliente con su gente, proyectos y accesos. No es para quien trabaja por proyecto.
   // 16 nov (Ernesto): lo de «Agencia» pasó al menú del avatar (arriba a la derecha); el lateral queda para el día a día.
   { a: "/equipo/empresas", texto: "Empresas", icono: <LuBuilding2 />, porCuenta: true, enMenu: true },
@@ -478,7 +470,7 @@ const NAV_EQUIPO = [
   // 24 nov: pedir lo que falta (todos) y aprobarlo (quien asigna accesos o un lead).
   { a: "/equipo/mis-accesos", texto: "Mis accesos", icono: <LuKeyRound />, enMenu: true },
   { a: "/equipo/accesos", texto: "Pedidos de acceso", icono: <LuShieldCheck />, asigna: true, enMenu: true },
-  { a: "/equipo/avisos", texto: "Feriados y avisos", icono: <LuMegaphone />, enMenu: true },
+  { a: "/equipo/avisos", texto: "Avisos y comunicados", icono: <LuMegaphone />, enMenu: true },
   { a: "/equipo/costos", texto: "Costos de IA", icono: <LuCoins />, permiso: "COSTOS_IA", enMenu: true },
 ];
 /** Lo que cada persona puede ver del menú (por permiso y por su nivel de acceso). */
@@ -488,27 +480,8 @@ function navPara(espacio: "cliente" | "equipo", sesion: S<"Sesion"> | null) {
     .filter((n) => !("permiso" in n) || sesion?.usuario.permisos?.some((x) => x === n.permiso))
     .filter((n) => !("porCuenta" in n) || (!!nivel && nivel !== "PROYECTO"))
     .filter((n) => !("asigna" in n) || !!sesion?.usuario.esLead || !!sesion?.usuario.permisos?.includes("ASIGNAR_ACCESOS"))
-    .filter((n) => !("rrhhEquipo" in n) || nivel === "ADMIN" || !!sesion?.usuario.esLead)
-    .filter((n) => !("aprueba" in n) || nivel === "ADMIN" || !!sesion?.usuario.esLead || !!sesion?.usuario.esSuperUsuario)
-    .map((n) => (n.a === "/equipo/clientes" && nivel === "PROYECTO" ? { ...n, texto: "Mis marcas" } : n));
-}
 
-// ───────────────────────────── estado del día (5 dic, como el «Estado InooWork»): Activa, Receso o Ausente
-function SelectorPresencia() {
-  const { datos } = useConsulta<{ presencia: "ACTIVA" | "RECESO" | "AUSENTE" }>("/me/presencia");
-  const [p, setP] = useState<"ACTIVA" | "RECESO" | "AUSENTE" | null>(null);
-  useEffect(() => { if (datos) setP(datos.presencia); }, [datos]);
-  const elegir = (x: "ACTIVA" | "RECESO" | "AUSENTE") => {
-    setP(x);
-    void api("/me/presencia", { metodo: "PUT", cuerpo: { presencia: x } }).catch(() => setP(datos?.presencia ?? null));
-  };
-  return (
-    <div className="menu-cuenta-tema" role="radiogroup" aria-label="Mi estado">
-      {([["ACTIVA", "Activa"], ["RECESO", "Receso"], ["AUSENTE", "Ausente"]] as const).map(([x, t]) => (
-        <button key={x} type="button" role="radio" aria-checked={p === x} className={p === x ? "activo" : undefined} onClick={() => elegir(x)}>{t}</button>
-      ))}
-    </div>
-  );
+    .map((n) => (n.a === "/equipo/clientes" && nivel === "PROYECTO" ? { ...n, texto: "Mis marcas" } : n));
 }
 
 // ───────────────────────────── tema (16 nov, Ernesto): claro, oscuro o según el sistema, en este navegador
@@ -832,12 +805,6 @@ function MenuCuenta({ sesion, espacio = "cliente" }: { sesion: S<"Sesion"> | nul
               {o.texto}
             </Enlace>
           ))}
-          {espacio === "equipo" && (
-            <>
-              <span className="menu-cuenta-grupo">Mi estado</span>
-              <SelectorPresencia />
-            </>
-          )}
           <span className="menu-cuenta-grupo">Tema</span>
           <SelectorTema />
           <button type="button" role="menuitem" className="menu-cuenta-item menu-cuenta-salir" onClick={salir}>
@@ -861,6 +828,7 @@ export function Estructura({ espacio, migas, children, flotante }: { espacio: "c
   const me = useConsulta<S<"Sesion">>(sesionLocal ? "/me" : null);
   const inicio = useConsulta<S<"InicioCliente">>(sesionLocal && espacio === "cliente" ? `/clientes/${clienteActivo()}/inicio` : null);
   const porRevisar = useConsulta<{ datos: S<"PorRevisar">[] }>(sesionLocal && espacio === "equipo" ? "/panel/por-revisar" : null);
+  const porAprobarRrhh = useConsulta<{ datos: { estado: string; puedeDecidir: boolean }[] }>(sesionLocal && espacio === "equipo" ? "/rrhh/solicitudes/por-aprobar" : null);
   // 20 nov (Alonso): cuántas novedades sin ver hay en «Mi panel» y «Mi trabajo»; se recargan al verlas.
   const novedades = useConsulta<{ panel: number; trabajo: number }>(sesionLocal && espacio === "equipo" ? "/me/novedades" : null);
   const recargarNovedades = novedades.recargar;
@@ -912,7 +880,7 @@ export function Estructura({ espacio, migas, children, flotante }: { espacio: "c
 
   const porAprobar = inicio.datos?.indicadores.porAprobar ?? 0;
   const contadores = { porAprobar, requerimientos: inicio.datos?.indicadores.requerimientosPendientes ?? 0,
-    porRevisar: porRevisar.datos?.datos.filter((x) => pideAccion(x.accion)).length ?? 0,
+    porRevisar: (porRevisar.datos?.datos.filter((x) => pideAccion(x.accion)).length ?? 0) + (porAprobarRrhh.datos?.datos.filter((x) => x.estado === "PENDIENTE" && x.puedeDecidir).length ?? 0),
     panel: novedades.datos?.panel ?? 0, trabajo: novedades.datos?.trabajo ?? 0 };
   const aviso = inicio.datos?.avisos?.[0];
   const sinLeer = !leidas && (me.datos?.notificacionesSinLeer ?? 0) > 0;

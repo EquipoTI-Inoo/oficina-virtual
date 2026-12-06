@@ -3,6 +3,7 @@
  * Por revisar (13 nov 2026, auditoría): la bandeja del AM. Lo que espera al equipo en sus cuentas o proyectos, sin
  * entrar cliente por cliente: requerimientos que el cliente ya envió y entregables por enviar, corregir o en espera.
  */
+import { PorAprobar } from "./rrhh";
 import { useState } from "react";
 import { LuCircleCheck, LuClipboardList, LuFileCheck } from "react-icons/lu";
 import { Enlace, useConsulta, type S } from "../base";
@@ -40,7 +41,9 @@ function PorRevisar() {
 
   return (
     <>
-      <Cabecera titulo="Por revisar" bajada="Lo que espera al equipo en tus cuentas: requerimientos que el cliente ya envió y entregables por enviar o corregir. Lo más antiguo, primero." />
+      <Cabecera titulo="Por revisar" bajada="Lo que te toca decidir: solicitudes de RRHH del equipo, requerimientos que el cliente ya envió y entregables por enviar o corregir. Lo más antiguo, primero." />
+      {/* 5 dic (fusión con InooWork): las solicitudes de RRHH se aprueban aquí. */}
+      <div style={{ marginBottom: 18 }}><PorAprobar enPorRevisar /></div>
       <div className="fila" style={{ gap: 12, flexWrap: "wrap", marginBottom: 18 }}>
         <span className="texto-sm">{urgentes ? <><span className="negrita">{urgentes}</span> {urgentes === 1 ? "pide" : "piden"} tu acción</> : "Nada pide tu acción ahora"}</span>
         <label className="fila texto-sm" style={{ gap: 6 }}>

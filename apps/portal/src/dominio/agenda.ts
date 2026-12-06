@@ -11,7 +11,7 @@
  * conexión es simulada y los eventos llevan su origen (PORTAL o GOOGLE) para cuando se sincronice de verdad.
  */
 
-export const TIPOS_AGENDA = ["REUNION", "TAREA", "REQUERIMIENTO", "FERIADO", "PENDIENTE", "EVENTO"] as const;
+export const TIPOS_AGENDA = ["REUNION", "TAREA", "REQUERIMIENTO", "FERIADO", "PENDIENTE", "EVENTO", "CUMPLEANOS", "VACACIONES"] as const;
 export type TipoAgenda = (typeof TIPOS_AGENDA)[number];
 /** Los que crea la persona (el resto vienen de los proyectos y la agencia). */
 export const TIPOS_PROPIOS = ["PENDIENTE", "EVENTO"] as const;
@@ -105,7 +105,7 @@ export function horasAlGuardar(tipo: TipoPropio, inicio: string | null, fin: str
 }
 
 /** Orden del día: primero lo de todo el día (feriados, vencimientos), luego por hora. */
-const ORDEN_TIPO: Record<TipoAgenda, number> = { FERIADO: 0, TAREA: 1, REQUERIMIENTO: 2, PENDIENTE: 3, REUNION: 4, EVENTO: 5 };
+const ORDEN_TIPO: Record<TipoAgenda, number> = { FERIADO: 0, CUMPLEANOS: 0, VACACIONES: 0, TAREA: 1, REQUERIMIENTO: 2, PENDIENTE: 3, REUNION: 4, EVENTO: 5 };
 export function ordenarAgenda<T extends { fecha: string; horaInicio: string | null; tipo: TipoAgenda; titulo: string }>(xs: T[]) {
   return [...xs].sort((a, b) =>
     a.fecha.localeCompare(b.fecha) || (a.horaInicio ?? "").localeCompare(b.horaInicio ?? "") || ORDEN_TIPO[a.tipo] - ORDEN_TIPO[b.tipo] || a.titulo.localeCompare(b.titulo),

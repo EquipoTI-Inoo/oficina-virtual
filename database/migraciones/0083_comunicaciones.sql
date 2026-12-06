@@ -1,8 +1,7 @@
--- 5 dic 2026, fusión InooWork → portal (bloque 4): lo que InooWork tenía y el portal no.
+-- 5 dic 2026, fusión InooWork → portal (bloque 4): comunicados y encuestas del equipo (Comunicaciones de InooWork).
 --  · comunicado_equipo: el «anuncio» de InooWork (Comunicaciones). Solo para el equipo; los avisos de la tabla `aviso`
 --    los ven los clientes, por eso va aparte. Sin áreas = para todos.
 --  · encuesta y respuesta_encuesta: encuestas de pulso (opciones o texto libre), con fecha límite.
---  · usuario.presencia: Activa / Receso / Ausente, como el «Estado InooWork» del menú de la cuenta.
 -- Solo agrega: volver el código atrás no rompe nada.
 
 CREATE TABLE comunicado_equipo (
@@ -34,9 +33,6 @@ CREATE TABLE respuesta_encuesta (
   creado_en   timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (encuesta_id, usuario_id)
 );
-
-ALTER TABLE usuario ADD COLUMN presencia text NOT NULL DEFAULT 'ACTIVA' CHECK (presencia IN ('ACTIVA', 'RECESO', 'AUSENTE'));
-ALTER TABLE usuario ADD COLUMN presencia_desde timestamptz;
 
 ALTER TABLE comunicado_equipo ENABLE ROW LEVEL SECURITY;
 ALTER TABLE encuesta ENABLE ROW LEVEL SECURITY;

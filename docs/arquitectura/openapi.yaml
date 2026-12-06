@@ -3867,34 +3867,6 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/FichaRrhh' } } } }
         '422': { $ref: '#/components/responses/Validacion' }
-  /me/presencia:
-    get:
-      tags: [RRHH]
-      operationId: miPresencia
-      summary: 'Mi estado del día'
-      x-roles: [EQUIPO]
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: { type: object, required: [presencia, desde], properties: { presencia: { $ref: '#/components/schemas/Presencia' }, desde: { type: [string, 'null'], format: date-time } } }
-    put:
-      tags: [RRHH]
-      operationId: cambiarPresencia
-      summary: 'Estado del día: Activa, Receso o Ausente (el «Estado InooWork»)'
-      x-roles: [EQUIPO]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { type: object, required: [presencia], properties: { presencia: { $ref: '#/components/schemas/Presencia' } } }
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: { type: object, required: [presencia, desde], properties: { presencia: { $ref: '#/components/schemas/Presencia' }, desde: { type: string, format: date-time } } }
   /rrhh/resumen:
     get:
       tags: [RRHH]
@@ -10187,7 +10159,6 @@ components:
       properties:
         datos: { type: array, items: { $ref: '#/components/schemas/VideoBienvenida' } }
         puedeEditar: { type: boolean }
-    Presencia: { type: string, enum: [ACTIVA, RECESO, AUSENTE] }
     TarjetasMes:
       type: object
       required: [puntualidad, tardanzas, horasExtraDisponibles, justificacionesPendientes, diasLaborados, faltas]
@@ -10261,16 +10232,16 @@ components:
             allOf:
               - { $ref: '#/components/schemas/TarjetasMes' }
               - type: object
-                required: [usuarioId, nombre, area, cargo, presencia]
-                properties: { usuarioId: { type: string, format: uuid }, nombre: { type: string }, area: { type: [string, 'null'] }, cargo: { type: [string, 'null'] }, presencia: { $ref: '#/components/schemas/Presencia' } }
+                required: [usuarioId, nombre, area, cargo]
+                properties: { usuarioId: { type: string, format: uuid }, nombre: { type: string }, area: { type: [string, 'null'] }, cargo: { type: [string, 'null'] } }
     PersonaRrhh:
       type: object
       required: [persona, mes, tarjetas, saldo, horario, dias, solicitudes, ficha, finContrato, puedeEditar]
       properties:
         persona:
           type: object
-          required: [usuarioId, nombre, cargo, area, correo, presencia]
-          properties: { usuarioId: { type: string, format: uuid }, nombre: { type: string }, cargo: { type: [string, 'null'] }, area: { type: [string, 'null'] }, correo: { type: string }, presencia: { $ref: '#/components/schemas/Presencia' } }
+          required: [usuarioId, nombre, cargo, area, correo]
+          properties: { usuarioId: { type: string, format: uuid }, nombre: { type: string }, cargo: { type: [string, 'null'] }, area: { type: [string, 'null'] }, correo: { type: string } }
         mes: { type: string }
         tarjetas: { $ref: '#/components/schemas/TarjetasMes' }
         saldo: { $ref: '#/components/schemas/SaldoHoras' }
@@ -10375,8 +10346,8 @@ components:
         modelos: { type: array, items: { type: string }, examples: [[deepseek-flash, deepseek-v4-pro]] }
     TipoAgenda:
       type: string
-      enum: [REUNION, TAREA, REQUERIMIENTO, FERIADO, PENDIENTE, EVENTO]
-      description: 'REUNION de un proyecto; TAREA que vence; REQUERIMIENTO que el cliente debe entregar; FERIADO o día no laborable; PENDIENTE y EVENTO los crea la persona'
+      enum: [REUNION, TAREA, REQUERIMIENTO, FERIADO, PENDIENTE, EVENTO, CUMPLEANOS, VACACIONES]
+      description: 'REUNION de un proyecto; TAREA que vence; REQUERIMIENTO que el cliente debe entregar; FERIADO o día no laborable; PENDIENTE y EVENTO los crea la persona; CUMPLEANOS y VACACIONES del equipo (5 dic, RRHH)'
     EventoAgenda:
       type: object
       required: [id, tipo, titulo, fecha, horaInicio, horaFin, detalle, enlace, hecho, vencido, origen, eventoId, editable, notas, invitados]

@@ -2996,7 +2996,7 @@ ruta("POST", "/rrhh/solicitudes", async (ctx, _p, _q, cuerpo) => {
   for (const a of n!.aprobadores) {
     if (a === ctx.u.usuarioId) continue;
     await ctx.c.query("SELECT app_notificar($1::uuid, $2::uuid, NULL, $3, $4, $5)",
-      [a, ctx.u.usuarioId, `${ctx.u.nombre ?? "Alguien"} te pidió aprobar una solicitud`.slice(0, 200), `${R.NOMBRE_TIPO_SOLICITUD[n!.tipo]} · ${n!.fecha}`, "/equipo/solicitudes"]);
+      [a, ctx.u.usuarioId, `${ctx.u.nombre ?? "Alguien"} te pidió aprobar una solicitud`.slice(0, 200), `${R.NOMBRE_TIPO_SOLICITUD[n!.tipo]} · ${n!.fecha}`, "/equipo/por-revisar"]);
   }
   const s = (await ctx.c.query<FilaSolicitudRrhh>(`${SELECT_SOLICITUD_RRHH} WHERE s.id = $1`, [rows[0].id])).rows[0];
   return { __status: 201, ...solicitudRrhhVista(s, await yoRrhh(ctx)) };
@@ -3064,7 +3064,7 @@ ruta("POST", "/rrhh/solicitudes/:id/decision", async (ctx, p, _q, cuerpo) => {
   if (b.aprobar) await aplicarSolicitudAprobada(ctx, s);
   if (s.usuario_id && s.usuario_id !== yo.id) {
     await ctx.c.query("SELECT app_notificar($1::uuid, $2::uuid, NULL, $3, $4, $5)",
-      [s.usuario_id, yo.id, b.aprobar ? "Aprobaron tu solicitud" : "Rechazaron tu solicitud", `${R.NOMBRE_TIPO_SOLICITUD[s.tipo]} · ${s.fecha}${b.aprobar ? "" : `: ${motivo}`}`.slice(0, 500), s.tipo === "HORAS_EXTRA" ? "/equipo/horas-extra" : "/equipo/justificaciones"]);
+      [s.usuario_id, yo.id, b.aprobar ? "Aprobaron tu solicitud" : "Rechazaron tu solicitud", `${R.NOMBRE_TIPO_SOLICITUD[s.tipo]} · ${s.fecha}${b.aprobar ? "" : `: ${motivo}`}`.slice(0, 500), "/equipo/asistencia?ver=solicitudes"]);
   }
   return solicitudRrhhVista((await ctx.c.query<FilaSolicitudRrhh>(`${SELECT_SOLICITUD_RRHH} WHERE s.id = $1`, [s.id])).rows[0], yo);
 });
@@ -3327,7 +3327,7 @@ ruta("PATCH", "/rrhh/bienvenida/:id", async (ctx, p, _q, cuerpo) => {
 });
 
 // RRHH, parte 4 (5 dic): como en InooWork. Perfil propio, resumen del mes, panel de Administración, detalle por
-// colaborador, estado de presencia, comunicados y encuestas.
+// colaborador, comunicados y encuestas.
 const MES_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const mesDe = (q: URLSearchParams) => (MES_RE.test(q.get("mes") ?? "") ? q.get("mes")! : HOY_LIMA().slice(0, 7));
 async function feriadosDelMes(ctx: Ctx, mes: string) {
@@ -3356,8 +3356,8 @@ async function mesesDb(ctx: Ctx, ids: string[], mes: string) {
 }
 const horarioVista = (h: R.BloqueHorario[]) => h as S<"FichaRrhh">["horario"];
 async function gentePorRrhhDb(ctx: Ctx) {
-  return (await ctx.c.query<{ id: string; nombre: string; area: Area | null; cargo: string | null; nacimiento: string | null; fecha_ingreso: string | null; contrato_duracion: string | null; presencia: string }>(
-    `SELECT u.id, u.nombre, u.area::text AS area, u.cargo, to_char(f.nacimiento, 'YYYY-MM-DD') AS nacimiento, to_char(f.fecha_ingreso, 'YYYY-MM-DD') AS fecha_ingreso, f.contrato_duracion, u.presencia
+  return (await ctx.c.query<{ id: string; nombre: string; area: Area | null; cargo: string | null; nacimiento: string | null; fecha_ingreso: string | null; contrato_duracion: string | null }>(
+    `SELECT u.id, u.nombre, u.area::text AS area, u.cargo, to_char(f.nacimiento, 'YYYY-MM-DD') AS nacimiento, to_char(f.fecha_ingreso, 'YYYY-MM-DD') AS fecha_ingreso, f.contrato_duracion
      FROM usuario u LEFT JOIN ficha_rrhh f ON f.usuario_id = u.id WHERE u.tipo = 'EQUIPO' AND u.activo AND u.es_prueba = $1 ORDER BY u.nombre`, [!!ctx.u.esPrueba])).rows;
 }
 
@@ -3381,19 +3381,6 @@ ruta("PUT", "/me/ficha", async (ctx, _p, _q, cuerpo) => {
        nacimiento = EXCLUDED.nacimiento, genero = EXCLUDED.genero, info_medica = EXCLUDED.info_medica, actualizado_en = now()`,
     [ctx.u.usuarioId, JSON.stringify(f!.horario), f!.telefono, f!.contactoEmergencia, f!.nacimiento, f!.genero, f!.infoMedica]);
   return leerFicha(ctx, ctx.u.usuarioId);
-});
-
-ruta("GET", "/me/presencia", async (ctx) => {
-  soloEquipo(ctx);
-  const r = (await ctx.c.query<{ presencia: S<"Presencia">; desde: Date | null }>("SELECT presencia, presencia_desde AS desde FROM usuario WHERE id = $1", [ctx.u.usuarioId])).rows[0];
-  return { presencia: r?.presencia ?? "ACTIVA", desde: iso(r?.desde ?? null) };
-});
-ruta("PUT", "/me/presencia", async (ctx, _p, _q, cuerpo) => {
-  soloEquipo(ctx);
-  const p = ((await cuerpo()) as { presencia?: unknown }).presencia;
-  if (!R.PRESENCIAS.includes(p as never)) validacion([{ campo: "presencia", mensaje: "Usa ACTIVA, RECESO o AUSENTE" }]);
-  await ctx.c.query("UPDATE usuario SET presencia = $2, presencia_desde = now() WHERE id = $1", [ctx.u.usuarioId, p]);
-  return { presencia: p as S<"Presencia">, desde: new Date().toISOString() };
 });
 
 /** El inicio de InooWork: mis tarjetas del mes, horario, calendario, cumpleaños y lo que hay que avisar hoy. */
@@ -3452,7 +3439,7 @@ ruta("GET", "/rrhh/panel", async (ctx, _p, q) => {
       .map((p) => ({ usuarioId: p.id, nombre: p.nombre, area: p.area, fechaIngreso: p.fecha_ingreso! })),
     contratos: R.contratosPorVencer(gente.map((p) => ({ id: p.id, nombre: p.nombre, fechaIngreso: p.fecha_ingreso, contratoDuracion: p.contrato_duracion })), hoy),
     cumpleanos: R.proximosCumpleanos(gente, hoy),
-    personas: gente.map((p) => ({ usuarioId: p.id, nombre: p.nombre, area: p.area, cargo: p.cargo, presencia: p.presencia as S<"Presencia">, ...meses.get(p.id)!.tarjetas })),
+    personas: gente.map((p) => ({ usuarioId: p.id, nombre: p.nombre, area: p.area, cargo: p.cargo, ...meses.get(p.id)!.tarjetas })),
   } satisfies S<"PanelRrhh">;
 });
 
@@ -3461,8 +3448,8 @@ ruta("GET", "/rrhh/personas/:id", async (ctx, p, q) => {
   soloEquipo(ctx);
   const propio = p.id === ctx.u.usuarioId;
   const ve = propio ? () => true : await veGenteDe(ctx);
-  const u = esUuid(p.id) ? (await ctx.c.query<{ id: string; nombre: string; cargo: string | null; area: Area | null; email: string; presencia: string }>(
-    "SELECT id, nombre, cargo, area::text AS area, email::text AS email, presencia FROM usuario WHERE id = $1 AND tipo = 'EQUIPO'", [p.id])).rows[0] : undefined;
+  const u = esUuid(p.id) ? (await ctx.c.query<{ id: string; nombre: string; cargo: string | null; area: Area | null; email: string }>(
+    "SELECT id, nombre, cargo, area::text AS area, email::text AS email FROM usuario WHERE id = $1 AND tipo = 'EQUIPO'", [p.id])).rows[0] : undefined;
   if (!u || !ve(u.area)) throw new ErrorApi(404, "NO_ENCONTRADO", "No encontramos a esa persona del equipo");
   const mes = mesDe(q);
   const m = (await mesesDb(ctx, [u.id], mes)).get(u.id)!;
@@ -3470,7 +3457,7 @@ ruta("GET", "/rrhh/personas/:id", async (ctx, p, q) => {
   const sols = (await ctx.c.query<FilaSolicitudRrhh>(`${SELECT_SOLICITUD_RRHH} WHERE s.usuario_id = $1 ORDER BY s.fecha DESC, s.creado_en DESC LIMIT 60`, [u.id])).rows;
   const ficha = await leerFicha(ctx, u.id);
   return {
-    persona: { usuarioId: u.id, nombre: u.nombre, cargo: u.cargo, area: u.area, correo: u.email, presencia: u.presencia as S<"Presencia"> },
+    persona: { usuarioId: u.id, nombre: u.nombre, cargo: u.cargo, area: u.area, correo: u.email },
     mes, tarjetas: m.tarjetas, saldo: m.saldo, horario: horarioVista(m.horario), dias: m.dias, solicitudes: sols.map((s) => solicitudRrhhVista(s, yo)),
     ficha, finContrato: R.finContrato(ficha.fechaIngreso, ficha.contratoDuracion), puedeEditar: yo.esAdmin,
   } satisfies S<"PersonaRrhh">;
@@ -3505,6 +3492,10 @@ ruta("POST", "/rrhh/comunicados", async (ctx, _p, _q, cuerpo) => {
   if (!c) validacion(errores);
   const { rows } = await ctx.c.query<{ id: string }>("INSERT INTO comunicado_equipo (titulo, mensaje, areas, hasta, creado_por) VALUES ($1, $2, $3::text[]::area_equipo[], $4, $5) RETURNING id",
     [c!.titulo, c!.mensaje, c!.areas, c!.hasta, ctx.u.usuarioId]);
+  // Le llega a la campana de cada persona del equipo (de esas áreas, si las eligió).
+  const destino = (await ctx.c.query<{ id: string }>("SELECT id FROM usuario WHERE tipo = 'EQUIPO' AND activo AND es_prueba = $1 AND id <> $2 AND (cardinality($3::text[]) = 0 OR area::text = ANY($3::text[]))",
+    [!!ctx.u.esPrueba, ctx.u.usuarioId, c!.areas])).rows;
+  for (const u of destino) await ctx.c.query("SELECT app_notificar($1::uuid, $2::uuid, NULL, $3, $4, $5)", [u.id, ctx.u.usuarioId, `Comunicado: ${c!.titulo}`.slice(0, 200), c!.mensaje.slice(0, 500) || null, "/equipo/mi-panel"]);
   return { __status: 201, ...comunicadoVista((await ctx.c.query<FilaComunicado>(`${SELECT_COMUNICADO} WHERE c.id = $1`, [rows[0].id])).rows[0]) };
 });
 ruta("PATCH", "/rrhh/comunicados/:id", async (ctx, p, _q, cuerpo) => {
@@ -5881,6 +5872,19 @@ ruta("GET", "/me/agenda", async (ctx, _p, q) => {
   );
   for (const a of avisos.rows) {
     for (const f of diasEntre(a.inicio, a.fin).filter((d) => d >= desde! && d <= hasta!)) eventos.push(baseAgenda({ id: `feriado-${a.id}-${f}`, tipo: "FERIADO", titulo: a.titulo, fecha: f }));
+  }
+  // 5 dic (RRHH en el portal): los cumpleaños del equipo y quién está de vacaciones, en el calendario de todos.
+  const cumples = (await ctx.c.query<{ id: string; nombre: string; md: string }>(
+    `SELECT u.id, u.nombre, to_char(f.nacimiento, 'MM-DD') AS md FROM ficha_rrhh f JOIN usuario u ON u.id = f.usuario_id
+     WHERE f.nacimiento IS NOT NULL AND u.activo AND u.tipo = 'EQUIPO' AND u.es_prueba = $1`, [!!ctx.u.esPrueba])).rows;
+  for (const f of diasEntre(desde!, hasta!)) {
+    for (const c of cumples.filter((x) => x.md === f.slice(5))) eventos.push(baseAgenda({ id: `cumpleanos-${c.id}-${f}`, tipo: "CUMPLEANOS", titulo: `Cumpleaños de ${c.nombre}`, fecha: f }));
+  }
+  const vacaciones = (await ctx.c.query<{ id: string; nombre: string; inicio: string; fin: string }>(
+    `SELECT s.id, u.nombre, to_char(s.fecha, 'YYYY-MM-DD') AS inicio, to_char(coalesce(s.fecha_fin, s.fecha), 'YYYY-MM-DD') AS fin FROM solicitud_rrhh s JOIN usuario u ON u.id = s.usuario_id
+     WHERE s.tipo = 'VACACIONES' AND s.estado = 'APROBADA' AND u.activo AND u.es_prueba = $3 AND s.fecha <= $2 AND coalesce(s.fecha_fin, s.fecha) >= $1`, [desde, hasta, !!ctx.u.esPrueba])).rows;
+  for (const v of vacaciones) {
+    for (const f of diasEntre(v.inicio, v.fin).filter((d) => d >= desde! && d <= hasta!)) eventos.push(baseAgenda({ id: `vacaciones-${v.id}-${f}`, tipo: "VACACIONES", titulo: `${v.nombre} de vacaciones`, fecha: f }));
   }
   const propios = await ctx.c.query<FilaEventoAgenda>(
     `${SELECT_EVENTO_AGENDA} WHERE e.fecha BETWEEN $2 AND $3 AND (e.creado_por = $1 OR e.id IN (SELECT evento_id FROM evento_agenda_invitado WHERE usuario_id = $1))`,

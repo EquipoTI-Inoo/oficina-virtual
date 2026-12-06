@@ -7,6 +7,7 @@
 import { SeccionDosPasos } from "./dos-pasos";
 import { CambiarClave } from "./cuenta";
 import { MiPerfilRrhh } from "./rrhh-inoowork";
+import { Bienvenida } from "./rrhh";
 import { useEffect, useState, type ReactNode } from "react";
 import { LuBell, LuBot, LuBuilding2, LuExternalLink, LuKeyRound, LuLogOut, LuPlug, LuUserRound } from "react-icons/lu";
 import { actualizarSesion, api, Enlace, fDiaHora, type ProblemaApi, useConsulta, type S } from "../base";
@@ -111,6 +112,10 @@ function MiCuenta() {
 
         {/* 5 dic: los Ajustes de perfil de InooWork (datos personales y mi horario semanal). */}
         <MiPerfilRrhh />
+        <section id="bienvenida" className="tarjeta" style={{ padding: "16px 18px", gridColumn: "1 / -1" }} aria-label="Videos de bienvenida">
+          <h2 className="seccion-titulo">Videos de bienvenida</h2>
+          <Bienvenida />
+        </section>
         {d.claveEnPortal && <CambiarClave />}
         <SeccionDosPasos />
         <JarvisDesdeChrome />

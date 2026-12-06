@@ -369,7 +369,6 @@ export function validarEncuesta(b: Record<string, unknown>) {
   if (fechaLimite !== null && !esFecha(fechaLimite)) e.push({ campo: "fechaLimite", mensaje: "Fecha no válida" });
   return { errores: e, encuesta: e.length ? null : { pregunta, tipo: tipo!, opciones: tipo === "OPCIONES" ? opciones : [], fechaLimite: fechaLimite as string | null } };
 }
-export const PRESENCIAS = ["ACTIVA", "RECESO", "AUSENTE"] as const;
 
 /** ¿Le toca trabajar ese día? Por su horario (sin horario, de lunes a viernes) y sin feriado. */
 export function diaLaborable(fecha: string, horario: BloqueHorario[] | null | undefined, feriados: string[]) {

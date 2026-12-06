@@ -210,7 +210,6 @@ interface Estado {
     justificacionTipo: string | null; solicitudId: string | null; manual: boolean; conFoto: boolean; motivoManual?: string | null }[];
   fichasRrhh: Record<string, R.FichaRrhh>;
   videosBienvenida: { id: string; titulo: string; descripcion: string; url: string; areas: string[]; activo: boolean; creadoEn: string }[];
-  presencias: Record<string, S<"Presencia">>;
   comunicados: { id: string; titulo: string; mensaje: string; areas: string[]; hasta: string | null; activo: boolean; creadoEn: string; autor: string | null }[];
   encuestas: { id: string; pregunta: string; tipo: "OPCIONES" | "TEXTO"; opciones: string[]; fechaLimite: string | null; activa: boolean; creadoEn: string; respuestas: Record<string, string> }[];
   accesosBoveda: { id: string; usuarioId: string; clienteId: string | null; nombre: string; usuario: string | null; url: string | null; secretoCifrado: string; actualizadoEn: string }[];
@@ -317,7 +316,7 @@ function estadoInicial(): Estado {
     sesionesCerradas: new Map(),
     dosPasos: new Map(),
     botsJarvis: structuredClone(D.BOTS_JARVIS_INICIALES),
-    skillsJarvis: [], botSkill: [], usosSkill: [], conectoresJarvis: [], botConector: [], rutinasJarvis: [], automatizacionesJarvis: [], ejecucionesJarvis: [], bibliotecaJarvis: [], conexiones: {}, skillsCatalogo: skillsCatalogoIniciales(), skillsPersona: [], conectoresCatalogo: conectoresCatalogoIniciales(), conectoresPersona: {}, estadosConexion: {}, bovedas: {}, accesosBoveda: [], importacionesMonday: [], historialMonday: [], archivosTablero: [], videosDrive: {}, comentariosArchivo: [], actualizacionesTablero: [], avisosEquipo: [], solicitudesRrhh: [], asistencias: [], fichasRrhh: {}, videosBienvenida: [], presencias: {}, comunicados: [], encuestas: [], resumenAvance: { activos: new Set(), usos: [] }, marcas: [{ id: "00000000-0000-4000-8058-000000000001", clienteId: D.uid(2, 1), nombre: "Casa Oliva Spa", activa: true }], carpetas: [],
+    skillsJarvis: [], botSkill: [], usosSkill: [], conectoresJarvis: [], botConector: [], rutinasJarvis: [], automatizacionesJarvis: [], ejecucionesJarvis: [], bibliotecaJarvis: [], conexiones: {}, skillsCatalogo: skillsCatalogoIniciales(), skillsPersona: [], conectoresCatalogo: conectoresCatalogoIniciales(), conectoresPersona: {}, estadosConexion: {}, bovedas: {}, accesosBoveda: [], importacionesMonday: [], historialMonday: [], archivosTablero: [], videosDrive: {}, comentariosArchivo: [], actualizacionesTablero: [], avisosEquipo: [], solicitudesRrhh: [], asistencias: [], fichasRrhh: {}, videosBienvenida: [], comunicados: [], encuestas: [], resumenAvance: { activos: new Set(), usos: [] }, marcas: [{ id: "00000000-0000-4000-8058-000000000001", clienteId: D.uid(2, 1), nombre: "Casa Oliva Spa", activa: true }], carpetas: [],
     eventosAgenda: structuredClone(D.EVENTOS_AGENDA_INICIALES),
     eventosEquipo: {},
     dominiosCliente: {},
@@ -4119,7 +4118,7 @@ ruta("POST", "/rrhh/solicitudes", async (ctx, _p, _q, req) => {
   const s = { id: crypto.randomUUID(), usuarioId: ctx.usuario.id, ...n!, estado: "PENDIENTE" as const, revisadoPor: null, revisadoEn: null, motivoRechazo: null, creadoEn: new Date().toISOString() };
   E.solicitudesRrhh.push(s);
   for (const a of n!.aprobadores) {
-    if (a !== ctx.usuario.id) E.avisosEquipo.push({ id: crypto.randomUUID(), usuarioId: a, titulo: `${ctx.usuario.nombre} te pidió aprobar una solicitud`, cuerpo: `${R.NOMBRE_TIPO_SOLICITUD[n!.tipo]} · ${n!.fecha}`, enlace: "/equipo/solicitudes", creadoEn: s.creadoEn });
+    if (a !== ctx.usuario.id) E.avisosEquipo.push({ id: crypto.randomUUID(), usuarioId: a, titulo: `${ctx.usuario.nombre} te pidió aprobar una solicitud`, cuerpo: `${R.NOMBRE_TIPO_SOLICITUD[n!.tipo]} · ${n!.fecha}`, enlace: "/equipo/por-revisar", creadoEn: s.creadoEn });
   }
   return { __status: 201, ...solicitudRrhhVista(s, yoRrhh(ctx)) };
 });
@@ -4163,7 +4162,7 @@ ruta("POST", "/rrhh/solicitudes/:id/decision", async (ctx, p, _q, req) => {
   }
   if (s.usuarioId !== yo.id) {
     E.avisosEquipo.push({ id: crypto.randomUUID(), usuarioId: s.usuarioId, titulo: c.aprobar ? "Aprobaron tu solicitud" : "Rechazaron tu solicitud",
-      cuerpo: `${R.NOMBRE_TIPO_SOLICITUD[s.tipo]} · ${s.fecha}${c.aprobar ? "" : `: ${motivo}`}`, enlace: s.tipo === "HORAS_EXTRA" ? "/equipo/horas-extra" : "/equipo/justificaciones", creadoEn: new Date().toISOString() });
+      cuerpo: `${R.NOMBRE_TIPO_SOLICITUD[s.tipo]} · ${s.fecha}${c.aprobar ? "" : `: ${motivo}`}`, enlace: "/equipo/asistencia?ver=solicitudes", creadoEn: new Date().toISOString() });
   }
   return solicitudRrhhVista(s, yo);
 });
@@ -4336,7 +4335,7 @@ function mesMock(id: string, mes: string) {
 }
 const gentePorRrhh = () => E.usuarios.filter((u) => u.tipo === "EQUIPO" && u.activo !== false).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"))
   .map((u) => ({ id: u.id, nombre: u.nombre, area: u.area ?? null, cargo: u.cargo ?? null, nacimiento: E.fichasRrhh[u.id]?.nacimiento ?? null,
-    fecha_ingreso: E.fichasRrhh[u.id]?.fechaIngreso ?? null, contrato_duracion: E.fichasRrhh[u.id]?.contratoDuracion ?? null, presencia: E.presencias[u.id] ?? "ACTIVA" }));
+    fecha_ingreso: E.fichasRrhh[u.id]?.fechaIngreso ?? null, contrato_duracion: E.fichasRrhh[u.id]?.contratoDuracion ?? null }));
 const horarioRrhhMock = (h: R.BloqueHorario[]) => h as S<"FichaRrhh">["horario"];
 const veGenteMock = (ctx: Ctx) => {
   const admin = esNivelAdmin(ctx);
@@ -4365,17 +4364,6 @@ ruta("PUT", "/me/ficha", async (ctx, _p, _q, req) => {
   if (!ficha) validar(errores);
   E.fichasRrhh[u.id] = ficha!;
   return fichaMock(u);
-});
-ruta("GET", "/me/presencia", (ctx) => {
-  soloEquipo(ctx);
-  return { presencia: E.presencias[ctx.usuario.id] ?? "ACTIVA", desde: null };
-});
-ruta("PUT", "/me/presencia", async (ctx, _p, _q, req) => {
-  soloEquipo(ctx);
-  const p = (await cuerpo<{ presencia?: unknown }>(req)).presencia;
-  if (!R.PRESENCIAS.includes(p as never)) validar([{ campo: "presencia", mensaje: "Usa ACTIVA, RECESO o AUSENTE" }]);
-  E.presencias[ctx.usuario.id] = p as S<"Presencia">;
-  return { presencia: p as S<"Presencia">, desde: new Date().toISOString() };
 });
 ruta("GET", "/rrhh/resumen", (ctx, _p, q) => {
   soloEquipo(ctx);
@@ -4416,7 +4404,7 @@ ruta("GET", "/rrhh/panel", (ctx, _p, q) => {
     recientes: gente.filter((p) => p.fecha_ingreso).sort((a, b) => b.fecha_ingreso!.localeCompare(a.fecha_ingreso!)).slice(0, 8).map((p) => ({ usuarioId: p.id, nombre: p.nombre, area: p.area, fechaIngreso: p.fecha_ingreso! })),
     contratos: R.contratosPorVencer(gente.map((p) => ({ id: p.id, nombre: p.nombre, fechaIngreso: p.fecha_ingreso, contratoDuracion: p.contrato_duracion })), hoy),
     cumpleanos: R.proximosCumpleanos(gente, hoy),
-    personas: gente.map((p) => ({ usuarioId: p.id, nombre: p.nombre, area: p.area, cargo: p.cargo, presencia: p.presencia, ...meses.get(p.id)!.tarjetas })),
+    personas: gente.map((p) => ({ usuarioId: p.id, nombre: p.nombre, area: p.area, cargo: p.cargo, ...meses.get(p.id)!.tarjetas })),
   } satisfies S<"PanelRrhh">;
 });
 ruta("GET", "/rrhh/personas/:id", (ctx, p, q) => {
@@ -4429,7 +4417,7 @@ ruta("GET", "/rrhh/personas/:id", (ctx, p, q) => {
   const yo = yoRrhh(ctx);
   const ficha = fichaMock(u);
   return {
-    persona: { usuarioId: u.id, nombre: u.nombre, cargo: u.cargo ?? null, area: u.area ?? null, correo: u.email, presencia: E.presencias[u.id] ?? "ACTIVA" },
+    persona: { usuarioId: u.id, nombre: u.nombre, cargo: u.cargo ?? null, area: u.area ?? null, correo: u.email },
     mes, tarjetas: m.tarjetas, saldo: m.saldo, horario: horarioRrhhMock(m.horario), dias: m.dias,
     solicitudes: E.solicitudesRrhh.filter((s) => s.usuarioId === u.id).sort((a, b) => b.fecha.localeCompare(a.fecha)).map((s) => solicitudRrhhVista(s, yo)),
     ficha, finContrato: R.finContrato(ficha.fechaIngreso, ficha.contratoDuracion), puedeEditar: yo.esAdmin,
@@ -4452,6 +4440,9 @@ ruta("POST", "/rrhh/comunicados", async (ctx, _p, _q, req) => {
   if (!comunicado) validar(errores);
   const c = { id: crypto.randomUUID(), ...comunicado!, activo: true, creadoEn: new Date().toISOString(), autor: ctx.usuario.nombre };
   E.comunicados.push(c);
+  for (const u of E.usuarios.filter((x) => x.tipo === "EQUIPO" && x.activo !== false && x.id !== ctx.usuario.id && (!c.areas.length || c.areas.includes(x.area ?? "")))) {
+    E.avisosEquipo.push({ id: crypto.randomUUID(), usuarioId: u.id, titulo: `Comunicado: ${c.titulo}`, cuerpo: c.mensaje, enlace: "/equipo/mi-panel", creadoEn: c.creadoEn });
+  }
   return { __status: 201, ...c, areas: [...c.areas] };
 });
 ruta("PATCH", "/rrhh/comunicados/:id", async (ctx, p, _q, req) => {
@@ -6815,6 +6806,14 @@ ruta("GET", "/me/agenda", async (ctx, _p, q) => {
   for (const a of E.avisos) {
     if (a.clienteId || a.tipo === "GENERAL") continue;
     for (const f of diasEntre(a.fechaInicio, a.fechaFin).filter(enRango)) eventos.push(base({ id: `feriado-${a.id}-${f}`, tipo: "FERIADO", titulo: a.titulo, fecha: f }));
+  }
+  // 5 dic (RRHH): cumpleaños del equipo y vacaciones aprobadas, como en src/servidor/api.ts.
+  const equipoActivo = E.usuarios.filter((u) => u.tipo === "EQUIPO" && u.activo !== false);
+  for (const f of diasEntre(desde!, hasta!)) {
+    for (const u of equipoActivo.filter((x) => E.fichasRrhh[x.id]?.nacimiento?.slice(5) === f.slice(5))) eventos.push(base({ id: `cumpleanos-${u.id}-${f}`, tipo: "CUMPLEANOS", titulo: `Cumpleaños de ${u.nombre}`, fecha: f }));
+  }
+  for (const s of E.solicitudesRrhh.filter((x) => x.tipo === "VACACIONES" && x.estado === "APROBADA")) {
+    for (const f of diasEntre(s.fecha, s.fechaFin ?? s.fecha).filter(enRango)) eventos.push(base({ id: `vacaciones-${s.id}-${f}`, tipo: "VACACIONES", titulo: `${nombreDeUsuario(s.usuarioId)} de vacaciones`, fecha: f }));
   }
   for (const e of E.eventosAgenda) {
     if ((e.creadoPorId === yo || e.invitadosIds.includes(yo)) && enRango(e.fecha) && !(otro && e.tipo === "PENDIENTE")) eventos.push(eventoPropioVista(ctx, e));

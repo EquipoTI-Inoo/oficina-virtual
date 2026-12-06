@@ -3245,21 +3245,7 @@ tr:hover > td > .fila-asa-alto::after, .redimensionando-alto .fila-asa-alto::aft
 .avatar--chico { width: 32px; height: 32px; font-size: 0.75rem; flex: none; }
 
 /* 5 dic (RRHH como InooWork): tarjetas del mes, calendario, gráfico, grilla de horario, asistencia y avisos. */
-.tarjetas-mes { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); margin-bottom: 14px; }
-.tarjeta-mes { padding: 14px 16px; display: grid; gap: 4px; border-top: 3px solid var(--c-borde); }
-.tarjeta-mes--verde { border-top-color: var(--c-exito); }
-.tarjeta-mes--ambar { border-top-color: var(--c-semaforo-naranja); }
-.tarjeta-mes--rojo { border-top-color: var(--c-error); }
-.tarjeta-mes--azul { border-top-color: var(--c-info); }
-.tarjeta-mes--violeta { border-top-color: var(--c-marca-morado); }
-.tarjeta-mes-icono { color: var(--c-muted); }
-.tarjeta-mes-valor { font-size: var(--t-2xl, 1.5rem); line-height: 1.1; }
-.rrhh-inicio { display: grid; gap: 14px; grid-template-columns: minmax(220px, 1fr) minmax(300px, 1.6fr) minmax(220px, 1fr); }
 .rrhh-dos { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
-.rrhh-formulario { display: grid; gap: 14px; grid-template-columns: minmax(0, 1.4fr) minmax(280px, 1fr); align-items: start; }
-.rrhh-estado { padding: 16px 18px; display: grid; gap: 10px; background: var(--c-lienzo-oscuro, #111); color: var(--c-sobre-oscuro, #fff); }
-.rrhh-estado .tarjeta { color: var(--c-texto); }
-@media (max-width: 900px) { .rrhh-inicio, .rrhh-formulario { grid-template-columns: 1fr; } }
 .calendario-mes { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .calendario-mes-cab { text-align: center; font-size: var(--t-xs); font-weight: 600; color: var(--c-muted); }
 .calendario-mes-dia { min-height: 44px; border-radius: 8px; padding: 4px; font-size: var(--t-xs); display: grid; align-content: start; gap: 2px; background: var(--c-superficie-sutil, transparent); border: 1px solid transparent; }
@@ -3297,3 +3283,6 @@ tr:hover > td > .fila-asa-alto::after, .redimensionando-alto .fila-asa-alto::aft
 .ficha-lista { display: grid; gap: 6px; margin: 0; }
 .ficha-lista div { display: grid; grid-template-columns: 130px 1fr; gap: 8px; font-size: var(--t-sm); }
 .ficha-lista dt { color: var(--c-muted); } .ficha-lista dd { margin: 0; }
+/* 5 dic: las pestañas de Asistencia se deslizan en el celular en vez de partirse. */
+.segmentado--desplazable { max-width: 100%; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+.segmentado--desplazable button { white-space: nowrap; flex: none; }
