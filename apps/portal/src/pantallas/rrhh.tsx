@@ -7,13 +7,13 @@
  * Pensado primero para el celular.
  */
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { LuCamera, LuCheck, LuClock, LuDownload, LuExternalLink, LuFileText, LuLogIn, LuLogOut, LuPaperclip, LuPencil, LuPlus, LuTrash2, LuX } from "react-icons/lu";
-import { api, descargarDesde, fCorta, fDiaHora, ProblemaApi, useConsulta, type S } from "../base";
-import { Cabecera, Cargando, ErrorCarga, Estructura, Etiqueta, Modal, useAviso, usePortal } from "../componentes";
+import { LuCamera, LuCheck, LuExternalLink, LuFileText, LuLogIn, LuLogOut, LuPaperclip, LuPlus, LuTrash2, LuX } from "react-icons/lu";
+import { api, fCorta, fDiaHora, ProblemaApi, useConsulta, type S } from "../base";
+import { Cabecera, Cargando, ErrorCarga, Estructura, Etiqueta, Modal, useAviso } from "../componentes";
 import { AREAS, NOMBRE_AREA, type Area } from "../dominio/ia-equipo";
 import { DESCUENTAN_AUSENCIA, DIAS_SEMANA, NOMBRE_TIPO_SOLICITUD, TIPOS_SOLICITUD, type TipoSolicitud } from "../dominio/rrhh";
 
-const hora = (iso: string | null) => {
+export const hora = (iso: string | null) => {
   if (!iso) return "—";
   const d = new Date(new Date(iso).getTime() - 5 * 3_600_000);
   return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
@@ -25,13 +25,13 @@ export const textoHoras = (h: number) => {
   const t = min >= 60 ? `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ""}` : `${min} min`;
   return neg ? `−${t}` : t;
 };
-const ESTADO_ASISTENCIA: Record<S<"Asistencia">["estado"], [string, "verde" | "ambar" | "azul"]> = {
+export const ESTADO_ASISTENCIA: Record<S<"Asistencia">["estado"], [string, "verde" | "ambar" | "azul"]> = {
   A_TIEMPO: ["A tiempo", "verde"], TARDE: ["Tarde", "ambar"], JUSTIFICADO: ["Justificado", "azul"],
 };
 const ESTADO_SOLICITUD: Record<S<"SolicitudRrhh">["estado"], [string, "ambar" | "verde" | "rojo"]> = {
   PENDIENTE: ["Pendiente", "ambar"], APROBADA: ["Aprobada", "verde"], RECHAZADA: ["Rechazada", "rojo"],
 };
-const mensaje = (x: unknown) => (x instanceof ProblemaApi ? x.errores[0]?.mensaje ?? x.titulo : undefined);
+export const mensaje = (x: unknown) => (x instanceof ProblemaApi ? x.errores[0]?.mensaje ?? x.titulo : undefined);
 
 // ───────────────────────────── foto: cámara del celular o de la compu, comprimida en el navegador
 
@@ -45,13 +45,13 @@ async function comprimir(origen: CanvasImageSource, ancho: number, alto: number)
   const webp = c.toDataURL("image/webp", 0.6);
   return webp.startsWith("data:image/webp") ? webp : c.toDataURL("image/jpeg", 0.6);
 }
-const ubicacion = () => new Promise<{ lat: number; lng: number } | null>((resolve) => {
+export const ubicacion = () => new Promise<{ lat: number; lng: number } | null>((resolve) => {
   if (!navigator.geolocation) return resolve(null);
   // 13 nov (InooWork): sin tiempo límite, algunos celulares nunca respondían y no se podía marcar.
   navigator.geolocation.getCurrentPosition((p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }), () => resolve(null), { timeout: 10_000, maximumAge: 60_000 });
 });
 
-function TomarFoto({ alTomar, alCerrar }: { alTomar: (foto: string) => void; alCerrar: () => void }) {
+export function TomarFoto({ alTomar, alCerrar }: { alTomar: (foto: string) => void; alCerrar: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -171,10 +171,18 @@ export function TarjetaAsistencia() {
 
 // ───────────────────────────── nueva solicitud
 
-function NuevaSolicitud({ inicial, alTerminar, titulo }: { inicial?: { tipo?: TipoSolicitud; fecha?: string; horas?: number }; alTerminar: (creada: boolean) => void; titulo?: string }) {
+/** Botones rápidos de tiempo, como en InooWork (minutos). */
+const RAPIDOS_AUSENCIA = [30, 60, 90, 120, 180, 240, 360, 480];
+const RAPIDOS_EXTRA = [20, 30, 40, 60, 90, 120, 180, 240];
+export function NuevaSolicitud({ inicial, alTerminar, titulo, soloTipos, enPagina }: {
+  inicial?: { tipo?: TipoSolicitud; fecha?: string; horas?: number }; alTerminar: (creada: boolean) => void; titulo?: string;
+  /** Justificaciones u Horas extra (5 dic, como InooWork): solo esos tipos. */ soloTipos?: readonly TipoSolicitud[];
+  /** En su página (no en un diálogo): sin «Cancelar» y vuelve a empezar al enviar. */ enPagina?: boolean;
+}) {
   const avisar = useAviso();
   const aprobadores = useConsulta<{ datos: { id: string; nombre: string; cargo: string | null }[] }>("/rrhh/aprobadores");
-  const [tipo, setTipo] = useState<TipoSolicitud>(inicial?.tipo ?? "PERMISO");
+  const tipos = soloTipos ?? TIPOS_SOLICITUD;
+  const [tipo, setTipo] = useState<TipoSolicitud>(inicial?.tipo ?? tipos[0]);
   const [fecha, setFecha] = useState(inicial?.fecha ?? "");
   const [fechaFin, setFechaFin] = useState("");
   const [motivo, setMotivo] = useState("");
@@ -207,6 +215,7 @@ function NuevaSolicitud({ inicial, alTerminar, titulo }: { inicial?: { tipo?: Ti
         },
       });
       avisar({ titulo: "Solicitud enviada", texto: "Les llegó un aviso a quienes elegiste." });
+      if (enPagina) { setMotivo(""); setFecha(""); setFechaFin(""); setElegidos([]); setAdjunto(null); }
       alTerminar(true);
     } catch (x) {
       if (x instanceof ProblemaApi && x.errores.length) setErrores(Object.fromEntries(x.errores.map((y) => [y.campo, y.mensaje])));
@@ -219,17 +228,19 @@ function NuevaSolicitud({ inicial, alTerminar, titulo }: { inicial?: { tipo?: Ti
   return (
     <form className="pila" style={{ gap: 12 }} onSubmit={enviar}>
       <h2 className="seccion-titulo">{titulo ?? "Nueva solicitud"}</h2>
-      <div className="campo">
-        <label htmlFor="sol-tipo">Qué pides</label>
-        <div className="entrada">
-          <select id="sol-tipo" value={tipo} onChange={(e) => setTipo(e.target.value as TipoSolicitud)}>
-            {TIPOS_SOLICITUD.map((t) => <option key={t} value={t}>{NOMBRE_TIPO_SOLICITUD[t]}</option>)}
-          </select>
+      {tipos.length > 1 && (
+        <div className="campo">
+          <label htmlFor="sol-tipo">Qué pides</label>
+          <div className="entrada">
+            <select id="sol-tipo" value={tipo} onChange={(e) => setTipo(e.target.value as TipoSolicitud)}>
+              {tipos.map((t) => <option key={t} value={t}>{NOMBRE_TIPO_SOLICITUD[t]}</option>)}
+            </select>
+          </div>
         </div>
-      </div>
+      )}
       <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))" }}>
         <div className="campo">
-          <label htmlFor="sol-fecha">{tipo === "VACACIONES" ? "Desde" : "Fecha"}</label>
+          <label htmlFor="sol-fecha">{tipo === "VACACIONES" ? "Desde" : tipo === "HORAS_EXTRA" ? "Fecha laborada" : "Fecha"}</label>
           <div className="entrada"><input id="sol-fecha" type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} required /></div>
           {error("fecha")}
         </div>
@@ -240,15 +251,25 @@ function NuevaSolicitud({ inicial, alTerminar, titulo }: { inicial?: { tipo?: Ti
             {error("fechaFin")}
           </div>
         )}
-        {conHoras && (
-          <div className="campo">
-            <label htmlFor="sol-min">{etiquetaHoras} (en minutos)</label>
-            <div className="entrada"><input id="sol-min" type="number" min={1} max={1440} step={1} value={minutos} onChange={(e) => setMinutos(Number(e.target.value))} /></div>
-            <span className="texto-xs texto-muted">{minutos > 0 ? `= ${textoHoras(minutos / 60)}` : "—"}</span>
-            {error("horas")}{error("horasAusencia")}
-          </div>
-        )}
       </div>
+      {conHoras && (
+        <div className="campo">
+          <label htmlFor="sol-min">{etiquetaHoras}</label>
+          <div className="tiempo-elegido" aria-live="polite">{minutos > 0 ? textoHoras(minutos / 60) : "—"}</div>
+          <div className="fila" style={{ gap: 6, alignItems: "center" }}>
+            <button type="button" className="boton-icono" aria-label="Quitar 5 minutos" onClick={() => setMinutos((m) => Math.max(1, m - 5))}>−</button>
+            <div className="entrada" style={{ flex: 1 }}><input id="sol-min" type="number" min={1} max={1440} step={1} value={minutos} onChange={(e) => setMinutos(Number(e.target.value))} aria-describedby="sol-min-ayuda" /></div>
+            <span id="sol-min-ayuda" className="texto-xs texto-muted">min</span>
+            <button type="button" className="boton-icono" aria-label="Sumar 5 minutos" onClick={() => setMinutos((m) => Math.min(1440, m + 5))}>+</button>
+          </div>
+          <div className="fila" style={{ gap: 6, flexWrap: "wrap" }}>
+            {(tipo === "HORAS_EXTRA" ? RAPIDOS_EXTRA : RAPIDOS_AUSENCIA).map((m) => (
+              <button key={m} type="button" className="chip" aria-pressed={minutos === m} onClick={() => setMinutos(m)}>{textoHoras(m / 60)}</button>
+            ))}
+          </div>
+          {error("horas")}{error("horasAusencia")}
+        </div>
+      )}
       <div className="campo">
         <label htmlFor="sol-motivo">Motivo</label>
         <div className="entrada"><textarea id="sol-motivo" rows={3} maxLength={2000} value={motivo} onChange={(e) => setMotivo(e.target.value)} required /></div>
@@ -256,12 +277,18 @@ function NuevaSolicitud({ inicial, alTerminar, titulo }: { inicial?: { tipo?: Ti
       </div>
       <fieldset className="campo" style={{ border: 0, padding: 0, margin: 0 }}>
         <legend className="texto-sm" style={{ fontWeight: 600, marginBottom: 6 }}>Quién la aprueba</legend>
-        <div className="fila" style={{ gap: 6, flexWrap: "wrap" }}>
+        {/* Como «Enviar solicitud a» de InooWork: tarjetas con iniciales y cargo; se pueden elegir varias. */}
+        <div style={{ display: "grid", gap: 6, gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))" }}>
           {(aprobadores.datos?.datos ?? []).map((a) => {
             const si = elegidos.includes(a.id);
             return (
-              <button key={a.id} type="button" className="chip" aria-pressed={si} onClick={() => setElegidos((xs) => (si ? xs.filter((x) => x !== a.id) : [...xs, a.id]))} title={a.cargo ?? undefined}>
-                {si && <LuCheck size={12} />} {a.nombre}
+              <button key={a.id} type="button" className="aprobador" aria-pressed={si} onClick={() => setElegidos((xs) => (si ? xs.filter((x) => x !== a.id) : [...xs, a.id]))}>
+                <span className="avatar avatar--chico" aria-hidden="true">{a.nombre.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase()}</span>
+                <span style={{ display: "grid", textAlign: "left", minWidth: 0 }}>
+                  <span className="texto-sm" style={{ fontWeight: 600 }}>{a.nombre}</span>
+                  <span className="texto-xs texto-muted">{a.cargo ?? "Aprobador"}</span>
+                </span>
+                {si && <LuCheck size={14} style={{ marginLeft: "auto" }} />}
               </button>
             );
           })}
@@ -279,7 +306,7 @@ function NuevaSolicitud({ inicial, alTerminar, titulo }: { inicial?: { tipo?: Ti
       )}
       <div className="fila" style={{ gap: 8 }}>
         <button className="boton boton--primario" disabled={enviando}>Enviar solicitud</button>
-        <button type="button" className="boton" onClick={() => alTerminar(false)}>Cancelar</button>
+        {!enPagina && <button type="button" className="boton" onClick={() => alTerminar(false)}>Cancelar</button>}
       </div>
     </form>
   );
@@ -294,7 +321,7 @@ async function abrirAdjunto(s: S<"SolicitudRrhh">) {
   window.open(url, "_blank", "noopener");
 }
 
-function FilaSolicitud({ s, conPersona, alDecidir }: { s: S<"SolicitudRrhh">; conPersona?: boolean; alDecidir?: (s: S<"SolicitudRrhh">, aprobar: boolean) => void }) {
+export function FilaSolicitud({ s, conPersona, alDecidir }: { s: S<"SolicitudRrhh">; conPersona?: boolean; alDecidir?: (s: S<"SolicitudRrhh">, aprobar: boolean) => void }) {
   const [texto, tono] = ESTADO_SOLICITUD[s.estado];
   const horas = s.horas > 0 ? s.horas : s.horasAusencia;
   return (
@@ -324,34 +351,7 @@ function FilaSolicitud({ s, conPersona, alDecidir }: { s: S<"SolicitudRrhh">; co
   );
 }
 
-function MisSolicitudes() {
-  const { datos: d, error, recargar } = useConsulta<S<"MisSolicitudesRrhh">>("/rrhh/solicitudes/mias");
-  const [nueva, setNueva] = useState(false);
-  if (error) return <ErrorCarga error={error} reintentar={recargar} />;
-  if (!d) return <Cargando />;
-  const s = d.saldo;
-  return (
-    <div className="pila" style={{ gap: 14 }}>
-      <div className="fila entre" style={{ gap: 12, flexWrap: "wrap" }}>
-        <p className="resumen-linea" style={{ margin: 0 }}>
-          <span><LuClock size={14} /> Saldo de horas: <strong className={s.neto < 0 ? "texto-alerta" : undefined}>{s.neto < 0 ? `debes ${textoHoras(-s.neto)}` : textoHoras(s.neto)}</strong></span>
-          {(s.extra > 0 || s.canjeadas > 0 || s.ausencias > 0) && <span className="texto-muted texto-xs">{textoHoras(s.extra)} extra − {textoHoras(s.canjeadas)} canjeadas − {textoHoras(s.ausencias)} de permisos</span>}
-        </p>
-        <button className="boton boton--primario" onClick={() => setNueva(true)}>Nueva solicitud</button>
-      </div>
-      {!d.datos.length ? <p className="texto-sm texto-muted">Todavía no pides nada.</p> : (
-        <ul className="pila" style={{ gap: 8, listStyle: "none", padding: 0, margin: 0 }}>
-          {d.datos.map((x) => <FilaSolicitud key={x.id} s={x} />)}
-        </ul>
-      )}
-      <Modal abierto={nueva} alCerrar={() => setNueva(false)} etiqueta="Nueva solicitud" ancho={520}>
-        {nueva && <NuevaSolicitud alTerminar={(creada) => { setNueva(false); if (creada) recargar(); }} />}
-      </Modal>
-    </div>
-  );
-}
-
-function PorAprobar() {
+export function PorAprobar() {
   const avisar = useAviso();
   const { datos: d, error, recargar } = useConsulta<S<"PorAprobarRrhh">>("/rrhh/solicitudes/por-aprobar");
   const [rechazando, setRechazando] = useState<S<"SolicitudRrhh"> | null>(null);
@@ -412,158 +412,6 @@ function PorAprobar() {
   );
 }
 
-export function PantallaSolicitudes() {
-  const [ver, setVer] = useState<"MIAS" | "APROBAR">("MIAS");
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("ver") === "por-aprobar") setVer("APROBAR");
-  }, []);
-  return (
-    <Estructura espacio="equipo" migas="Solicitudes">
-      <Cabecera titulo="Solicitudes" bajada="Horas extra, permisos, vacaciones, canjes y trabajo remoto. Lo que pides y lo que te piden aprobar." />
-      <div className="segmentado" role="tablist" aria-label="Qué solicitudes" style={{ marginBottom: 14 }}>
-        <button role="tab" aria-selected={ver === "MIAS"} className={ver === "MIAS" ? "activo" : undefined} onClick={() => setVer("MIAS")}>Mis solicitudes</button>
-        <button role="tab" aria-selected={ver === "APROBAR"} className={ver === "APROBAR" ? "activo" : undefined} onClick={() => setVer("APROBAR")}>Por aprobar</button>
-      </div>
-      {ver === "MIAS" ? <MisSolicitudes /> : <PorAprobar />}
-    </Estructura>
-  );
-}
-
-// ───────────────────────────── /equipo/asistencia
-
-const AUSENCIA: Partial<Record<TipoSolicitud, string>> = { VACACIONES: "Vacaciones", MEDICA: "Descanso médico", REMOTO: "Remoto", PERMISO: "Permiso" };
-
-/** Corregir o agregar una jornada (Administración), siempre con el motivo. */
-function CorregirJornada({ persona, fecha, jornada, alTerminar }: { persona: { usuarioId: string; nombre: string }; fecha: string; jornada: S<"Asistencia"> | null; alTerminar: (cambio: boolean) => void }) {
-  const avisar = useAviso();
-  const [entrada, setEntrada] = useState(jornada?.entrada ? hora(jornada.entrada) : "09:00");
-  const [salida, setSalida] = useState(jornada?.salida ? hora(jornada.salida) : "");
-  const [motivo, setMotivo] = useState("");
-  const [errores, setErrores] = useState<Record<string, string>>({});
-  const guardar = async (e: FormEvent) => {
-    e.preventDefault();
-    try {
-      const cuerpo = { entrada, salida: salida || null, motivo };
-      if (jornada) await api(`/rrhh/asistencia/${jornada.id}`, { metodo: "PATCH", cuerpo });
-      else await api("/rrhh/asistencia/manual", { metodo: "POST", cuerpo: { ...cuerpo, usuarioId: persona.usuarioId, fecha } });
-      avisar({ titulo: jornada ? `Corregiste la jornada de ${persona.nombre}` : `Agregaste la jornada de ${persona.nombre}` });
-      alTerminar(true);
-    } catch (x) {
-      if (x instanceof ProblemaApi && x.errores.length) setErrores(Object.fromEntries(x.errores.map((y) => [y.campo, y.mensaje])));
-      else avisar({ titulo: "No pudimos guardarla", texto: mensaje(x), error: true });
-    }
-  };
-  return (
-    <form className="pila" style={{ gap: 12 }} onSubmit={guardar}>
-      <h2 className="seccion-titulo">{jornada ? "Corregir" : "Agregar"} jornada · {persona.nombre} · {fCorta(fecha)}</h2>
-      <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))" }}>
-        <div className="campo"><label htmlFor="cj-e">Entrada</label><div className="entrada"><input id="cj-e" type="time" value={entrada} onChange={(e) => setEntrada(e.target.value)} required /></div>{errores.entrada && <p className="texto-xs" role="alert">{errores.entrada}</p>}</div>
-        <div className="campo"><label htmlFor="cj-s">Salida</label><div className="entrada"><input id="cj-s" type="time" value={salida} onChange={(e) => setSalida(e.target.value)} /></div>{errores.salida && <p className="texto-xs" role="alert">{errores.salida}</p>}</div>
-      </div>
-      <div className="campo">
-        <label htmlFor="cj-m">Motivo (queda registrado)</label>
-        <div className="entrada"><input id="cj-m" value={motivo} maxLength={500} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej.: se cayó el sistema, olvidó marcar la salida" required /></div>
-        {errores.motivo && <p className="texto-xs" role="alert">{errores.motivo}</p>}
-      </div>
-      <div className="fila" style={{ gap: 8 }}>
-        <button className="boton boton--primario" disabled={!motivo.trim()}>Guardar</button>
-        <button type="button" className="boton" onClick={() => alTerminar(false)}>Cancelar</button>
-      </div>
-    </form>
-  );
-}
-
-function AsistenciaEquipo() {
-  const avisar = useAviso();
-  const hoy = new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10);
-  const [fecha, setFecha] = useState(hoy);
-  const [editando, setEditando] = useState<{ persona: { usuarioId: string; nombre: string }; jornada: S<"Asistencia"> | null } | null>(null);
-  const admin = usePortal().sesion?.usuario.nivelAcceso === "ADMIN";
-  const { datos: d, error, recargar } = useConsulta<S<"AsistenciaEquipo">>(`/rrhh/asistencia/equipo?fecha=${fecha}`);
-  if (error) return <ErrorCarga error={error} reintentar={recargar} />;
-  if (!d) return <Cargando />;
-  const excel = async () => {
-    const mes = fecha.slice(0, 7);
-    try {
-      const b = await api<Blob>(`/rrhh/asistencia/reporte?mes=${mes}`);
-      const url = URL.createObjectURL(b);
-      descargarDesde(url, `asistencia-${mes}.xlsx`);
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    } catch (x) {
-      avisar({ titulo: "No pudimos armar el reporte", texto: mensaje(x), error: true });
-    }
-  };
-  const marcaron = d.personas.filter((p) => p.jornadas.some((j) => j.entrada));
-  const tarde = marcaron.filter((p) => p.jornadas.some((j) => j.estado === "TARDE"));
-  const faltan = d.personas.filter((p) => !p.jornadas.length && !p.ausencia);
-  return (
-    <div className="pila" style={{ gap: 14 }}>
-      <div className="fila entre" style={{ gap: 12, flexWrap: "wrap" }}>
-        <p className="resumen-linea" style={{ margin: 0 }}>
-          <span><strong>{marcaron.length}</strong> de {d.personas.length} marcaron</span>
-          {tarde.length > 0 && <span className="texto-alerta"><strong>{tarde.length}</strong> tarde</span>}
-          {faltan.length > 0 && <span><strong>{faltan.length}</strong> sin marcar</span>}
-        </p>
-        <div className="fila" style={{ gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
-          <div className="campo" style={{ margin: 0 }}>
-            <label htmlFor="asis-fecha" className="texto-xs">Día</label>
-            <div className="entrada"><input id="asis-fecha" type="date" value={fecha} max={hoy} onChange={(e) => e.target.value && setFecha(e.target.value)} /></div>
-          </div>
-          <button className="boton" onClick={() => void excel()} title="Resumen por persona y detalle de cada jornada"><LuDownload size={15} /> Excel del mes</button>
-        </div>
-      </div>
-      <div className="tabla-envoltura">
-        <table className="tabla">
-          <thead><tr><th>Persona</th><th>Área</th><th>Entrada</th><th>Salida</th><th>Horas</th><th>Estado</th>{admin && <th><span className="sr-only">Acciones</span></th>}</tr></thead>
-          <tbody>
-            {d.personas.map((p) => {
-              const j = p.jornadas;
-              const horas = j.reduce((t, a) => t + a.horas, 0);
-              return (
-                <tr key={p.usuarioId}>
-                  <td>{p.nombre}</td>
-                  <td className="texto-sm texto-muted">{p.area ? NOMBRE_AREA[p.area as Area] ?? p.area : "—"}</td>
-                  <td>{j.map((a) => hora(a.entrada)).join(" · ") || "—"}</td>
-                  <td>{j.map((a) => hora(a.salida)).join(" · ") || "—"}</td>
-                  <td>{horas > 0 ? textoHoras(horas) : "—"}</td>
-                  <td>
-                    {j.length ? j.map((a) => <Etiqueta key={a.id} tono={ESTADO_ASISTENCIA[a.estado][1]}>{ESTADO_ASISTENCIA[a.estado][0]}{a.manual ? " (manual)" : ""}</Etiqueta>)
-                      : p.ausencia ? <Etiqueta tono="azul">{AUSENCIA[p.ausencia] ?? NOMBRE_TIPO_SOLICITUD[p.ausencia]}</Etiqueta>
-                      : <Etiqueta tono="gris">Sin marcar</Etiqueta>}
-                  </td>
-                  {admin && (
-                    <td>
-                      <span className="fila" style={{ gap: 6, justifyContent: "flex-end" }}>
-                        {j.filter((a) => a.entrada).map((a) => (
-                          <button key={a.id} className="boton boton--chico" aria-label={`Corregir la jornada de ${p.nombre}`} onClick={() => setEditando({ persona: p, jornada: a })}><LuPencil size={13} /> Corregir</button>
-                        ))}
-                        <button className="boton boton--chico" aria-label={`Agregar una jornada a ${p.nombre}`} onClick={() => setEditando({ persona: p, jornada: null })}><LuPlus size={13} /> Agregar</button>
-                      </span>
-                    </td>
-                  )}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      <p className="texto-xs texto-muted" style={{ margin: 0 }}>Desde el minuto {d.toleranciaMinutos + 1} después de su hora de entrada cuenta como tarde. Las ausencias vienen de solicitudes aprobadas.</p>
-      <Modal abierto={!!editando} alCerrar={() => setEditando(null)} etiqueta="Corregir jornada" ancho={460}>
-        {editando && <CorregirJornada persona={editando.persona} fecha={fecha} jornada={editando.jornada} alTerminar={(cambio) => { setEditando(null); if (cambio) recargar(); }} />}
-      </Modal>
-    </div>
-  );
-}
-
-export function PantallaAsistenciaEquipo() {
-  return (
-    <Estructura espacio="equipo" migas="Asistencia del equipo">
-      <Cabecera titulo="Asistencia del equipo" bajada="Quién entró, quién llegó tarde y quién falta, día por día." />
-      <AsistenciaEquipo />
-    </Estructura>
-  );
-}
-
 // ───────────────────────────── ficha de RRHH (Administración, desde Equipo)
 
 const CAMPOS: [keyof S<"FichaRrhh">, string, string][] = [
@@ -603,7 +451,7 @@ export function EditorFichaRrhh({ usuarioId, alCerrar }: { usuarioId: string; al
             <div className="entrada" style={{ flex: "1 1 100px" }}><input aria-label="Entrada" type="time" value={b.inicio} onChange={(e) => bloque(i, { inicio: e.target.value })} /></div>
             <div className="entrada" style={{ flex: "1 1 100px" }}><input aria-label="Salida" type="time" value={b.fin} onChange={(e) => bloque(i, { fin: e.target.value })} /></div>
             <div className="entrada" style={{ flex: "1 1 110px" }}>
-              <select aria-label="Modalidad" value={b.tipo ?? "presencial"} onChange={(e) => bloque(i, { tipo: e.target.value as "presencial" | "remoto" })}><option value="presencial">Presencial</option><option value="remoto">Remoto</option></select>
+              <select aria-label="Modalidad" value={b.tipo ?? "presencial"} onChange={(e) => bloque(i, { tipo: e.target.value as "presencial" | "virtual" })}><option value="presencial">Presencial</option><option value="virtual">Virtual</option></select>
             </div>
             <button type="button" className="boton-icono" aria-label={`Quitar el bloque del ${b.dia}`} onClick={() => setF({ ...f, horario: f.horario.filter((_, j) => j !== i) })}><LuTrash2 size={15} /></button>
           </div>
@@ -633,7 +481,7 @@ export function EditorFichaRrhh({ usuarioId, alCerrar }: { usuarioId: string; al
   );
 }
 
-// ───────────────────────────── /equipo/bienvenida: videos de onboarding
+// ───────────────────────────── /equipo/onboarding: videos de bienvenida
 
 function NuevoVideo({ alTerminar }: { alTerminar: (creado: boolean) => void }) {
   const avisar = useAviso();
@@ -680,8 +528,11 @@ function Bienvenida() {
   const avisar = useAviso();
   const { datos: d, error, recargar } = useConsulta<S<"VideosBienvenida">>("/rrhh/bienvenida");
   const [nuevo, setNuevo] = useState(false);
+  // Como InooWork: pestañas «Generales» y «Mi área» (Administración ve todos juntos para editarlos).
+  const [pestana, setPestana] = useState<"GENERALES" | "AREA">("GENERALES");
   if (error) return <ErrorCarga error={error} reintentar={recargar} />;
   if (!d) return <Cargando />;
+  const visibles = d.puedeEditar ? d.datos : d.datos.filter((v) => (pestana === "GENERALES" ? !v.areas.length : v.areas.length > 0));
   const activar = async (v: S<"VideoBienvenida">) => {
     try {
       await api(`/rrhh/bienvenida/${v.id}`, { metodo: "PATCH", cuerpo: { activo: !v.activo } });
@@ -692,10 +543,15 @@ function Bienvenida() {
   };
   return (
     <div className="pila" style={{ gap: 14 }}>
-      {d.puedeEditar && <button className="boton boton--primario" style={{ justifySelf: "start" }} onClick={() => setNuevo(true)}><LuPlus size={15} /> Nuevo video</button>}
-      {!d.datos.length ? <p className="texto-sm texto-muted">Todavía no hay videos de bienvenida.</p> : (
+      {d.puedeEditar ? <button className="boton boton--primario" style={{ justifySelf: "start" }} onClick={() => setNuevo(true)}><LuPlus size={15} /> Nuevo video</button> : (
+        <div className="segmentado" role="tablist" aria-label="Qué videos">
+          <button role="tab" aria-selected={pestana === "GENERALES"} className={pestana === "GENERALES" ? "activo" : undefined} onClick={() => setPestana("GENERALES")}>Generales</button>
+          <button role="tab" aria-selected={pestana === "AREA"} className={pestana === "AREA" ? "activo" : undefined} onClick={() => setPestana("AREA")}>Mi área ({d.datos.filter((v) => v.areas.length).length})</button>
+        </div>
+      )}
+      {!visibles.length ? <p className="texto-sm texto-muted">{pestana === "GENERALES" && !d.puedeEditar ? "No hay videos generales publicados aún." : "Todavía no hay videos."}</p> : (
         <ul style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", listStyle: "none", padding: 0, margin: 0 }}>
-          {d.datos.map((v) => (
+          {visibles.map((v) => (
             <li key={v.id} className="tarjeta" style={{ padding: "14px 16px", display: "grid", gap: 8, opacity: v.activo ? 1 : 0.6 }}>
               <strong>{v.titulo}</strong>
               {v.descripcion && <p className="texto-sm" style={{ margin: 0 }}>{v.descripcion}</p>}
@@ -720,8 +576,8 @@ function Bienvenida() {
 
 export function PantallaBienvenida() {
   return (
-    <Estructura espacio="equipo" migas="Bienvenida">
-      <Cabecera titulo="Bienvenida" bajada="Videos para conocer Inoo y las herramientas de tu área." />
+    <Estructura espacio="equipo" migas="Onboarding">
+      <Cabecera titulo="Onboarding" bajada="Videos para conocer Inoo y las herramientas de tu área." />
       <Bienvenida />
     </Estructura>
   );

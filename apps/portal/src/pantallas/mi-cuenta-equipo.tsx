@@ -6,6 +6,7 @@
  */
 import { SeccionDosPasos } from "./dos-pasos";
 import { CambiarClave } from "./cuenta";
+import { MiPerfilRrhh } from "./rrhh-inoowork";
 import { useEffect, useState, type ReactNode } from "react";
 import { LuBell, LuBot, LuBuilding2, LuExternalLink, LuKeyRound, LuLogOut, LuPlug, LuUserRound } from "react-icons/lu";
 import { actualizarSesion, api, Enlace, fDiaHora, type ProblemaApi, useConsulta, type S } from "../base";
@@ -108,6 +109,8 @@ function MiCuenta() {
           <CerrarSesiones ultima={d.sesionesCerradasEn} alCerrar={() => void recargar()} />
         </Tarjeta>
 
+        {/* 5 dic: los Ajustes de perfil de InooWork (datos personales y mi horario semanal). */}
+        <MiPerfilRrhh />
         {d.claveEnPortal && <CambiarClave />}
         <SeccionDosPasos />
         <JarvisDesdeChrome />

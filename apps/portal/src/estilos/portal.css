@@ -3237,3 +3237,63 @@ tr:hover > td > .fila-asa-alto::after, .redimensionando-alto .fila-asa-alto::aft
 .barra-progreso-archivo { display: block; width: 220px; height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--c-sobre-oscuro, #fff) 25%, transparent); overflow: hidden; }
 .barra-progreso-archivo > span { display: block; height: 100%; background: var(--c-primario-solido); transition: width 0.2s; }
 .linea-tablero-grupo .linea-proyectos-nombre { background: var(--c-fondo); }
+
+/* 5 dic (RRHH como InooWork): tiempo elegido y aprobadores como tarjetas. */
+.tiempo-elegido { font-size: var(--t-3xl, 1.9rem); font-weight: 700; text-align: center; padding: 10px; border-radius: 12px; background: var(--c-superficie-sutil, var(--c-fondo)); border: 1px solid var(--c-primario-borde, var(--c-borde)); color: var(--c-texto); }
+.aprobador { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--c-borde); border-radius: 12px; background: var(--c-tarjeta, var(--c-blanco)); color: inherit; cursor: pointer; text-align: left; min-height: 44px; }
+.aprobador[aria-pressed="true"] { border-color: var(--c-marca-morado); box-shadow: 0 0 0 1px var(--c-marca-morado) inset; }
+.avatar--chico { width: 32px; height: 32px; font-size: 0.75rem; flex: none; }
+
+/* 5 dic (RRHH como InooWork): tarjetas del mes, calendario, gráfico, grilla de horario, asistencia y avisos. */
+.tarjetas-mes { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); margin-bottom: 14px; }
+.tarjeta-mes { padding: 14px 16px; display: grid; gap: 4px; border-top: 3px solid var(--c-borde); }
+.tarjeta-mes--verde { border-top-color: var(--c-exito); }
+.tarjeta-mes--ambar { border-top-color: var(--c-semaforo-naranja); }
+.tarjeta-mes--rojo { border-top-color: var(--c-error); }
+.tarjeta-mes--azul { border-top-color: var(--c-info); }
+.tarjeta-mes--violeta { border-top-color: var(--c-marca-morado); }
+.tarjeta-mes-icono { color: var(--c-muted); }
+.tarjeta-mes-valor { font-size: var(--t-2xl, 1.5rem); line-height: 1.1; }
+.rrhh-inicio { display: grid; gap: 14px; grid-template-columns: minmax(220px, 1fr) minmax(300px, 1.6fr) minmax(220px, 1fr); }
+.rrhh-dos { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.rrhh-formulario { display: grid; gap: 14px; grid-template-columns: minmax(0, 1.4fr) minmax(280px, 1fr); align-items: start; }
+.rrhh-estado { padding: 16px 18px; display: grid; gap: 10px; background: var(--c-lienzo-oscuro, #111); color: var(--c-sobre-oscuro, #fff); }
+.rrhh-estado .tarjeta { color: var(--c-texto); }
+@media (max-width: 900px) { .rrhh-inicio, .rrhh-formulario { grid-template-columns: 1fr; } }
+.calendario-mes { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.calendario-mes-cab { text-align: center; font-size: var(--t-xs); font-weight: 600; color: var(--c-muted); }
+.calendario-mes-dia { min-height: 44px; border-radius: 8px; padding: 4px; font-size: var(--t-xs); display: grid; align-content: start; gap: 2px; background: var(--c-superficie-sutil, transparent); border: 1px solid transparent; }
+.calendario-mes-dia--hoy { border-color: var(--c-marca-morado); }
+.calendario-mes-dia--verde { background: var(--c-exito-suave); }
+.calendario-mes-dia--ambar { background: var(--c-semaforo-naranja-suave); }
+.calendario-mes-dia--rojo { background: var(--c-semaforo-rojo-suave); }
+.calendario-mes-dia--azul { background: var(--c-info-suave); }
+.calendario-mes-dia--violeta { background: var(--c-marca-morado-suave); }
+.calendario-mes-hora { font-size: 0.65rem; color: var(--c-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.punto { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--c-muted); vertical-align: middle; }
+.punto--verde { background: var(--c-exito); } .punto--ambar { background: var(--c-semaforo-naranja); } .punto--rojo { background: var(--c-error); }
+.punto--azul { background: var(--c-info); } .punto--violeta { background: var(--c-marca-morado); }
+.aviso-rrhh { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 12px; background: var(--c-marca-morado-suave); border: 1px solid var(--c-primario-borde, var(--c-borde)); }
+.asistencia-pagina { display: grid; gap: 16px; grid-template-columns: minmax(0, 1.3fr) minmax(260px, 1fr); align-items: start; max-width: 980px; }
+@media (max-width: 800px) { .asistencia-pagina { grid-template-columns: 1fr; } }
+.asistencia-reloj { padding: 24px; display: grid; gap: 10px; justify-items: center; text-align: center; }
+.asistencia-hora { font-size: clamp(2.2rem, 7vw, 3.6rem); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.asistencia-camara { width: 100%; min-height: 160px; border: 1px dashed var(--c-borde-fuerte, var(--c-borde)); border-radius: 16px; display: grid; place-items: center; gap: 6px; padding: 16px; color: var(--c-muted); }
+.asistencia-estado { padding: 16px 18px; background: var(--c-marca-morado); color: #fff; }
+.asistencia-estado-lista { display: grid; gap: 8px; margin: 8px 0 0; }
+.asistencia-estado-lista div { display: flex; justify-content: space-between; gap: 8px; }
+.asistencia-estado-lista dt { opacity: 0.85; } .asistencia-estado-lista dd { margin: 0; font-weight: 700; }
+.barra-voto { display: block; height: 8px; border-radius: 4px; background: var(--c-marca-morado); min-width: 2px; }
+.grafico-mes { display: flex; align-items: flex-end; gap: 3px; height: 160px; padding-bottom: 18px; overflow-x: auto; }
+.grafico-mes-col { position: relative; display: flex; flex-direction: column-reverse; justify-content: flex-start; flex: 1 0 12px; height: 100%; }
+.grafico-mes-barra { display: block; width: 100%; }
+.grafico-mes-barra--verde { background: var(--c-exito); border-radius: 3px 3px 0 0; } .grafico-mes-barra--ambar { background: var(--c-semaforo-naranja); } .grafico-mes-barra--rojo { background: var(--c-error); }
+.grafico-mes-dia { position: absolute; bottom: -18px; left: 0; right: 0; text-align: center; font-size: 0.6rem; color: var(--c-muted); }
+.grilla-horario { display: grid; grid-template-columns: 48px repeat(6, minmax(70px, 1fr)); gap: 2px; overflow-x: auto; }
+.grilla-horario-cab { text-align: center; font-size: var(--t-xs); font-weight: 600; text-transform: uppercase; }
+.grilla-horario-hora { font-size: 0.65rem; color: var(--c-muted); }
+.grilla-horario-bloque { background: var(--c-marca-morado); color: #fff; border-radius: 8px; padding: 4px 6px; font-size: 0.7rem; font-weight: 600; overflow: hidden; }
+.grilla-horario-bloque--virtual { background: var(--c-info); }
+.ficha-lista { display: grid; gap: 6px; margin: 0; }
+.ficha-lista div { display: grid; grid-template-columns: 130px 1fr; gap: 8px; font-size: var(--t-sm); }
+.ficha-lista dt { color: var(--c-muted); } .ficha-lista dd { margin: 0; }

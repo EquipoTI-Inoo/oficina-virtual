@@ -2794,6 +2794,222 @@ export interface paths {
         patch: operations["cambiarVideoBienvenida"];
         trace?: never;
     };
+    "/me/ficha": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mi ficha de RRHH (Ajustes de perfil de InooWork) */
+        get: operations["miFicha"];
+        /** Cada persona cambia sus datos personales y su horario semanal (presencial o virtual); el contrato lo cambia Administración */
+        put: operations["guardarMiFicha"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/presencia": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mi estado del día */
+        get: operations["miPresencia"];
+        /** Estado del día: Activa, Receso o Ausente (el «Estado InooWork») */
+        put: operations["cambiarPresencia"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rrhh/resumen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** El inicio de InooWork: mis tarjetas del mes, horario, calendario, cumpleaños y avisos del día */
+        get: operations["resumenRrhh"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rrhh/panel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Panel de Administración (consola de InooWork); un lead ve el de su gente */
+        get: operations["panelRrhh"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rrhh/personas/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Detalle de un colaborador: tarjetas, calendario del mes, solicitudes, horario y ficha (Administración, su lead o la persona) */
+        get: operations["personaRrhh"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rrhh/comunicaciones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Comunicados vigentes (de mi área o para todos) y encuestas; Administración ve todo */
+        get: operations["comunicaciones"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rrhh/comunicados": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Administración publica un comunicado (sin áreas = para todos) */
+        post: operations["crearComunicado"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rrhh/comunicados/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Ocultar o volver a mostrar un comunicado */
+        patch: operations["cambiarComunicado"];
+        trace?: never;
+    };
+    "/rrhh/encuestas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Administración publica una encuesta de pulso (opciones o texto libre) */
+        post: operations["crearEncuesta"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rrhh/encuestas/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Cerrar o reabrir una encuesta */
+        patch: operations["cambiarEncuesta"];
+        trace?: never;
+    };
+    "/rrhh/encuestas/{id}/respuesta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Responder (o cambiar mi respuesta) mientras esté abierta */
+        post: operations["responderEncuesta"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rrhh/encuestas/{id}/resultados": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Resultados (Administración) */
+        get: operations["resultadosEncuesta"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/panel/personas/{usuarioId}/enlace-acceso": {
         parameters: {
             query?: never;
@@ -8080,6 +8296,13 @@ export interface components {
             justificacionTipo: string | null;
             manual: boolean;
             conFoto: boolean;
+            /** @description Solo en la asistencia del equipo (Administración y leads) */
+            ubicacion?: {
+                lat?: number;
+                lng?: number;
+            } | null;
+            /** @description Solo en la asistencia del equipo */
+            minutosTarde?: number;
         };
         MiAsistencia: {
             /** Format: date */
@@ -8107,6 +8330,8 @@ export interface components {
                 usuarioId: string;
                 nombre: string;
                 area: string | null;
+                /** @description Le tocaba trabajar (su horario, sin feriado): si no marcó, es falta */
+                laborable: boolean;
                 jornadas: components["schemas"]["Asistencia"][];
                 /** @description Vacaciones, descanso médico, remoto o permiso aprobado ese día */
                 ausencia: components["schemas"]["TipoSolicitudRrhh"] | null;
@@ -8123,8 +8348,11 @@ export interface components {
                 inicio: string;
                 /** @description HH:MM */
                 fin: string;
-                /** @enum {string} */
-                tipo?: "presencial" | "remoto";
+                /**
+                 * @description Como en InooWork: presencial o virtual
+                 * @enum {string}
+                 */
+                tipo?: "presencial" | "virtual";
             }[];
             /** Format: date */
             fechaIngreso: string | null;
@@ -8160,6 +8388,165 @@ export interface components {
         VideosBienvenida: {
             datos: components["schemas"]["VideoBienvenida"][];
             puedeEditar: boolean;
+        };
+        /** @enum {string} */
+        Presencia: "ACTIVA" | "RECESO" | "AUSENTE";
+        TarjetasMes: {
+            /** @description Porcentaje de días a tiempo */
+            puntualidad: number;
+            tardanzas: number;
+            /** @description Saldo; negativo = horas que debe */
+            horasExtraDisponibles: number;
+            justificacionesPendientes: number;
+            diasLaborados: number;
+            faltas: number;
+        };
+        DiaMes: {
+            /** Format: date */
+            fecha: string;
+            /** @enum {string|null} */
+            estado: "PUNTUAL" | "TARDE" | "VIRTUAL" | "VACACIONES" | "JUSTIFICADO" | "FERIADO" | "FALTA" | "LIBRE" | null;
+            /** Format: date-time */
+            entrada: string | null;
+            /** Format: date-time */
+            salida: string | null;
+        };
+        Cumpleanos: {
+            /** Format: uuid */
+            usuarioId: string;
+            nombre: string;
+            /** Format: date */
+            fecha: string;
+            dias: number;
+        };
+        ResumenRrhh: {
+            mes: string;
+            /** Format: date */
+            hoy: string;
+            tarjetas: components["schemas"]["TarjetasMes"];
+            horario: components["schemas"]["FichaRrhh"]["horario"];
+            dias: components["schemas"]["DiaMes"][];
+            cumpleanos: components["schemas"]["Cumpleanos"][];
+            avisos: {
+                miCumpleanos: boolean;
+                cumpleanosHoy: string[];
+                enVacaciones: string[];
+                contrato: {
+                    /** Format: date */
+                    fin: string;
+                    dias: number;
+                } | null;
+                comunicado: components["schemas"]["Comunicado"] | null;
+                encuestasPendientes: number;
+            };
+        };
+        PanelRrhh: {
+            mes: string;
+            totalColaboradores: number;
+            solicitudesPendientes: number;
+            horasExtraAprobadasMes: number;
+            dias: {
+                /** Format: date */
+                fecha: string;
+                puntuales: number;
+                tardanzas: number;
+                ausentes: number;
+            }[];
+            recientes: {
+                /** Format: uuid */
+                usuarioId: string;
+                nombre: string;
+                area: string | null;
+                /** Format: date */
+                fechaIngreso: string;
+            }[];
+            contratos: {
+                /** Format: uuid */
+                usuarioId: string;
+                nombre: string;
+                /** Format: date */
+                fin: string;
+                dias: number;
+            }[];
+            cumpleanos: components["schemas"]["Cumpleanos"][];
+            personas: (components["schemas"]["TarjetasMes"] & {
+                /** Format: uuid */
+                usuarioId: string;
+                nombre: string;
+                area: string | null;
+                cargo: string | null;
+                presencia: components["schemas"]["Presencia"];
+            })[];
+        };
+        PersonaRrhh: {
+            persona: {
+                /** Format: uuid */
+                usuarioId: string;
+                nombre: string;
+                cargo: string | null;
+                area: string | null;
+                correo: string;
+                presencia: components["schemas"]["Presencia"];
+            };
+            mes: string;
+            tarjetas: components["schemas"]["TarjetasMes"];
+            saldo: components["schemas"]["SaldoHoras"];
+            horario: components["schemas"]["FichaRrhh"]["horario"];
+            dias: components["schemas"]["DiaMes"][];
+            solicitudes: components["schemas"]["SolicitudRrhh"][];
+            ficha: components["schemas"]["FichaRrhh"];
+            /** Format: date */
+            finContrato: string | null;
+            puedeEditar: boolean;
+        };
+        Comunicado: {
+            /** Format: uuid */
+            id: string;
+            titulo: string;
+            mensaje: string;
+            areas: string[];
+            /** Format: date */
+            hasta: string | null;
+            activo: boolean;
+            /** Format: date-time */
+            creadoEn: string;
+            autor: string | null;
+        };
+        Encuesta: {
+            /** Format: uuid */
+            id: string;
+            pregunta: string;
+            /** @enum {string} */
+            tipo: "OPCIONES" | "TEXTO";
+            opciones: string[];
+            /** Format: date */
+            fechaLimite: string | null;
+            activa: boolean;
+            /** Format: date-time */
+            creadoEn: string;
+            miRespuesta: string | null;
+            respuestas: number;
+        };
+        Comunicaciones: {
+            comunicados: components["schemas"]["Comunicado"][];
+            encuestas: components["schemas"]["Encuesta"][];
+            puedeEditar: boolean;
+        };
+        ResultadosEncuesta: {
+            pregunta: string;
+            /** @enum {string} */
+            tipo: "OPCIONES" | "TEXTO";
+            total: number;
+            conteo: {
+                opcion: string;
+                votos: number;
+            }[];
+            respuestas: {
+                nombre: string;
+                respuesta: string;
+                /** Format: date-time */
+                creadoEn: string;
+            }[];
         };
         MiCuentaEquipo: {
             perfil: {
@@ -16362,6 +16749,370 @@ export interface operations {
             };
             403: components["responses"]["SinPermiso"];
             404: components["responses"]["NoEncontrado"];
+        };
+    };
+    miFicha: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FichaRrhh"];
+                };
+            };
+        };
+    };
+    guardarMiFicha: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FichaRrhh"];
+                };
+            };
+            422: components["responses"]["Validacion"];
+        };
+    };
+    miPresencia: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        presencia: components["schemas"]["Presencia"];
+                        /** Format: date-time */
+                        desde: string | null;
+                    };
+                };
+            };
+        };
+    };
+    cambiarPresencia: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    presencia: components["schemas"]["Presencia"];
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        presencia: components["schemas"]["Presencia"];
+                        /** Format: date-time */
+                        desde: string;
+                    };
+                };
+            };
+        };
+    };
+    resumenRrhh: {
+        parameters: {
+            query?: {
+                mes?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResumenRrhh"];
+                };
+            };
+        };
+    };
+    panelRrhh: {
+        parameters: {
+            query?: {
+                mes?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelRrhh"];
+                };
+            };
+            403: components["responses"]["SinPermiso"];
+        };
+    };
+    personaRrhh: {
+        parameters: {
+            query?: {
+                mes?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaRrhh"];
+                };
+            };
+            404: components["responses"]["NoEncontrado"];
+        };
+    };
+    comunicaciones: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comunicaciones"];
+                };
+            };
+        };
+    };
+    crearComunicado: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    titulo: string;
+                    mensaje?: string;
+                    /** Format: date */
+                    hasta?: string | null;
+                    areas?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comunicado"];
+                };
+            };
+            403: components["responses"]["SinPermiso"];
+            422: components["responses"]["Validacion"];
+        };
+    };
+    cambiarComunicado: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    activo: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comunicado"];
+                };
+            };
+            404: components["responses"]["NoEncontrado"];
+        };
+    };
+    crearEncuesta: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    pregunta: string;
+                    /** @enum {string} */
+                    tipo: "OPCIONES" | "TEXTO";
+                    opciones?: string[];
+                    /** Format: date */
+                    fechaLimite?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Creada */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                    };
+                };
+            };
+            403: components["responses"]["SinPermiso"];
+            422: components["responses"]["Validacion"];
+        };
+    };
+    cambiarEncuesta: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    activa: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Hecho */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NoEncontrado"];
+        };
+    };
+    responderEncuesta: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    respuesta: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Hecho */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: components["responses"]["Conflicto"];
+            422: components["responses"]["Validacion"];
+        };
+    };
+    resultadosEncuesta: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResultadosEncuesta"];
+                };
+            };
+            403: components["responses"]["SinPermiso"];
         };
     };
     enlaceAccesoPersona: {

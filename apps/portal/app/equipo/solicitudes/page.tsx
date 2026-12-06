@@ -1,5 +1,5 @@
-import { PantallaSolicitudes } from "@/src/pantallas/rrhh";
+import { PantallaCentroSolicitudes } from "@/src/pantallas/rrhh-inoowork";
 
 export default function Pagina() {
-  return <PantallaSolicitudes />;
+  return <PantallaCentroSolicitudes />;
 }

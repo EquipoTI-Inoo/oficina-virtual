@@ -210,6 +210,9 @@ interface Estado {
     justificacionTipo: string | null; solicitudId: string | null; manual: boolean; conFoto: boolean; motivoManual?: string | null }[];
   fichasRrhh: Record<string, R.FichaRrhh>;
   videosBienvenida: { id: string; titulo: string; descripcion: string; url: string; areas: string[]; activo: boolean; creadoEn: string }[];
+  presencias: Record<string, S<"Presencia">>;
+  comunicados: { id: string; titulo: string; mensaje: string; areas: string[]; hasta: string | null; activo: boolean; creadoEn: string; autor: string | null }[];
+  encuestas: { id: string; pregunta: string; tipo: "OPCIONES" | "TEXTO"; opciones: string[]; fechaLimite: string | null; activa: boolean; creadoEn: string; respuestas: Record<string, string> }[];
   accesosBoveda: { id: string; usuarioId: string; clienteId: string | null; nombre: string; usuario: string | null; url: string | null; secretoCifrado: string; actualizadoEn: string }[];
   bibliotecaJarvis: { id: string; espacio: string; botId: string; botNombre: string; sesionId: string | null; titulo: string; contenido: string; creadoPorId: string; creadoEn: string }[];
   eventosAgenda: D.EventoAgendaDemo[];
@@ -314,7 +317,7 @@ function estadoInicial(): Estado {
     sesionesCerradas: new Map(),
     dosPasos: new Map(),
     botsJarvis: structuredClone(D.BOTS_JARVIS_INICIALES),
-    skillsJarvis: [], botSkill: [], usosSkill: [], conectoresJarvis: [], botConector: [], rutinasJarvis: [], automatizacionesJarvis: [], ejecucionesJarvis: [], bibliotecaJarvis: [], conexiones: {}, skillsCatalogo: skillsCatalogoIniciales(), skillsPersona: [], conectoresCatalogo: conectoresCatalogoIniciales(), conectoresPersona: {}, estadosConexion: {}, bovedas: {}, accesosBoveda: [], importacionesMonday: [], historialMonday: [], archivosTablero: [], videosDrive: {}, comentariosArchivo: [], actualizacionesTablero: [], avisosEquipo: [], solicitudesRrhh: [], asistencias: [], fichasRrhh: {}, videosBienvenida: [], resumenAvance: { activos: new Set(), usos: [] }, marcas: [{ id: "00000000-0000-4000-8058-000000000001", clienteId: D.uid(2, 1), nombre: "Casa Oliva Spa", activa: true }], carpetas: [],
+    skillsJarvis: [], botSkill: [], usosSkill: [], conectoresJarvis: [], botConector: [], rutinasJarvis: [], automatizacionesJarvis: [], ejecucionesJarvis: [], bibliotecaJarvis: [], conexiones: {}, skillsCatalogo: skillsCatalogoIniciales(), skillsPersona: [], conectoresCatalogo: conectoresCatalogoIniciales(), conectoresPersona: {}, estadosConexion: {}, bovedas: {}, accesosBoveda: [], importacionesMonday: [], historialMonday: [], archivosTablero: [], videosDrive: {}, comentariosArchivo: [], actualizacionesTablero: [], avisosEquipo: [], solicitudesRrhh: [], asistencias: [], fichasRrhh: {}, videosBienvenida: [], presencias: {}, comunicados: [], encuestas: [], resumenAvance: { activos: new Set(), usos: [] }, marcas: [{ id: "00000000-0000-4000-8058-000000000001", clienteId: D.uid(2, 1), nombre: "Casa Oliva Spa", activa: true }], carpetas: [],
     eventosAgenda: structuredClone(D.EVENTOS_AGENDA_INICIALES),
     eventosEquipo: {},
     dominiosCliente: {},
@@ -4116,7 +4119,7 @@ ruta("POST", "/rrhh/solicitudes", async (ctx, _p, _q, req) => {
   const s = { id: crypto.randomUUID(), usuarioId: ctx.usuario.id, ...n!, estado: "PENDIENTE" as const, revisadoPor: null, revisadoEn: null, motivoRechazo: null, creadoEn: new Date().toISOString() };
   E.solicitudesRrhh.push(s);
   for (const a of n!.aprobadores) {
-    if (a !== ctx.usuario.id) E.avisosEquipo.push({ id: crypto.randomUUID(), usuarioId: a, titulo: `${ctx.usuario.nombre} te pidió aprobar una solicitud`, cuerpo: `${R.NOMBRE_TIPO_SOLICITUD[n!.tipo]} · ${n!.fecha}`, enlace: "/equipo/solicitudes?ver=por-aprobar", creadoEn: s.creadoEn });
+    if (a !== ctx.usuario.id) E.avisosEquipo.push({ id: crypto.randomUUID(), usuarioId: a, titulo: `${ctx.usuario.nombre} te pidió aprobar una solicitud`, cuerpo: `${R.NOMBRE_TIPO_SOLICITUD[n!.tipo]} · ${n!.fecha}`, enlace: "/equipo/solicitudes", creadoEn: s.creadoEn });
   }
   return { __status: 201, ...solicitudRrhhVista(s, yoRrhh(ctx)) };
 });
@@ -4160,7 +4163,7 @@ ruta("POST", "/rrhh/solicitudes/:id/decision", async (ctx, p, _q, req) => {
   }
   if (s.usuarioId !== yo.id) {
     E.avisosEquipo.push({ id: crypto.randomUUID(), usuarioId: s.usuarioId, titulo: c.aprobar ? "Aprobaron tu solicitud" : "Rechazaron tu solicitud",
-      cuerpo: `${R.NOMBRE_TIPO_SOLICITUD[s.tipo]} · ${s.fecha}${c.aprobar ? "" : `: ${motivo}`}`, enlace: "/equipo/solicitudes", creadoEn: new Date().toISOString() });
+      cuerpo: `${R.NOMBRE_TIPO_SOLICITUD[s.tipo]} · ${s.fecha}${c.aprobar ? "" : `: ${motivo}`}`, enlace: s.tipo === "HORAS_EXTRA" ? "/equipo/horas-extra" : "/equipo/justificaciones", creadoEn: new Date().toISOString() });
   }
   return solicitudRrhhVista(s, yo);
 });
@@ -4219,7 +4222,7 @@ ruta("GET", "/rrhh/asistencia/equipo", (ctx, _p, q) => {
   return {
     fecha, toleranciaMinutos: R.TOLERANCIA_MINUTOS,
     personas: personas.map((u) => ({
-      usuarioId: u.id, nombre: u.nombre, area: u.area ?? null,
+      usuarioId: u.id, nombre: u.nombre, area: u.area ?? null, laborable: R.diaLaborable(fecha, E.fichasRrhh[u.id]?.horario, feriadosMock(fecha.slice(0, 7))),
       jornadas: E.asistencias.filter((a) => a.usuarioId === u.id && a.fecha === fecha).map(asistenciaVistaMock),
       ausencia: E.solicitudesRrhh.find((s) => s.usuarioId === u.id && s.estado === "APROBADA" && ["VACACIONES", "MEDICA", "REMOTO", "PERMISO"].includes(s.tipo) && s.fecha <= fecha && (s.fechaFin ?? s.fecha) >= fecha)?.tipo ?? null,
     })),
@@ -4317,6 +4320,189 @@ ruta("PATCH", "/rrhh/bienvenida/:id", async (ctx, p, _q, req) => {
   if (b.activo !== undefined && typeof b.activo !== "boolean") validar([{ campo: "activo", mensaje: "Debe ser true o false" }]);
   Object.assign(v, video, typeof b.activo === "boolean" ? { activo: b.activo } : {});
   return { ...v };
+});
+
+// RRHH, parte 4 (5 dic): como en InooWork. Igual que src/servidor/api.ts.
+const mesDeQ = (q: URLSearchParams) => (/^\d{4}-(0[1-9]|1[0-2])$/.test(q.get("mes") ?? "") ? q.get("mes")! : hoyLimaRrhh().slice(0, 7));
+const feriadosMock = (mes: string) => E.avisos.filter((a) => !a.clienteId && a.tipo !== "GENERAL").flatMap((a) => diasEntre(a.fechaInicio, a.fechaFin)).filter((f) => f.startsWith(mes));
+function mesMock(id: string, mes: string) {
+  const horario = E.fichasRrhh[id]?.horario ?? [];
+  const mias = E.solicitudesRrhh.filter((s) => s.usuarioId === id);
+  const dias = R.mesDePersona(mes, hoyLimaRrhh(), horario, E.asistencias.filter((a) => a.usuarioId === id && a.fecha.startsWith(mes)),
+    mias.filter((s) => s.estado === "APROBADA"), feriadosMock(mes), E.fichasRrhh[id]?.fechaIngreso ?? null);
+  const saldo = R.saldoHoras(mias);
+  return { horario, dias, saldo, tarjetas: R.tarjetasDelMes(dias, saldo.neto, mias.filter((s) => s.estado === "PENDIENTE").length),
+    extraMes: mias.filter((s) => s.tipo === "HORAS_EXTRA" && s.estado === "APROBADA" && s.fecha.startsWith(mes)).reduce((t, s) => t + s.horas, 0) };
+}
+const gentePorRrhh = () => E.usuarios.filter((u) => u.tipo === "EQUIPO" && u.activo !== false).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"))
+  .map((u) => ({ id: u.id, nombre: u.nombre, area: u.area ?? null, cargo: u.cargo ?? null, nacimiento: E.fichasRrhh[u.id]?.nacimiento ?? null,
+    fecha_ingreso: E.fichasRrhh[u.id]?.fechaIngreso ?? null, contrato_duracion: E.fichasRrhh[u.id]?.contratoDuracion ?? null, presencia: E.presencias[u.id] ?? "ACTIVA" }));
+const horarioRrhhMock = (h: R.BloqueHorario[]) => h as S<"FichaRrhh">["horario"];
+const veGenteMock = (ctx: Ctx) => {
+  const admin = esNivelAdmin(ctx);
+  const areas: string[] = [...new Set([...(ctx.usuario.areasLideradas ?? []), ...(ctx.usuario.esLead && ctx.usuario.area ? [ctx.usuario.area] : [])])];
+  if (!admin && !areas.length) throw new ErrorApi(403, "SIN_PERMISO", "Esto lo ve Administración o el lead de cada área");
+  return (area: string | null) => admin || (!!area && areas.includes(area));
+};
+const comunicadosMock = (ctx: Ctx) => E.comunicados.filter((c) => c.activo && (!c.hasta || c.hasta >= hoyLimaRrhh()) && (!c.areas.length || c.areas.includes(ctx.usuario.area ?? "")))
+  .sort((a, b) => b.creadoEn.localeCompare(a.creadoEn));
+const encuestaMock = (e: Estado["encuestas"][number], yo: string): S<"Encuesta"> => ({ id: e.id, pregunta: e.pregunta, tipo: e.tipo, opciones: [...e.opciones], fechaLimite: e.fechaLimite, activa: e.activa,
+  creadoEn: e.creadoEn, miRespuesta: e.respuestas[yo] ?? null, respuestas: Object.keys(e.respuestas).length });
+
+ruta("GET", "/me/ficha", (ctx) => {
+  soloEquipo(ctx);
+  return fichaMock(personaEquipoMock(ctx.usuario.id));
+});
+ruta("PUT", "/me/ficha", async (ctx, _p, _q, req) => {
+  soloEquipo(ctx);
+  sinNombreDeOtro(ctx);
+  const u = personaEquipoMock(ctx.usuario.id);
+  const actual = fichaMock(u);
+  const b = await cuerpo(req);
+  const mezcla: Record<string, unknown> = { ...actual, horario: b.horario ?? actual.horario };
+  for (const k of R.CAMPOS_PERSONALES) if (b[k] !== undefined) mezcla[k] = b[k];
+  const { errores, ficha } = R.validarFicha(mezcla);
+  if (!ficha) validar(errores);
+  E.fichasRrhh[u.id] = ficha!;
+  return fichaMock(u);
+});
+ruta("GET", "/me/presencia", (ctx) => {
+  soloEquipo(ctx);
+  return { presencia: E.presencias[ctx.usuario.id] ?? "ACTIVA", desde: null };
+});
+ruta("PUT", "/me/presencia", async (ctx, _p, _q, req) => {
+  soloEquipo(ctx);
+  const p = (await cuerpo<{ presencia?: unknown }>(req)).presencia;
+  if (!R.PRESENCIAS.includes(p as never)) validar([{ campo: "presencia", mensaje: "Usa ACTIVA, RECESO o AUSENTE" }]);
+  E.presencias[ctx.usuario.id] = p as S<"Presencia">;
+  return { presencia: p as S<"Presencia">, desde: new Date().toISOString() };
+});
+ruta("GET", "/rrhh/resumen", (ctx, _p, q) => {
+  soloEquipo(ctx);
+  const mes = mesDeQ(q);
+  const hoy = hoyLimaRrhh();
+  const yo = mesMock(ctx.usuario.id, mes);
+  const gente = gentePorRrhh();
+  const cumple = R.proximosCumpleanos(gente, hoy);
+  const mia = gente.find((p) => p.id === ctx.usuario.id);
+  const fin = R.finContrato(mia?.fecha_ingreso ?? null, mia?.contrato_duracion ?? null);
+  const enVacaciones = [...new Set(E.solicitudesRrhh.filter((s) => s.tipo === "VACACIONES" && s.estado === "APROBADA" && s.fecha <= hoy && (s.fechaFin ?? s.fecha) >= hoy).map((s) => nombreDeUsuario(s.usuarioId)))].sort();
+  const com = comunicadosMock(ctx);
+  return {
+    mes, hoy, tarjetas: yo.tarjetas, horario: horarioRrhhMock(yo.horario), dias: yo.dias, cumpleanos: cumple,
+    avisos: {
+      miCumpleanos: cumple.some((c) => c.usuarioId === ctx.usuario.id && c.dias === 0), cumpleanosHoy: cumple.filter((c) => c.dias === 0 && c.usuarioId !== ctx.usuario.id).map((c) => c.nombre),
+      enVacaciones, contrato: fin ? { fin, dias: Math.round((Date.parse(`${fin}T12:00:00Z`) - Date.parse(`${hoy}T12:00:00Z`)) / 86_400_000) } : null,
+      comunicado: com[0] ? { ...com[0], areas: [...com[0].areas] } : null,
+      encuestasPendientes: E.encuestas.filter((e) => e.activa && (!e.fechaLimite || e.fechaLimite >= hoy) && !e.respuestas[ctx.usuario.id]).length,
+    },
+  } satisfies S<"ResumenRrhh">;
+});
+ruta("GET", "/rrhh/panel", (ctx, _p, q) => {
+  soloEquipo(ctx);
+  const ve = veGenteMock(ctx);
+  const mes = mesDeQ(q);
+  const hoy = hoyLimaRrhh();
+  const gente = gentePorRrhh().filter((p) => ve(p.area));
+  const meses = new Map(gente.map((p) => [p.id, mesMock(p.id, mes)]));
+  const fechas = [...new Set([...meses.values()].flatMap((m) => m.dias.map((d) => d.fecha)))].filter((f) => f <= hoy).sort();
+  return {
+    mes, totalColaboradores: gente.length, solicitudesPendientes: E.solicitudesRrhh.filter((s) => s.estado === "PENDIENTE" && meses.has(s.usuarioId)).length,
+    horasExtraAprobadasMes: Math.round([...meses.values()].reduce((t, m) => t + m.extraMes, 0) * 100) / 100,
+    dias: fechas.map((f) => {
+      const est = [...meses.values()].map((m) => m.dias.find((d) => d.fecha === f)?.estado);
+      return { fecha: f, puntuales: est.filter((e) => e === "PUNTUAL" || e === "VIRTUAL").length, tardanzas: est.filter((e) => e === "TARDE").length, ausentes: est.filter((e) => e === "FALTA").length };
+    }),
+    recientes: gente.filter((p) => p.fecha_ingreso).sort((a, b) => b.fecha_ingreso!.localeCompare(a.fecha_ingreso!)).slice(0, 8).map((p) => ({ usuarioId: p.id, nombre: p.nombre, area: p.area, fechaIngreso: p.fecha_ingreso! })),
+    contratos: R.contratosPorVencer(gente.map((p) => ({ id: p.id, nombre: p.nombre, fechaIngreso: p.fecha_ingreso, contratoDuracion: p.contrato_duracion })), hoy),
+    cumpleanos: R.proximosCumpleanos(gente, hoy),
+    personas: gente.map((p) => ({ usuarioId: p.id, nombre: p.nombre, area: p.area, cargo: p.cargo, presencia: p.presencia, ...meses.get(p.id)!.tarjetas })),
+  } satisfies S<"PanelRrhh">;
+});
+ruta("GET", "/rrhh/personas/:id", (ctx, p, q) => {
+  soloEquipo(ctx);
+  const u = E.usuarios.find((x) => x.id === p.id && x.tipo === "EQUIPO");
+  const ve = p.id === ctx.usuario.id ? () => true : veGenteMock(ctx);
+  if (!u || !ve(u.area ?? null)) throw new ErrorApi(404, "NO_ENCONTRADO", "No encontramos a esa persona del equipo");
+  const mes = mesDeQ(q);
+  const m = mesMock(u.id, mes);
+  const yo = yoRrhh(ctx);
+  const ficha = fichaMock(u);
+  return {
+    persona: { usuarioId: u.id, nombre: u.nombre, cargo: u.cargo ?? null, area: u.area ?? null, correo: u.email, presencia: E.presencias[u.id] ?? "ACTIVA" },
+    mes, tarjetas: m.tarjetas, saldo: m.saldo, horario: horarioRrhhMock(m.horario), dias: m.dias,
+    solicitudes: E.solicitudesRrhh.filter((s) => s.usuarioId === u.id).sort((a, b) => b.fecha.localeCompare(a.fecha)).map((s) => solicitudRrhhVista(s, yo)),
+    ficha, finContrato: R.finContrato(ficha.fechaIngreso, ficha.contratoDuracion), puedeEditar: yo.esAdmin,
+  } satisfies S<"PersonaRrhh">;
+});
+ruta("GET", "/rrhh/comunicaciones", (ctx) => {
+  soloEquipo(ctx);
+  const admin = esNivelAdmin(ctx);
+  const hoy = hoyLimaRrhh();
+  return {
+    comunicados: (admin ? [...E.comunicados].sort((a, b) => b.creadoEn.localeCompare(a.creadoEn)) : comunicadosMock(ctx)).map((c) => ({ ...c, areas: [...c.areas] })),
+    encuestas: E.encuestas.filter((e) => admin || (e.activa && (!e.fechaLimite || e.fechaLimite >= hoy))).sort((a, b) => b.creadoEn.localeCompare(a.creadoEn)).map((e) => encuestaMock(e, ctx.usuario.id)),
+    puedeEditar: admin,
+  } satisfies S<"Comunicaciones">;
+});
+ruta("POST", "/rrhh/comunicados", async (ctx, _p, _q, req) => {
+  soloEquipo(ctx);
+  soloAdminRrhh(ctx, "Los comunicados los publica Administración");
+  const { errores, comunicado } = R.validarComunicado(await cuerpo(req), AREAS);
+  if (!comunicado) validar(errores);
+  const c = { id: crypto.randomUUID(), ...comunicado!, activo: true, creadoEn: new Date().toISOString(), autor: ctx.usuario.nombre };
+  E.comunicados.push(c);
+  return { __status: 201, ...c, areas: [...c.areas] };
+});
+ruta("PATCH", "/rrhh/comunicados/:id", async (ctx, p, _q, req) => {
+  soloEquipo(ctx);
+  soloAdminRrhh(ctx, "Los comunicados los publica Administración");
+  const activo = (await cuerpo<{ activo?: unknown }>(req)).activo;
+  if (typeof activo !== "boolean") validar([{ campo: "activo", mensaje: "Debe ser true o false" }]);
+  const c = E.comunicados.find((x) => x.id === p.id);
+  if (!c) throw new ErrorApi(404, "NO_ENCONTRADO", "No encontramos ese comunicado");
+  c.activo = activo as boolean;
+  return { ...c, areas: [...c.areas] };
+});
+ruta("POST", "/rrhh/encuestas", async (ctx, _p, _q, req) => {
+  soloEquipo(ctx);
+  soloAdminRrhh(ctx, "Las encuestas las publica Administración");
+  const { errores, encuesta } = R.validarEncuesta(await cuerpo(req));
+  if (!encuesta) validar(errores);
+  const id = crypto.randomUUID();
+  E.encuestas.push({ id, ...encuesta!, tipo: encuesta!.tipo as "OPCIONES" | "TEXTO", activa: true, creadoEn: new Date().toISOString(), respuestas: {} });
+  return { __status: 201, id };
+});
+ruta("PATCH", "/rrhh/encuestas/:id", async (ctx, p, _q, req) => {
+  soloEquipo(ctx);
+  soloAdminRrhh(ctx, "Las encuestas las publica Administración");
+  const activa = (await cuerpo<{ activa?: unknown }>(req)).activa;
+  if (typeof activa !== "boolean") validar([{ campo: "activa", mensaje: "Debe ser true o false" }]);
+  const e = E.encuestas.find((x) => x.id === p.id);
+  if (!e) throw new ErrorApi(404, "NO_ENCONTRADO", "No encontramos esa encuesta");
+  e.activa = activa as boolean;
+  return null;
+});
+ruta("POST", "/rrhh/encuestas/:id/respuesta", async (ctx, p, _q, req) => {
+  soloEquipo(ctx);
+  sinNombreDeOtro(ctx);
+  const e = E.encuestas.find((x) => x.id === p.id);
+  if (!e) throw new ErrorApi(404, "NO_ENCONTRADO", "No encontramos esa encuesta");
+  if (!e.activa || (e.fechaLimite && e.fechaLimite < hoyLimaRrhh())) throw new ErrorApi(409, "ENCUESTA_CERRADA", "Esta encuesta ya cerró");
+  const r = (await cuerpo<{ respuesta?: unknown }>(req)).respuesta;
+  const texto = typeof r === "string" ? r.trim() : "";
+  if (!texto || texto.length > 2000 || (e.tipo === "OPCIONES" && !e.opciones.includes(texto))) validar([{ campo: "respuesta", mensaje: e.tipo === "OPCIONES" ? "Elige una opción" : "Escribe tu respuesta" }]);
+  e.respuestas[ctx.usuario.id] = texto;
+  return null;
+});
+ruta("GET", "/rrhh/encuestas/:id/resultados", (ctx, p) => {
+  soloEquipo(ctx);
+  soloAdminRrhh(ctx, "Los resultados los ve Administración");
+  const e = E.encuestas.find((x) => x.id === p.id);
+  if (!e) throw new ErrorApi(404, "NO_ENCONTRADO", "No encontramos esa encuesta");
+  const rs = Object.entries(e.respuestas);
+  return { pregunta: e.pregunta, tipo: e.tipo, total: rs.length, conteo: e.opciones.map((o) => ({ opcion: o, votos: rs.filter(([, v]) => v === o).length })),
+    respuestas: rs.map(([u, v]) => ({ nombre: nombreDeUsuario(u), respuesta: v, creadoEn: e.creadoEn })) } satisfies S<"ResultadosEncuesta">;
 });
 
 /** Fusión (5 dic): enlace para que alguien del equipo cree su contraseña. ADMIN y super usuarios, solo un super usuario. */

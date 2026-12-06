@@ -2996,7 +2996,7 @@ ruta("POST", "/rrhh/solicitudes", async (ctx, _p, _q, cuerpo) => {
   for (const a of n!.aprobadores) {
     if (a === ctx.u.usuarioId) continue;
     await ctx.c.query("SELECT app_notificar($1::uuid, $2::uuid, NULL, $3, $4, $5)",
-      [a, ctx.u.usuarioId, `${ctx.u.nombre ?? "Alguien"} te pidió aprobar una solicitud`.slice(0, 200), `${R.NOMBRE_TIPO_SOLICITUD[n!.tipo]} · ${n!.fecha}`, "/equipo/solicitudes?ver=por-aprobar"]);
+      [a, ctx.u.usuarioId, `${ctx.u.nombre ?? "Alguien"} te pidió aprobar una solicitud`.slice(0, 200), `${R.NOMBRE_TIPO_SOLICITUD[n!.tipo]} · ${n!.fecha}`, "/equipo/solicitudes"]);
   }
   const s = (await ctx.c.query<FilaSolicitudRrhh>(`${SELECT_SOLICITUD_RRHH} WHERE s.id = $1`, [rows[0].id])).rows[0];
   return { __status: 201, ...solicitudRrhhVista(s, await yoRrhh(ctx)) };
@@ -3064,14 +3064,14 @@ ruta("POST", "/rrhh/solicitudes/:id/decision", async (ctx, p, _q, cuerpo) => {
   if (b.aprobar) await aplicarSolicitudAprobada(ctx, s);
   if (s.usuario_id && s.usuario_id !== yo.id) {
     await ctx.c.query("SELECT app_notificar($1::uuid, $2::uuid, NULL, $3, $4, $5)",
-      [s.usuario_id, yo.id, b.aprobar ? "Aprobaron tu solicitud" : "Rechazaron tu solicitud", `${R.NOMBRE_TIPO_SOLICITUD[s.tipo]} · ${s.fecha}${b.aprobar ? "" : `: ${motivo}`}`.slice(0, 500), "/equipo/solicitudes"]);
+      [s.usuario_id, yo.id, b.aprobar ? "Aprobaron tu solicitud" : "Rechazaron tu solicitud", `${R.NOMBRE_TIPO_SOLICITUD[s.tipo]} · ${s.fecha}${b.aprobar ? "" : `: ${motivo}`}`.slice(0, 500), s.tipo === "HORAS_EXTRA" ? "/equipo/horas-extra" : "/equipo/justificaciones"]);
   }
   return solicitudRrhhVista((await ctx.c.query<FilaSolicitudRrhh>(`${SELECT_SOLICITUD_RRHH} WHERE s.id = $1`, [s.id])).rows[0], yo);
 });
 
 // Asistencia: marcar entrada y salida desde Mi panel.
-interface FilaAsistencia { id: string; usuario_id: string | null; fecha: string; entrada: Date | null; salida: Date | null; horas: string; estado: R.EstadoAsistencia; justificada: boolean; justificacion_tipo: string | null; manual: boolean; foto: string | null }
-const COLUMNAS_ASISTENCIA = "id, usuario_id, to_char(fecha, 'YYYY-MM-DD') AS fecha, entrada, salida, horas, estado, justificada, justificacion_tipo, manual, foto";
+interface FilaAsistencia { id: string; usuario_id: string | null; fecha: string; entrada: Date | null; salida: Date | null; horas: string; estado: R.EstadoAsistencia; justificada: boolean; justificacion_tipo: string | null; manual: boolean; foto: string | null; ubicacion: { lat: number; lng: number } | null }
+const COLUMNAS_ASISTENCIA = "id, usuario_id, to_char(fecha, 'YYYY-MM-DD') AS fecha, entrada, salida, horas, estado, justificada, justificacion_tipo, manual, foto, ubicacion";
 const asistenciaVista = (a: FilaAsistencia): S<"Asistencia"> => ({
   id: a.id, fecha: a.fecha, entrada: iso(a.entrada), salida: iso(a.salida), horas: Number(a.horas), estado: a.estado, justificada: a.justificada,
   justificacionTipo: a.justificacion_tipo, manual: a.manual, conFoto: !!a.foto && !a.foto.startsWith("inoowork:"),
@@ -3187,14 +3187,17 @@ ruta("GET", "/rrhh/asistencia/equipo", async (ctx, _p, q) => {
     [!!ctx.u.esPrueba, admin, areas])).rows;
   const ids = personas.map((p) => p.id);
   const jornadas = (await ctx.c.query<FilaAsistencia>(`SELECT ${COLUMNAS_ASISTENCIA} FROM asistencia WHERE fecha = $1 AND usuario_id = ANY($2) ORDER BY entrada NULLS LAST`, [fecha, ids])).rows;
+  const horarios = new Map((await ctx.c.query<{ usuario_id: string; horario: R.BloqueHorario[] }>("SELECT usuario_id, horario FROM ficha_rrhh WHERE usuario_id = ANY($1)", [ids])).rows.map((f) => [f.usuario_id, f.horario]));
   const ausencias = (await ctx.c.query<{ usuario_id: string; tipo: R.TipoSolicitud }>(
     `SELECT usuario_id, tipo FROM solicitud_rrhh WHERE estado = 'APROBADA' AND usuario_id = ANY($2) AND tipo IN ('VACACIONES', 'MEDICA', 'REMOTO', 'PERMISO')
        AND fecha <= $1 AND coalesce(fecha_fin, fecha) >= $1`, [fecha, ids])).rows;
+  const feriados = await feriadosDelMes(ctx, fecha.slice(0, 7));
   return {
     fecha, toleranciaMinutos: R.TOLERANCIA_MINUTOS,
     personas: personas.map((p) => ({
-      usuarioId: p.id, nombre: p.nombre, area: p.area,
-      jornadas: jornadas.filter((j) => j.usuario_id === p.id).map(asistenciaVista),
+      usuarioId: p.id, nombre: p.nombre, area: p.area, laborable: R.diaLaborable(fecha, horarios.get(p.id), feriados),
+      // Como el reporte diario de InooWork: con la ubicación de la marca y los minutos tarde.
+      jornadas: jornadas.filter((j) => j.usuario_id === p.id).map((j) => ({ ...asistenciaVista(j), ubicacion: j.ubicacion, minutosTarde: j.entrada && j.estado === "TARDE" ? R.minutosTarde(iso(j.entrada)!, horarios.get(p.id)) : 0 })),
       ausencia: ausencias.find((a) => a.usuario_id === p.id)?.tipo ?? null,
     })),
   } satisfies S<"AsistenciaEquipo">;
@@ -3321,6 +3324,242 @@ ruta("PATCH", "/rrhh/bienvenida/:id", async (ctx, p, _q, cuerpo) => {
   const f = (await ctx.c.query<FilaVideo>(`UPDATE video_bienvenida SET titulo = $2, descripcion = $3, url = $4, areas = $5::text[]::area_equipo[], activo = $6 WHERE id = $1 RETURNING ${COLUMNAS_VIDEO}`,
     [p.id, v!.titulo, v!.descripcion, v!.url, v!.areas, typeof b.activo === "boolean" ? b.activo : actual.activo])).rows[0];
   return videoVista(f);
+});
+
+// RRHH, parte 4 (5 dic): como en InooWork. Perfil propio, resumen del mes, panel de Administración, detalle por
+// colaborador, estado de presencia, comunicados y encuestas.
+const MES_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+const mesDe = (q: URLSearchParams) => (MES_RE.test(q.get("mes") ?? "") ? q.get("mes")! : HOY_LIMA().slice(0, 7));
+async function feriadosDelMes(ctx: Ctx, mes: string) {
+  return (await ctx.c.query<{ f: string }>(
+    `SELECT to_char(d, 'YYYY-MM-DD') AS f FROM aviso a, generate_series(a.fecha_inicio, a.fecha_fin, interval '1 day') d
+     WHERE a.cliente_id IS NULL AND a.tipo::text IN ('FERIADO', 'NO_LABORABLE') AND to_char(d, 'YYYY-MM') = $1`, [mes])).rows.map((r) => r.f);
+}
+/** El mes de varias personas de una sola lectura: horario, jornadas, solicitudes aprobadas, saldo y pendientes. */
+async function mesesDb(ctx: Ctx, ids: string[], mes: string) {
+  const fichas = (await ctx.c.query<{ usuario_id: string; horario: R.BloqueHorario[]; ingreso: string | null }>("SELECT usuario_id, horario, to_char(fecha_ingreso, 'YYYY-MM-DD') AS ingreso FROM ficha_rrhh WHERE usuario_id = ANY($1)", [ids])).rows;
+  const jornadas = (await ctx.c.query<FilaAsistencia>(`SELECT ${COLUMNAS_ASISTENCIA} FROM asistencia WHERE usuario_id = ANY($1) AND to_char(fecha, 'YYYY-MM') = $2`, [ids, mes])).rows;
+  const sols = (await ctx.c.query<{ usuario_id: string; tipo: R.TipoSolicitud; estado: R.EstadoSolicitud; fecha: string; fecha_fin: string | null; horas: string; horas_ausencia: string }>(
+    "SELECT usuario_id, tipo, estado, to_char(fecha, 'YYYY-MM-DD') AS fecha, to_char(fecha_fin, 'YYYY-MM-DD') AS fecha_fin, horas, horas_ausencia FROM solicitud_rrhh WHERE usuario_id = ANY($1)", [ids])).rows;
+  const feriados = await feriadosDelMes(ctx, mes);
+  const hoy = HOY_LIMA();
+  return new Map(ids.map((id) => {
+    const horario = fichas.find((f) => f.usuario_id === id)?.horario ?? [];
+    const mias = sols.filter((s) => s.usuario_id === id);
+    const dias = R.mesDePersona(mes, hoy, horario,
+      jornadas.filter((j) => j.usuario_id === id).map((j) => ({ fecha: j.fecha, entrada: iso(j.entrada), salida: iso(j.salida), estado: j.estado, justificada: j.justificada })),
+      mias.filter((s) => s.estado === "APROBADA").map((s) => ({ tipo: s.tipo, fecha: s.fecha, fechaFin: s.fecha_fin })), feriados, fichas.find((f) => f.usuario_id === id)?.ingreso ?? null);
+    const saldo = R.saldoHoras(mias.map((s) => ({ tipo: s.tipo, estado: s.estado, horas: Number(s.horas), horasAusencia: Number(s.horas_ausencia) })));
+    const pendientes = mias.filter((s) => s.estado === "PENDIENTE").length;
+    return [id, { horario, dias, saldo, tarjetas: R.tarjetasDelMes(dias, saldo.neto, pendientes), extraMes: mias.filter((s) => s.tipo === "HORAS_EXTRA" && s.estado === "APROBADA" && s.fecha.startsWith(mes)).reduce((t, s) => t + Number(s.horas), 0) }];
+  }));
+}
+const horarioVista = (h: R.BloqueHorario[]) => h as S<"FichaRrhh">["horario"];
+async function gentePorRrhhDb(ctx: Ctx) {
+  return (await ctx.c.query<{ id: string; nombre: string; area: Area | null; cargo: string | null; nacimiento: string | null; fecha_ingreso: string | null; contrato_duracion: string | null; presencia: string }>(
+    `SELECT u.id, u.nombre, u.area::text AS area, u.cargo, to_char(f.nacimiento, 'YYYY-MM-DD') AS nacimiento, to_char(f.fecha_ingreso, 'YYYY-MM-DD') AS fecha_ingreso, f.contrato_duracion, u.presencia
+     FROM usuario u LEFT JOIN ficha_rrhh f ON f.usuario_id = u.id WHERE u.tipo = 'EQUIPO' AND u.activo AND u.es_prueba = $1 ORDER BY u.nombre`, [!!ctx.u.esPrueba])).rows;
+}
+
+ruta("GET", "/me/ficha", async (ctx) => {
+  soloEquipo(ctx);
+  return leerFicha(ctx, ctx.u.usuarioId);
+});
+/** Ajustes de perfil (como InooWork): cada persona cambia sus datos personales y su horario; el contrato, Administración. */
+ruta("PUT", "/me/ficha", async (ctx, _p, _q, cuerpo) => {
+  soloEquipo(ctx);
+  if (ctx.esServicio || ctx.enNombreDe) throw new ErrorApi(403, "SIN_PERMISO", "Cada persona cambia su perfil");
+  const actual = await leerFicha(ctx, ctx.u.usuarioId);
+  const b = (await cuerpo()) as Record<string, unknown>;
+  const mezcla: Record<string, unknown> = { ...actual, horario: b.horario ?? actual.horario };
+  for (const k of R.CAMPOS_PERSONALES) if (b[k] !== undefined) mezcla[k] = b[k];
+  const { errores, ficha: f } = R.validarFicha(mezcla);
+  if (!f) validacion(errores);
+  await ctx.c.query(
+    `INSERT INTO ficha_rrhh (usuario_id, horario, telefono, contacto_emergencia, nacimiento, genero, info_medica) VALUES ($1, $2::jsonb, $3, $4, $5, $6, $7)
+     ON CONFLICT (usuario_id) DO UPDATE SET horario = EXCLUDED.horario, telefono = EXCLUDED.telefono, contacto_emergencia = EXCLUDED.contacto_emergencia,
+       nacimiento = EXCLUDED.nacimiento, genero = EXCLUDED.genero, info_medica = EXCLUDED.info_medica, actualizado_en = now()`,
+    [ctx.u.usuarioId, JSON.stringify(f!.horario), f!.telefono, f!.contactoEmergencia, f!.nacimiento, f!.genero, f!.infoMedica]);
+  return leerFicha(ctx, ctx.u.usuarioId);
+});
+
+ruta("GET", "/me/presencia", async (ctx) => {
+  soloEquipo(ctx);
+  const r = (await ctx.c.query<{ presencia: S<"Presencia">; desde: Date | null }>("SELECT presencia, presencia_desde AS desde FROM usuario WHERE id = $1", [ctx.u.usuarioId])).rows[0];
+  return { presencia: r?.presencia ?? "ACTIVA", desde: iso(r?.desde ?? null) };
+});
+ruta("PUT", "/me/presencia", async (ctx, _p, _q, cuerpo) => {
+  soloEquipo(ctx);
+  const p = ((await cuerpo()) as { presencia?: unknown }).presencia;
+  if (!R.PRESENCIAS.includes(p as never)) validacion([{ campo: "presencia", mensaje: "Usa ACTIVA, RECESO o AUSENTE" }]);
+  await ctx.c.query("UPDATE usuario SET presencia = $2, presencia_desde = now() WHERE id = $1", [ctx.u.usuarioId, p]);
+  return { presencia: p as S<"Presencia">, desde: new Date().toISOString() };
+});
+
+/** El inicio de InooWork: mis tarjetas del mes, horario, calendario, cumpleaños y lo que hay que avisar hoy. */
+ruta("GET", "/rrhh/resumen", async (ctx, _p, q) => {
+  soloEquipo(ctx);
+  const mes = mesDe(q);
+  const hoy = HOY_LIMA();
+  const yo = (await mesesDb(ctx, [ctx.u.usuarioId], mes)).get(ctx.u.usuarioId)!;
+  const equipo = await gentePorRrhhDb(ctx);
+  const cumple = R.proximosCumpleanos(equipo, hoy);
+  const mia = equipo.find((p) => p.id === ctx.u.usuarioId);
+  const fin = R.finContrato(mia?.fecha_ingreso ?? null, mia?.contrato_duracion ?? null);
+  const enVacaciones = (await ctx.c.query<{ nombre: string }>(
+    "SELECT DISTINCT u.nombre FROM solicitud_rrhh s JOIN usuario u ON u.id = s.usuario_id WHERE s.tipo = 'VACACIONES' AND s.estado = 'APROBADA' AND s.fecha <= $1 AND coalesce(s.fecha_fin, s.fecha) >= $1 AND u.activo ORDER BY 1", [hoy])).rows.map((r) => r.nombre);
+  const com = await comunicadosParaMi(ctx);
+  const pendientes = (await ctx.c.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM encuesta e WHERE e.activa AND (e.fecha_limite IS NULL OR e.fecha_limite >= $2) AND NOT EXISTS (SELECT 1 FROM respuesta_encuesta r WHERE r.encuesta_id = e.id AND r.usuario_id = $1)`,
+    [ctx.u.usuarioId, hoy])).rows[0].n;
+  return {
+    mes, hoy, tarjetas: yo.tarjetas, horario: horarioVista(yo.horario), dias: yo.dias, cumpleanos: cumple,
+    avisos: {
+      miCumpleanos: cumple.some((c) => c.usuarioId === ctx.u.usuarioId && c.dias === 0),
+      cumpleanosHoy: cumple.filter((c) => c.dias === 0 && c.usuarioId !== ctx.u.usuarioId).map((c) => c.nombre),
+      enVacaciones, contrato: fin ? { fin, dias: Math.round((Date.parse(`${fin}T12:00:00Z`) - Date.parse(`${hoy}T12:00:00Z`)) / 86_400_000) } : null,
+      comunicado: com[0] ?? null, encuestasPendientes: pendientes,
+    },
+  } satisfies S<"ResumenRrhh">;
+});
+
+const veGenteDe = async (ctx: Ctx) => {
+  const admin = await esNivelAdmin(ctx);
+  const areas = [...new Set([...(ctx.u.areasLideradas ?? []), ...(ctx.u.esLead && ctx.u.area ? [ctx.u.area] : [])])];
+  if (!admin && !areas.length) throw new ErrorApi(403, "SIN_PERMISO", "Esto lo ve Administración o el lead de cada área");
+  return (area: string | null) => admin || (!!area && (areas as string[]).includes(area));
+};
+
+/** Panel de Administración (la «consola» de InooWork): equipo, pendientes, tendencia del mes, contratos y cumpleaños. */
+ruta("GET", "/rrhh/panel", async (ctx, _p, q) => {
+  soloEquipo(ctx);
+  const ve = await veGenteDe(ctx);
+  const mes = mesDe(q);
+  const hoy = HOY_LIMA();
+  const gente = (await gentePorRrhhDb(ctx)).filter((p) => ve(p.area));
+  const ids = gente.map((p) => p.id);
+  const meses = await mesesDb(ctx, ids, mes);
+  const fechas = [...new Set([...meses.values()].flatMap((m) => m.dias.map((d) => d.fecha)))].filter((f) => f <= hoy).sort();
+  const dias = fechas.map((f) => {
+    const est = [...meses.values()].map((m) => m.dias.find((d) => d.fecha === f)?.estado);
+    return { fecha: f, puntuales: est.filter((e) => e === "PUNTUAL" || e === "VIRTUAL").length, tardanzas: est.filter((e) => e === "TARDE").length, ausentes: est.filter((e) => e === "FALTA").length };
+  });
+  const pendientes = (await ctx.c.query<{ n: number }>("SELECT count(*)::int AS n FROM solicitud_rrhh WHERE estado = 'PENDIENTE' AND usuario_id = ANY($1)", [ids])).rows[0].n;
+  return {
+    mes, totalColaboradores: gente.length, solicitudesPendientes: pendientes,
+    horasExtraAprobadasMes: Math.round([...meses.values()].reduce((t, m) => t + m.extraMes, 0) * 100) / 100, dias,
+    recientes: gente.filter((p) => p.fecha_ingreso).sort((a, b) => b.fecha_ingreso!.localeCompare(a.fecha_ingreso!)).slice(0, 8)
+      .map((p) => ({ usuarioId: p.id, nombre: p.nombre, area: p.area, fechaIngreso: p.fecha_ingreso! })),
+    contratos: R.contratosPorVencer(gente.map((p) => ({ id: p.id, nombre: p.nombre, fechaIngreso: p.fecha_ingreso, contratoDuracion: p.contrato_duracion })), hoy),
+    cumpleanos: R.proximosCumpleanos(gente, hoy),
+    personas: gente.map((p) => ({ usuarioId: p.id, nombre: p.nombre, area: p.area, cargo: p.cargo, presencia: p.presencia as S<"Presencia">, ...meses.get(p.id)!.tarjetas })),
+  } satisfies S<"PanelRrhh">;
+});
+
+/** Detalle de un colaborador (InooWork): tarjetas, calendario del mes, solicitudes, horario y ficha. */
+ruta("GET", "/rrhh/personas/:id", async (ctx, p, q) => {
+  soloEquipo(ctx);
+  const propio = p.id === ctx.u.usuarioId;
+  const ve = propio ? () => true : await veGenteDe(ctx);
+  const u = esUuid(p.id) ? (await ctx.c.query<{ id: string; nombre: string; cargo: string | null; area: Area | null; email: string; presencia: string }>(
+    "SELECT id, nombre, cargo, area::text AS area, email::text AS email, presencia FROM usuario WHERE id = $1 AND tipo = 'EQUIPO'", [p.id])).rows[0] : undefined;
+  if (!u || !ve(u.area)) throw new ErrorApi(404, "NO_ENCONTRADO", "No encontramos a esa persona del equipo");
+  const mes = mesDe(q);
+  const m = (await mesesDb(ctx, [u.id], mes)).get(u.id)!;
+  const yo = await yoRrhh(ctx);
+  const sols = (await ctx.c.query<FilaSolicitudRrhh>(`${SELECT_SOLICITUD_RRHH} WHERE s.usuario_id = $1 ORDER BY s.fecha DESC, s.creado_en DESC LIMIT 60`, [u.id])).rows;
+  const ficha = await leerFicha(ctx, u.id);
+  return {
+    persona: { usuarioId: u.id, nombre: u.nombre, cargo: u.cargo, area: u.area, correo: u.email, presencia: u.presencia as S<"Presencia"> },
+    mes, tarjetas: m.tarjetas, saldo: m.saldo, horario: horarioVista(m.horario), dias: m.dias, solicitudes: sols.map((s) => solicitudRrhhVista(s, yo)),
+    ficha, finContrato: R.finContrato(ficha.fechaIngreso, ficha.contratoDuracion), puedeEditar: yo.esAdmin,
+  } satisfies S<"PersonaRrhh">;
+});
+
+// Comunicados y encuestas (Comunicaciones de InooWork).
+interface FilaComunicado { id: string; titulo: string; mensaje: string; areas: Area[]; hasta: string | null; activo: boolean; creado_en: Date; autor: string | null }
+const SELECT_COMUNICADO = `SELECT c.id, c.titulo, c.mensaje, c.areas::text[] AS areas, to_char(c.hasta, 'YYYY-MM-DD') AS hasta, c.activo, c.creado_en, u.nombre AS autor
+  FROM comunicado_equipo c LEFT JOIN usuario u ON u.id = c.creado_por`;
+const comunicadoVista = (c: FilaComunicado): S<"Comunicado"> => ({ id: c.id, titulo: c.titulo, mensaje: c.mensaje, areas: c.areas, hasta: c.hasta, activo: c.activo, creadoEn: iso(c.creado_en)!, autor: c.autor });
+async function comunicadosParaMi(ctx: Ctx) {
+  return (await ctx.c.query<FilaComunicado>(`${SELECT_COMUNICADO} WHERE c.activo AND (c.hasta IS NULL OR c.hasta >= $2) AND (cardinality(c.areas) = 0 OR $1::text = ANY(c.areas::text[])) ORDER BY c.creado_en DESC`,
+    [ctx.u.area ?? "", HOY_LIMA()])).rows.map(comunicadoVista);
+}
+interface FilaEncuesta { id: string; pregunta: string; tipo: "OPCIONES" | "TEXTO"; opciones: string[]; fecha_limite: string | null; activa: boolean; creado_en: Date; mi_respuesta: string | null; respuestas: number }
+const encuestaVista = (e: FilaEncuesta): S<"Encuesta"> => ({ id: e.id, pregunta: e.pregunta, tipo: e.tipo, opciones: e.opciones, fechaLimite: e.fecha_limite, activa: e.activa, creadoEn: iso(e.creado_en)!, miRespuesta: e.mi_respuesta, respuestas: e.respuestas });
+ruta("GET", "/rrhh/comunicaciones", async (ctx) => {
+  soloEquipo(ctx);
+  const admin = await esNivelAdmin(ctx);
+  const comunicados = admin ? (await ctx.c.query<FilaComunicado>(`${SELECT_COMUNICADO} ORDER BY c.creado_en DESC LIMIT 50`)).rows.map(comunicadoVista) : await comunicadosParaMi(ctx);
+  const encuestas = (await ctx.c.query<FilaEncuesta>(
+    `SELECT e.id, e.pregunta, e.tipo, e.opciones, to_char(e.fecha_limite, 'YYYY-MM-DD') AS fecha_limite, e.activa, e.creado_en,
+       (SELECT r.respuesta FROM respuesta_encuesta r WHERE r.encuesta_id = e.id AND r.usuario_id = $1) AS mi_respuesta,
+       (SELECT count(*)::int FROM respuesta_encuesta r WHERE r.encuesta_id = e.id) AS respuestas
+     FROM encuesta e WHERE $2 OR (e.activa AND (e.fecha_limite IS NULL OR e.fecha_limite >= $3)) ORDER BY e.creado_en DESC LIMIT 50`, [ctx.u.usuarioId, admin, HOY_LIMA()])).rows;
+  return { comunicados, encuestas: encuestas.map(encuestaVista), puedeEditar: admin } satisfies S<"Comunicaciones">;
+});
+ruta("POST", "/rrhh/comunicados", async (ctx, _p, _q, cuerpo) => {
+  soloEquipo(ctx);
+  if (!(await esNivelAdmin(ctx))) throw new ErrorApi(403, "SIN_PERMISO", "Los comunicados los publica Administración");
+  const { errores, comunicado: c } = R.validarComunicado((await cuerpo()) as Record<string, unknown>, AREAS);
+  if (!c) validacion(errores);
+  const { rows } = await ctx.c.query<{ id: string }>("INSERT INTO comunicado_equipo (titulo, mensaje, areas, hasta, creado_por) VALUES ($1, $2, $3::text[]::area_equipo[], $4, $5) RETURNING id",
+    [c!.titulo, c!.mensaje, c!.areas, c!.hasta, ctx.u.usuarioId]);
+  return { __status: 201, ...comunicadoVista((await ctx.c.query<FilaComunicado>(`${SELECT_COMUNICADO} WHERE c.id = $1`, [rows[0].id])).rows[0]) };
+});
+ruta("PATCH", "/rrhh/comunicados/:id", async (ctx, p, _q, cuerpo) => {
+  soloEquipo(ctx);
+  if (!(await esNivelAdmin(ctx))) throw new ErrorApi(403, "SIN_PERMISO", "Los comunicados los publica Administración");
+  const activo = ((await cuerpo()) as { activo?: unknown }).activo;
+  if (typeof activo !== "boolean") validacion([{ campo: "activo", mensaje: "Debe ser true o false" }]);
+  const r = esUuid(p.id) ? (await ctx.c.query("UPDATE comunicado_equipo SET activo = $2 WHERE id = $1 RETURNING id", [p.id, activo])).rows[0] : undefined;
+  if (!r) throw new ErrorApi(404, "NO_ENCONTRADO", "No encontramos ese comunicado");
+  return comunicadoVista((await ctx.c.query<FilaComunicado>(`${SELECT_COMUNICADO} WHERE c.id = $1`, [p.id])).rows[0]);
+});
+ruta("POST", "/rrhh/encuestas", async (ctx, _p, _q, cuerpo) => {
+  soloEquipo(ctx);
+  if (!(await esNivelAdmin(ctx))) throw new ErrorApi(403, "SIN_PERMISO", "Las encuestas las publica Administración");
+  const { errores, encuesta: e } = R.validarEncuesta((await cuerpo()) as Record<string, unknown>);
+  if (!e) validacion(errores);
+  const { rows } = await ctx.c.query<{ id: string }>("INSERT INTO encuesta (pregunta, tipo, opciones, fecha_limite, creado_por) VALUES ($1, $2, $3, $4, $5) RETURNING id",
+    [e!.pregunta, e!.tipo, e!.opciones, e!.fechaLimite, ctx.u.usuarioId]);
+  return { __status: 201, id: rows[0].id };
+});
+ruta("PATCH", "/rrhh/encuestas/:id", async (ctx, p, _q, cuerpo) => {
+  soloEquipo(ctx);
+  if (!(await esNivelAdmin(ctx))) throw new ErrorApi(403, "SIN_PERMISO", "Las encuestas las publica Administración");
+  const activa = ((await cuerpo()) as { activa?: unknown }).activa;
+  if (typeof activa !== "boolean") validacion([{ campo: "activa", mensaje: "Debe ser true o false" }]);
+  const r = esUuid(p.id) ? (await ctx.c.query("UPDATE encuesta SET activa = $2 WHERE id = $1 RETURNING id", [p.id, activa])).rows[0] : undefined;
+  if (!r) throw new ErrorApi(404, "NO_ENCONTRADO", "No encontramos esa encuesta");
+  return null;
+});
+ruta("POST", "/rrhh/encuestas/:id/respuesta", async (ctx, p, _q, cuerpo) => {
+  soloEquipo(ctx);
+  if (ctx.esServicio || ctx.enNombreDe) throw new ErrorApi(403, "SIN_PERMISO", "Cada persona responde por sí misma");
+  const e = esUuid(p.id) ? (await ctx.c.query<{ tipo: string; opciones: string[]; activa: boolean; vencida: boolean }>(
+    "SELECT tipo, opciones, activa, (fecha_limite IS NOT NULL AND fecha_limite < $2) AS vencida FROM encuesta WHERE id = $1", [p.id, HOY_LIMA()])).rows[0] : undefined;
+  if (!e) throw new ErrorApi(404, "NO_ENCONTRADO", "No encontramos esa encuesta");
+  if (!e.activa || e.vencida) throw new ErrorApi(409, "ENCUESTA_CERRADA", "Esta encuesta ya cerró");
+  const r = ((await cuerpo()) as { respuesta?: unknown }).respuesta;
+  const texto = typeof r === "string" ? r.trim() : "";
+  if (!texto || texto.length > 2000 || (e.tipo === "OPCIONES" && !e.opciones.includes(texto))) validacion([{ campo: "respuesta", mensaje: e.tipo === "OPCIONES" ? "Elige una opción" : "Escribe tu respuesta" }]);
+  await ctx.c.query("INSERT INTO respuesta_encuesta (encuesta_id, usuario_id, respuesta) VALUES ($1, $2, $3) ON CONFLICT (encuesta_id, usuario_id) DO UPDATE SET respuesta = EXCLUDED.respuesta, creado_en = now()",
+    [p.id, ctx.u.usuarioId, texto]);
+  return null;
+});
+ruta("GET", "/rrhh/encuestas/:id/resultados", async (ctx, p) => {
+  soloEquipo(ctx);
+  if (!(await esNivelAdmin(ctx))) throw new ErrorApi(403, "SIN_PERMISO", "Los resultados los ve Administración");
+  const e = esUuid(p.id) ? (await ctx.c.query<{ pregunta: string; tipo: "OPCIONES" | "TEXTO"; opciones: string[] }>("SELECT pregunta, tipo, opciones FROM encuesta WHERE id = $1", [p.id])).rows[0] : undefined;
+  if (!e) throw new ErrorApi(404, "NO_ENCONTRADO", "No encontramos esa encuesta");
+  const rs = (await ctx.c.query<{ nombre: string; respuesta: string; creado_en: Date }>(
+    "SELECT u.nombre, r.respuesta, r.creado_en FROM respuesta_encuesta r JOIN usuario u ON u.id = r.usuario_id WHERE r.encuesta_id = $1 ORDER BY r.creado_en", [p.id])).rows;
+  return {
+    pregunta: e.pregunta, tipo: e.tipo, total: rs.length,
+    conteo: e.opciones.map((o) => ({ opcion: o, votos: rs.filter((r) => r.respuesta === o).length })),
+    respuestas: rs.map((r) => ({ nombre: r.nombre, respuesta: r.respuesta, creadoEn: iso(r.creado_en)! })),
+  } satisfies S<"ResultadosEncuesta">;
 });
 
 // «Mi cuenta» del equipo (reunión 6 nov): perfil, foto de InooWork, accesos y gasto de Jarvis del mes.

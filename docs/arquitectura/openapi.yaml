@@ -3850,6 +3850,164 @@ paths:
         '403': { $ref: '#/components/responses/SinPermiso' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
 
+  /me/ficha:
+    get:
+      tags: [RRHH]
+      operationId: miFicha
+      summary: 'Mi ficha de RRHH (Ajustes de perfil de InooWork)'
+      x-roles: [EQUIPO]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/FichaRrhh' } } } }
+    put:
+      tags: [RRHH]
+      operationId: guardarMiFicha
+      summary: 'Cada persona cambia sus datos personales y su horario semanal (presencial o virtual); el contrato lo cambia Administración'
+      x-roles: [EQUIPO]
+      requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/FichaRrhh' } } } }
+        '422': { $ref: '#/components/responses/Validacion' }
+  /me/presencia:
+    get:
+      tags: [RRHH]
+      operationId: miPresencia
+      summary: 'Mi estado del día'
+      x-roles: [EQUIPO]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [presencia, desde], properties: { presencia: { $ref: '#/components/schemas/Presencia' }, desde: { type: [string, 'null'], format: date-time } } }
+    put:
+      tags: [RRHH]
+      operationId: cambiarPresencia
+      summary: 'Estado del día: Activa, Receso o Ausente (el «Estado InooWork»)'
+      x-roles: [EQUIPO]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [presencia], properties: { presencia: { $ref: '#/components/schemas/Presencia' } } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [presencia, desde], properties: { presencia: { $ref: '#/components/schemas/Presencia' }, desde: { type: string, format: date-time } } }
+  /rrhh/resumen:
+    get:
+      tags: [RRHH]
+      operationId: resumenRrhh
+      summary: 'El inicio de InooWork: mis tarjetas del mes, horario, calendario, cumpleaños y avisos del día'
+      x-roles: [EQUIPO]
+      parameters:
+        - { name: mes, in: query, schema: { type: string } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ResumenRrhh' } } } }
+  /rrhh/panel:
+    get:
+      tags: [RRHH]
+      operationId: panelRrhh
+      summary: 'Panel de Administración (consola de InooWork); un lead ve el de su gente'
+      x-roles: [EQUIPO]
+      parameters:
+        - { name: mes, in: query, schema: { type: string } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PanelRrhh' } } } }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+  /rrhh/personas/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [RRHH]
+      operationId: personaRrhh
+      summary: 'Detalle de un colaborador: tarjetas, calendario del mes, solicitudes, horario y ficha (Administración, su lead o la persona)'
+      x-roles: [EQUIPO]
+      parameters:
+        - { name: mes, in: query, schema: { type: string } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PersonaRrhh' } } } }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+  /rrhh/comunicaciones:
+    get:
+      tags: [RRHH]
+      operationId: comunicaciones
+      summary: 'Comunicados vigentes (de mi área o para todos) y encuestas; Administración ve todo'
+      x-roles: [EQUIPO]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Comunicaciones' } } } }
+  /rrhh/comunicados:
+    post:
+      tags: [RRHH]
+      operationId: crearComunicado
+      summary: 'Administración publica un comunicado (sin áreas = para todos)'
+      x-roles: [EQUIPO]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [titulo], properties: { titulo: { type: string }, mensaje: { type: string }, hasta: { type: [string, 'null'], format: date }, areas: { type: array, items: { type: string } } } } } } }
+      responses:
+        '201': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Comunicado' } } } }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '422': { $ref: '#/components/responses/Validacion' }
+  /rrhh/comunicados/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [RRHH]
+      operationId: cambiarComunicado
+      summary: 'Ocultar o volver a mostrar un comunicado'
+      x-roles: [EQUIPO]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [activo], properties: { activo: { type: boolean } } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Comunicado' } } } }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+  /rrhh/encuestas:
+    post:
+      tags: [RRHH]
+      operationId: crearEncuesta
+      summary: 'Administración publica una encuesta de pulso (opciones o texto libre)'
+      x-roles: [EQUIPO]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [pregunta, tipo], properties: { pregunta: { type: string }, tipo: { type: string, enum: [OPCIONES, TEXTO] }, opciones: { type: array, items: { type: string } }, fechaLimite: { type: [string, 'null'], format: date } } } } } }
+      responses:
+        '201': { description: Creada, content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: string, format: uuid } } } } } }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '422': { $ref: '#/components/responses/Validacion' }
+  /rrhh/encuestas/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [RRHH]
+      operationId: cambiarEncuesta
+      summary: 'Cerrar o reabrir una encuesta'
+      x-roles: [EQUIPO]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [activa], properties: { activa: { type: boolean } } } } } }
+      responses:
+        '204': { description: Hecho }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+  /rrhh/encuestas/{id}/respuesta:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [RRHH]
+      operationId: responderEncuesta
+      summary: 'Responder (o cambiar mi respuesta) mientras esté abierta'
+      x-roles: [EQUIPO]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [respuesta], properties: { respuesta: { type: string } } } } } }
+      responses:
+        '204': { description: Hecho }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '422': { $ref: '#/components/responses/Validacion' }
+  /rrhh/encuestas/{id}/resultados:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [RRHH]
+      operationId: resultadosEncuesta
+      summary: 'Resultados (Administración)'
+      x-roles: [EQUIPO]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ResultadosEncuesta' } } } }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+
   /panel/personas/{usuarioId}/enlace-acceso:
     parameters:
       - { name: usuarioId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -9938,6 +10096,11 @@ components:
         justificacionTipo: { type: [string, 'null'] }
         manual: { type: boolean }
         conFoto: { type: boolean }
+        ubicacion:
+          type: [object, 'null']
+          description: 'Solo en la asistencia del equipo (Administración y leads)'
+          properties: { lat: { type: number }, lng: { type: number } }
+        minutosTarde: { type: integer, description: 'Solo en la asistencia del equipo' }
     MiAsistencia:
       type: object
       required: [hoy, abierta, toleranciaMinutos, horario, datos]
@@ -9966,11 +10129,12 @@ components:
           type: array
           items:
             type: object
-            required: [usuarioId, nombre, area, jornadas, ausencia]
+            required: [usuarioId, nombre, area, laborable, jornadas, ausencia]
             properties:
               usuarioId: { type: string, format: uuid }
               nombre: { type: string }
               area: { type: [string, 'null'] }
+              laborable: { type: boolean, description: 'Le tocaba trabajar (su horario, sin feriado): si no marcó, es falta' }
               jornadas: { type: array, items: { $ref: '#/components/schemas/Asistencia' } }
               ausencia: { oneOf: [{ $ref: '#/components/schemas/TipoSolicitudRrhh' }, { type: 'null' }], description: 'Vacaciones, descanso médico, remoto o permiso aprobado ese día' }
     FichaRrhh:
@@ -9988,7 +10152,7 @@ components:
               dia: { type: string, enum: [Lunes, Martes, Miércoles, Jueves, Viernes, Sábado, Domingo] }
               inicio: { type: string, description: HH:MM }
               fin: { type: string, description: HH:MM }
-              tipo: { type: string, enum: [presencial, remoto] }
+              tipo: { type: string, enum: [presencial, virtual], description: 'Como en InooWork: presencial o virtual' }
         fechaIngreso: { type: [string, 'null'], format: date }
         contratoTipo: { type: [string, 'null'] }
         contratoDuracion: { type: [string, 'null'] }
@@ -10023,6 +10187,140 @@ components:
       properties:
         datos: { type: array, items: { $ref: '#/components/schemas/VideoBienvenida' } }
         puedeEditar: { type: boolean }
+    Presencia: { type: string, enum: [ACTIVA, RECESO, AUSENTE] }
+    TarjetasMes:
+      type: object
+      required: [puntualidad, tardanzas, horasExtraDisponibles, justificacionesPendientes, diasLaborados, faltas]
+      properties:
+        puntualidad: { type: integer, description: 'Porcentaje de días a tiempo' }
+        tardanzas: { type: integer }
+        horasExtraDisponibles: { type: number, description: 'Saldo; negativo = horas que debe' }
+        justificacionesPendientes: { type: integer }
+        diasLaborados: { type: integer }
+        faltas: { type: integer }
+    DiaMes:
+      type: object
+      required: [fecha, estado, entrada, salida]
+      properties:
+        fecha: { type: string, format: date }
+        estado: { type: [string, 'null'], enum: [PUNTUAL, TARDE, VIRTUAL, VACACIONES, JUSTIFICADO, FERIADO, FALTA, LIBRE, null] }
+        entrada: { type: [string, 'null'], format: date-time }
+        salida: { type: [string, 'null'], format: date-time }
+    Cumpleanos:
+      type: object
+      required: [usuarioId, nombre, fecha, dias]
+      properties:
+        usuarioId: { type: string, format: uuid }
+        nombre: { type: string }
+        fecha: { type: string, format: date }
+        dias: { type: integer }
+    ResumenRrhh:
+      type: object
+      required: [mes, hoy, tarjetas, horario, dias, cumpleanos, avisos]
+      properties:
+        mes: { type: string }
+        hoy: { type: string, format: date }
+        tarjetas: { $ref: '#/components/schemas/TarjetasMes' }
+        horario: { $ref: '#/components/schemas/FichaRrhh/properties/horario' }
+        dias: { type: array, items: { $ref: '#/components/schemas/DiaMes' } }
+        cumpleanos: { type: array, items: { $ref: '#/components/schemas/Cumpleanos' } }
+        avisos:
+          type: object
+          required: [miCumpleanos, cumpleanosHoy, enVacaciones, contrato, comunicado, encuestasPendientes]
+          properties:
+            miCumpleanos: { type: boolean }
+            cumpleanosHoy: { type: array, items: { type: string } }
+            enVacaciones: { type: array, items: { type: string } }
+            contrato:
+              type: [object, 'null']
+              required: [fin, dias]
+              properties: { fin: { type: string, format: date }, dias: { type: integer } }
+            comunicado: { oneOf: [{ $ref: '#/components/schemas/Comunicado' }, { type: 'null' }] }
+            encuestasPendientes: { type: integer }
+    PanelRrhh:
+      type: object
+      required: [mes, totalColaboradores, solicitudesPendientes, horasExtraAprobadasMes, dias, recientes, contratos, cumpleanos, personas]
+      properties:
+        mes: { type: string }
+        totalColaboradores: { type: integer }
+        solicitudesPendientes: { type: integer }
+        horasExtraAprobadasMes: { type: number }
+        dias:
+          type: array
+          items: { type: object, required: [fecha, puntuales, tardanzas, ausentes], properties: { fecha: { type: string, format: date }, puntuales: { type: integer }, tardanzas: { type: integer }, ausentes: { type: integer } } }
+        recientes:
+          type: array
+          items: { type: object, required: [usuarioId, nombre, area, fechaIngreso], properties: { usuarioId: { type: string, format: uuid }, nombre: { type: string }, area: { type: [string, 'null'] }, fechaIngreso: { type: string, format: date } } }
+        contratos:
+          type: array
+          items: { type: object, required: [usuarioId, nombre, fin, dias], properties: { usuarioId: { type: string, format: uuid }, nombre: { type: string }, fin: { type: string, format: date }, dias: { type: integer } } }
+        cumpleanos: { type: array, items: { $ref: '#/components/schemas/Cumpleanos' } }
+        personas:
+          type: array
+          items:
+            allOf:
+              - { $ref: '#/components/schemas/TarjetasMes' }
+              - type: object
+                required: [usuarioId, nombre, area, cargo, presencia]
+                properties: { usuarioId: { type: string, format: uuid }, nombre: { type: string }, area: { type: [string, 'null'] }, cargo: { type: [string, 'null'] }, presencia: { $ref: '#/components/schemas/Presencia' } }
+    PersonaRrhh:
+      type: object
+      required: [persona, mes, tarjetas, saldo, horario, dias, solicitudes, ficha, finContrato, puedeEditar]
+      properties:
+        persona:
+          type: object
+          required: [usuarioId, nombre, cargo, area, correo, presencia]
+          properties: { usuarioId: { type: string, format: uuid }, nombre: { type: string }, cargo: { type: [string, 'null'] }, area: { type: [string, 'null'] }, correo: { type: string }, presencia: { $ref: '#/components/schemas/Presencia' } }
+        mes: { type: string }
+        tarjetas: { $ref: '#/components/schemas/TarjetasMes' }
+        saldo: { $ref: '#/components/schemas/SaldoHoras' }
+        horario: { $ref: '#/components/schemas/FichaRrhh/properties/horario' }
+        dias: { type: array, items: { $ref: '#/components/schemas/DiaMes' } }
+        solicitudes: { type: array, items: { $ref: '#/components/schemas/SolicitudRrhh' } }
+        ficha: { $ref: '#/components/schemas/FichaRrhh' }
+        finContrato: { type: [string, 'null'], format: date }
+        puedeEditar: { type: boolean }
+    Comunicado:
+      type: object
+      required: [id, titulo, mensaje, areas, hasta, activo, creadoEn, autor]
+      properties:
+        id: { type: string, format: uuid }
+        titulo: { type: string }
+        mensaje: { type: string }
+        areas: { type: array, items: { type: string } }
+        hasta: { type: [string, 'null'], format: date }
+        activo: { type: boolean }
+        creadoEn: { type: string, format: date-time }
+        autor: { type: [string, 'null'] }
+    Encuesta:
+      type: object
+      required: [id, pregunta, tipo, opciones, fechaLimite, activa, creadoEn, miRespuesta, respuestas]
+      properties:
+        id: { type: string, format: uuid }
+        pregunta: { type: string }
+        tipo: { type: string, enum: [OPCIONES, TEXTO] }
+        opciones: { type: array, items: { type: string } }
+        fechaLimite: { type: [string, 'null'], format: date }
+        activa: { type: boolean }
+        creadoEn: { type: string, format: date-time }
+        miRespuesta: { type: [string, 'null'] }
+        respuestas: { type: integer }
+    Comunicaciones:
+      type: object
+      required: [comunicados, encuestas, puedeEditar]
+      properties:
+        comunicados: { type: array, items: { $ref: '#/components/schemas/Comunicado' } }
+        encuestas: { type: array, items: { $ref: '#/components/schemas/Encuesta' } }
+        puedeEditar: { type: boolean }
+    ResultadosEncuesta:
+      type: object
+      required: [pregunta, tipo, total, conteo, respuestas]
+      properties:
+        pregunta: { type: string }
+        tipo: { type: string, enum: [OPCIONES, TEXTO] }
+        total: { type: integer }
+        conteo: { type: array, items: { type: object, required: [opcion, votos], properties: { opcion: { type: string }, votos: { type: integer } } } }
+        respuestas: { type: array, items: { type: object, required: [nombre, respuesta, creadoEn], properties: { nombre: { type: string }, respuesta: { type: string }, creadoEn: { type: string, format: date-time } } } }
     MiCuentaEquipo:
       type: object
       required: [perfil, accesos, proyectosACargo, jarvis, claveEnPortal, cambiarClaveUrl, sesionesCerradasEn]

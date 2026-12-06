@@ -106,6 +106,47 @@ export function pruebasRrhh(nombre: string, manejar: Manejador, reiniciar: () =>
       assert.deepEqual((await llamar("GET", "/rrhh/bienvenida", DIEGO)).json.datos.map((v: any) => v.titulo), ["Tutorial de Kommo"], "el desactivado ya no sale");
     });
 
+    test("como InooWork: cada persona edita su perfil y su horario (virtual); resumen del mes, panel y detalle", async () => {
+      await reiniciar();
+      const h = [{ dia: "Lunes", inicio: "09:00", fin: "13:00", tipo: "virtual" }, { dia: "Martes", inicio: "09:00", fin: "18:00", tipo: "presencial" }];
+      const f = (await llamar("PUT", "/me/ficha", DIEGO, { horario: h, telefono: "999 000 111", nacimiento: "2002-06-04", contratoDuracion: "99 Años" })).json;
+      assert.deepEqual([f.horario[0].tipo, f.telefono, f.nacimiento, f.contratoDuracion], ["virtual", "999 000 111", "2002-06-04", null], "el contrato no lo cambia la persona");
+      const r = (await llamar("GET", "/rrhh/resumen?mes=2026-12", DIEGO)).json;
+      assert.equal(r.dias.length, 31);
+      assert.deepEqual(Object.keys(r.tarjetas).sort(), ["diasLaborados", "faltas", "horasExtraDisponibles", "justificacionesPendientes", "puntualidad", "tardanzas"]);
+      assert.equal(r.dias.find((d: any) => d.fecha === "2026-12-06").estado, "LIBRE", "domingo sin horario");
+      assert.ok(r.cumpleanos.some((c: any) => c.usuarioId === DIEGO_ID));
+      assert.equal((await llamar("GET", "/rrhh/panel", CAMILA)).status, 403);
+      const panel = (await llamar("GET", "/rrhh/panel?mes=2026-12", ADMIN)).json;
+      assert.ok(panel.totalColaboradores >= 4 && panel.personas.some((x: any) => x.usuarioId === DIEGO_ID));
+      const det = (await llamar("GET", `/rrhh/personas/${DIEGO_ID}?mes=2026-12`, ADMIN)).json;
+      assert.deepEqual([det.persona.nombre, det.ficha.telefono, det.puedeEditar], ["Diego Castro", "999 000 111", true]);
+      assert.equal((await llamar("GET", `/rrhh/personas/${ADMIN_ID}`, CAMILA)).status, 403, "sin área a cargo no ve a otros");
+      assert.equal((await llamar("PUT", "/me/presencia", DIEGO, { presencia: "RECESO" })).json.presencia, "RECESO");
+      assert.equal((await llamar("PUT", "/me/presencia", DIEGO, { presencia: "DURMIENDO" })).status, 422);
+    });
+
+    test("comunicados por área y encuestas: responder, cambiar la respuesta y ver resultados", async () => {
+      await reiniciar();
+      assert.equal((await llamar("POST", "/rrhh/comunicados", DIEGO, { titulo: "x" })).status, 403);
+      await llamar("POST", "/rrhh/comunicados", ADMIN, { titulo: "Reunión general el lunes", mensaje: "A las 10" });
+      await llamar("POST", "/rrhh/comunicados", ADMIN, { titulo: "Solo Diseño", areas: ["DISENO"] });
+      const e = (await llamar("POST", "/rrhh/encuestas", ADMIN, { pregunta: "¿Cómo te sientes esta semana?", tipo: "OPCIONES", opciones: ["Bien", "Regular", "Mal"] })).json;
+      assert.equal((await llamar("POST", "/rrhh/encuestas", ADMIN, { pregunta: "¿Algo?", tipo: "OPCIONES", opciones: ["Solo una"] })).status, 422);
+      const c = (await llamar("GET", "/rrhh/comunicaciones", DIEGO)).json;
+      assert.deepEqual(c.comunicados.map((x: any) => x.titulo), ["Reunión general el lunes"], "Diego (CRM) no ve el de Diseño");
+      assert.equal(c.encuestas[0].miRespuesta, null);
+      assert.equal((await llamar("GET", "/rrhh/resumen", DIEGO)).json.avisos.encuestasPendientes, 1);
+      assert.equal((await llamar("POST", `/rrhh/encuestas/${e.id}/respuesta`, DIEGO, { respuesta: "Fatal" })).status, 422);
+      await llamar("POST", `/rrhh/encuestas/${e.id}/respuesta`, DIEGO, { respuesta: "Regular" });
+      await llamar("POST", `/rrhh/encuestas/${e.id}/respuesta`, DIEGO, { respuesta: "Bien" });
+      const res = (await llamar("GET", `/rrhh/encuestas/${e.id}/resultados`, ADMIN)).json;
+      assert.deepEqual([res.total, res.conteo.find((x: any) => x.opcion === "Bien").votos], [1, 1], "cambiar la respuesta no suma otra");
+      assert.equal((await llamar("GET", `/rrhh/encuestas/${e.id}/resultados`, DIEGO)).status, 403);
+      await llamar("PATCH", `/rrhh/encuestas/${e.id}`, ADMIN, { activa: false });
+      assert.equal((await llamar("POST", `/rrhh/encuestas/${e.id}/respuesta`, DIEGO, { respuesta: "Mal" })).status, 409, "cerrada");
+    });
+
     test("marcar entrada con foto y salida; no dos entradas abiertas", async () => {
       await reiniciar();
       assert.equal((await llamar("POST", "/rrhh/asistencia/entrada", DIEGO, {})).status, 422, "sin foto no");

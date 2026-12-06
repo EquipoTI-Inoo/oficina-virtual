@@ -160,7 +160,7 @@ export function validarHorario(x: unknown): { errores: Error_[]; horario: Bloque
   for (const b of x as Record<string, unknown>[]) {
     const ok = b && (DIAS_SEMANA as readonly unknown[]).includes(b.dia) && typeof b.inicio === "string" && HORA_RE.test(b.inicio) && typeof b.fin === "string" && HORA_RE.test(b.fin) && b.fin > b.inicio;
     if (!ok) return { errores: [{ campo: "horario", mensaje: "Cada bloque necesita día, hora de entrada y una hora de salida posterior" }], horario: [] };
-    horario.push({ dia: b.dia as string, inicio: b.inicio as string, fin: b.fin as string, tipo: b.tipo === "remoto" ? "remoto" : "presencial" });
+    horario.push({ dia: b.dia as string, inicio: b.inicio as string, fin: b.fin as string, tipo: b.tipo === "virtual" || b.tipo === "remoto" ? "virtual" : "presencial" });
   }
   return { errores: [], horario };
 }
@@ -249,4 +249,131 @@ export function validarVideo(b: Record<string, unknown>, areasValidas: readonly 
   const areas = Array.isArray(b.areas) ? [...new Set(b.areas)] : [];
   if (!areas.every((a) => areasValidas.includes(a as string))) e.push({ campo: "areas", mensaje: "Elige áreas de la lista" });
   return { errores: e, video: e.length ? null : { titulo, descripcion, url: b.url as string, areas: areas as string[] } };
+}
+
+// ───────────────────────────── como en InooWork (5 dic): perfil propio, resumen del mes, cumpleaños, contratos
+
+/** Lo que cada persona cambia de su propia ficha (Ajustes de perfil de InooWork). El contrato lo cambia Administración. */
+export const CAMPOS_PERSONALES = ["telefono", "contactoEmergencia", "nacimiento", "genero", "infoMedica"] as const;
+
+/** Fin del contrato: fecha de ingreso + «1 Año», «6 Meses», «3 meses»… Indefinido o sin datos: null. */
+export function finContrato(fechaIngreso: string | null, duracion: string | null): string | null {
+  if (!fechaIngreso || !FECHA_RE.test(fechaIngreso) || !duracion) return null;
+  const m = /(\d+)\s*(a[ñn]o|mes|semana|d[ií]a)/i.exec(duracion);
+  if (!m) return null;
+  const n = Number(m[1]);
+  const d = new Date(`${fechaIngreso}T12:00:00Z`);
+  const u = m[2].toLowerCase();
+  if (u.startsWith("a")) d.setUTCFullYear(d.getUTCFullYear() + n);
+  else if (u.startsWith("m")) d.setUTCMonth(d.getUTCMonth() + n);
+  else if (u.startsWith("s")) d.setUTCDate(d.getUTCDate() + 7 * n);
+  else d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+const diasEntre = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86_400_000);
+
+/** Próximos cumpleaños (el de hoy primero), con los días que faltan. */
+export function proximosCumpleanos(personas: { id: string; nombre: string; nacimiento: string | null }[], hoy: string, cuantos = 15) {
+  const anio = Number(hoy.slice(0, 4));
+  return personas.filter((p) => p.nacimiento && FECHA_RE.test(p.nacimiento)).map((p) => {
+    const md = p.nacimiento!.slice(5);
+    let fecha = `${anio}-${md}`;
+    if (md === "02-29" && new Date(`${anio}-02-29T12:00:00Z`).getUTCMonth() !== 1) fecha = `${anio}-03-01`;
+    if (fecha < hoy) fecha = `${anio + 1}-${md}`;
+    return { usuarioId: p.id, nombre: p.nombre, fecha, dias: diasEntre(hoy, fecha) };
+  }).sort((a, b) => a.dias - b.dias || a.nombre.localeCompare(b.nombre, "es")).slice(0, cuantos);
+}
+
+/** Contratos que vencen en los próximos `dias` días (o ya vencidos hace poco), como «Próximos vencimientos» de InooWork. */
+export function contratosPorVencer(personas: { id: string; nombre: string; fechaIngreso: string | null; contratoDuracion: string | null }[], hoy: string, dias = 30) {
+  return personas.map((p) => ({ usuarioId: p.id, nombre: p.nombre, fin: finContrato(p.fechaIngreso, p.contratoDuracion) }))
+    .filter((x): x is { usuarioId: string; nombre: string; fin: string } => !!x.fin)
+    .map((x) => ({ ...x, dias: diasEntre(hoy, x.fin) }))
+    .filter((x) => x.dias <= dias && x.dias >= -15)
+    .sort((a, b) => a.dias - b.dias);
+}
+
+export type EstadoDia = "PUNTUAL" | "TARDE" | "VIRTUAL" | "VACACIONES" | "JUSTIFICADO" | "FERIADO" | "FALTA" | "LIBRE";
+export interface DiaMes { fecha: string; estado: EstadoDia | null; entrada: string | null; salida: string | null }
+
+/**
+ * El mes de una persona, como el calendario de InooWork: cada día con su marca. Un día hábil de su horario que ya pasó,
+ * sin marca, sin vacaciones, sin permiso ni feriado, es FALTA. Los días sin bloque en su horario son LIBRE.
+ */
+export function mesDePersona(mes: string, hoy: string, horario: BloqueHorario[] | null | undefined,
+  jornadas: { fecha: string; entrada: string | null; salida: string | null; estado: EstadoAsistencia; justificada: boolean }[],
+  aprobadas: { tipo: TipoSolicitud; fecha: string; fechaFin: string | null }[], feriados: string[], ingreso: string | null = null): DiaMes[] {
+  const [a, m] = mes.split("-").map(Number);
+  const ultimo = new Date(Date.UTC(a, m, 0)).getUTCDate();
+  const conHorario = (horario ?? []).length > 0;
+  const dias: DiaMes[] = [];
+  for (let d = 1; d <= ultimo; d++) {
+    const fecha = `${mes}-${String(d).padStart(2, "0")}`;
+    const nombreDia = DIAS[new Date(`${fecha}T12:00:00Z`).getUTCDay()];
+    const bloques = (horario ?? []).filter((b) => b.dia === nombreDia);
+    const habil = conHorario ? bloques.length > 0 : !["Sábado", "Domingo"].includes(nombreDia);
+    const js = jornadas.filter((j) => j.fecha === fecha);
+    const entrada = js.map((j) => j.entrada).filter(Boolean).sort()[0] ?? null;
+    const salida = js.map((j) => j.salida).filter(Boolean).sort().at(-1) ?? null;
+    const sol = aprobadas.find((s) => s.fecha <= fecha && (s.fechaFin ?? s.fecha) >= fecha && s.tipo !== "HORAS_EXTRA" && s.tipo !== "TARDANZA");
+    let estado: EstadoDia | null = null;
+    if (sol?.tipo === "VACACIONES") estado = "VACACIONES";
+    else if (js.some((j) => j.entrada)) {
+      const virtual = bloques.length > 0 && bloques.every((b) => b.tipo === "virtual");
+      estado = js.some((j) => j.estado === "TARDE" && !j.justificada) ? "TARDE" : virtual ? "VIRTUAL" : "PUNTUAL";
+    } else if (js.length || sol) estado = "JUSTIFICADO";
+    else if (feriados.includes(fecha)) estado = "FERIADO";
+    else if (!habil) estado = "LIBRE";
+    else if (fecha < hoy && !(ingreso && fecha < ingreso)) estado = "FALTA"; // antes de su ingreso no es falta
+    dias.push({ fecha, estado, entrada, salida });
+  }
+  return dias;
+}
+
+/** Las cinco tarjetas de InooWork para un mes. Puntualidad = días a tiempo / días marcados. */
+export function tarjetasDelMes(dias: DiaMes[], saldo: number, pendientes: number) {
+  const marcados = dias.filter((d) => d.estado === "PUNTUAL" || d.estado === "TARDE" || d.estado === "VIRTUAL").length;
+  const tarde = dias.filter((d) => d.estado === "TARDE").length;
+  return { puntualidad: marcados ? Math.round(((marcados - tarde) / marcados) * 100) : 100, tardanzas: tarde, horasExtraDisponibles: saldo, justificacionesPendientes: pendientes, diasLaborados: marcados, faltas: dias.filter((d) => d.estado === "FALTA").length };
+}
+
+/** Minutos tarde de una entrada (0 si llegó a tiempo), contra la hora de entrada de su horario (sin tolerancia). */
+export function minutosTarde(entrada: string, horario: BloqueHorario[] | null | undefined) {
+  const l = enLima(entrada);
+  return Math.max(0, l.minutos - horarioDelDia(horario, l.dia).inicio);
+}
+
+// ───────────────────────────── comunicados y encuestas (Comunicaciones de InooWork)
+
+export function validarComunicado(b: Record<string, unknown>, areasValidas: readonly string[]) {
+  const e: Error_[] = [];
+  const titulo = typeof b.titulo === "string" ? b.titulo.trim() : "";
+  if (!titulo || titulo.length > 200) e.push({ campo: "titulo", mensaje: "Ponle un título (hasta 200 caracteres)" });
+  const mensaje = typeof b.mensaje === "string" ? b.mensaje.trim() : "";
+  if (mensaje.length > 4000) e.push({ campo: "mensaje", mensaje: "Hasta 4000 caracteres" });
+  const hasta = b.hasta === undefined || b.hasta === null || b.hasta === "" ? null : b.hasta;
+  if (hasta !== null && !esFecha(hasta)) e.push({ campo: "hasta", mensaje: "Fecha no válida" });
+  const areas = Array.isArray(b.areas) ? [...new Set(b.areas)] : [];
+  if (!areas.every((a) => areasValidas.includes(a as string))) e.push({ campo: "areas", mensaje: "Elige áreas de la lista" });
+  return { errores: e, comunicado: e.length ? null : { titulo, mensaje, hasta: hasta as string | null, areas: areas as string[] } };
+}
+export function validarEncuesta(b: Record<string, unknown>) {
+  const e: Error_[] = [];
+  const pregunta = typeof b.pregunta === "string" ? b.pregunta.trim() : "";
+  if (pregunta.length < 3 || pregunta.length > 500) e.push({ campo: "pregunta", mensaje: "Escribe la pregunta (3 a 500 caracteres)" });
+  const tipo = b.tipo === "TEXTO" ? "TEXTO" : b.tipo === "OPCIONES" ? "OPCIONES" : null;
+  if (!tipo) e.push({ campo: "tipo", mensaje: "Elige opciones o texto libre" });
+  const opciones = Array.isArray(b.opciones) ? [...new Set(b.opciones.filter((x) => typeof x === "string" && x.trim()).map((x) => (x as string).trim().slice(0, 200)))] : [];
+  if (tipo === "OPCIONES" && (opciones.length < 2 || opciones.length > 10)) e.push({ campo: "opciones", mensaje: "Entre 2 y 10 opciones" });
+  const fechaLimite = b.fechaLimite === undefined || b.fechaLimite === null || b.fechaLimite === "" ? null : b.fechaLimite;
+  if (fechaLimite !== null && !esFecha(fechaLimite)) e.push({ campo: "fechaLimite", mensaje: "Fecha no válida" });
+  return { errores: e, encuesta: e.length ? null : { pregunta, tipo: tipo!, opciones: tipo === "OPCIONES" ? opciones : [], fechaLimite: fechaLimite as string | null } };
+}
+export const PRESENCIAS = ["ACTIVA", "RECESO", "AUSENTE"] as const;
+
+/** ¿Le toca trabajar ese día? Por su horario (sin horario, de lunes a viernes) y sin feriado. */
+export function diaLaborable(fecha: string, horario: BloqueHorario[] | null | undefined, feriados: string[]) {
+  if (feriados.includes(fecha)) return false;
+  const dia = DIAS[new Date(`${fecha}T12:00:00Z`).getUTCDay()];
+  return (horario ?? []).length ? (horario ?? []).some((b) => b.dia === dia) : !["Sábado", "Domingo"].includes(dia);
 }
