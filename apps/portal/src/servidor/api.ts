@@ -51,7 +51,7 @@ import { enviadorSmtp } from "./correo-smtp";
 import * as R from "../dominio/rrhh";
 import { esBcrypt, hashClave, hashToken, nuevoToken as nuevoTokenEnlace, verificarClave } from "./claves";
 import { DIAS_ENLACE_ACCESO, errorClaveNueva, HORAS_ENLACE_RESTABLECER, rutaCrearClave } from "../dominio/claves";
-import { fotoDeEmpleado, inooworkConectado, leerEmpleados, sincronizarPersona } from "./inoowork";
+import { inooworkConectado, leerEmpleados, sincronizarPersona } from "./inoowork";
 import { descifrarConLlaveCruda, validarAccesoBoveda, validarBovedaGuardada } from "../dominio/boveda-cripto";
 import { slugDe as slugSkill, textoMisHerramientas, validarSkillPropia, validarTokenConector, type ArchivoTexto, type AuthConector } from "../dominio/herramientas-persona";
 import { ErrorMcp, listarHerramientasMcp, usarHerramientaMcp, type DestinoMcp, type HerramientaMcp } from "./mcp-cliente";
@@ -3383,6 +3383,16 @@ ruta("PUT", "/me/ficha", async (ctx, _p, _q, cuerpo) => {
   return leerFicha(ctx, ctx.u.usuarioId);
 });
 
+/** Vacaciones aprobadas que están en curso o empiezan en los próximos `dias` días (7 dic, Ernesto: «avisos de vacaciones»). */
+async function vacacionesProximasDb(ctx: Ctx, hoy: string, dias: number): Promise<(S<"Vacaciones"> & { area: string | null })[]> {
+  const { rows } = await ctx.c.query<{ usuario_id: string; nombre: string; area: string | null; desde: string; hasta: string }>(
+    `SELECT s.usuario_id, u.nombre, u.area::text AS area, to_char(s.fecha, 'YYYY-MM-DD') AS desde, to_char(coalesce(s.fecha_fin, s.fecha), 'YYYY-MM-DD') AS hasta
+       FROM solicitud_rrhh s JOIN usuario u ON u.id = s.usuario_id
+      WHERE s.tipo = 'VACACIONES' AND s.estado = 'APROBADA' AND u.activo AND coalesce(s.fecha_fin, s.fecha) >= $1 AND s.fecha <= $1::date + $2::int
+      ORDER BY s.fecha, u.nombre`, [hoy, dias]);
+  return rows.map((r) => ({ usuarioId: r.usuario_id, nombre: r.nombre, area: r.area, desde: r.desde, hasta: r.hasta, dias: Math.round((Date.parse(`${r.desde}T12:00:00Z`) - Date.parse(`${hoy}T12:00:00Z`)) / 86_400_000) }));
+}
+
 /** El inicio de InooWork: mis tarjetas del mes, horario, calendario, cumpleaños y lo que hay que avisar hoy. */
 ruta("GET", "/rrhh/resumen", async (ctx, _p, q) => {
   soloEquipo(ctx);
@@ -3393,14 +3403,14 @@ ruta("GET", "/rrhh/resumen", async (ctx, _p, q) => {
   const cumple = R.proximosCumpleanos(equipo, hoy);
   const mia = equipo.find((p) => p.id === ctx.u.usuarioId);
   const fin = R.finContrato(mia?.fecha_ingreso ?? null, mia?.contrato_duracion ?? null);
-  const enVacaciones = (await ctx.c.query<{ nombre: string }>(
-    "SELECT DISTINCT u.nombre FROM solicitud_rrhh s JOIN usuario u ON u.id = s.usuario_id WHERE s.tipo = 'VACACIONES' AND s.estado = 'APROBADA' AND s.fecha <= $1 AND coalesce(s.fecha_fin, s.fecha) >= $1 AND u.activo ORDER BY 1", [hoy])).rows.map((r) => r.nombre);
+  const vacaciones = (await vacacionesProximasDb(ctx, hoy, 30)).map(({ area: _a, ...v }) => v);
+  const enVacaciones = [...new Set(vacaciones.filter((v) => v.dias <= 0).map((v) => v.nombre))].sort();
   const com = await comunicadosParaMi(ctx);
   const pendientes = (await ctx.c.query<{ n: number }>(
     `SELECT count(*)::int AS n FROM encuesta e WHERE e.activa AND (e.fecha_limite IS NULL OR e.fecha_limite >= $2) AND NOT EXISTS (SELECT 1 FROM respuesta_encuesta r WHERE r.encuesta_id = e.id AND r.usuario_id = $1)`,
     [ctx.u.usuarioId, hoy])).rows[0].n;
   return {
-    mes, hoy, tarjetas: yo.tarjetas, horario: horarioVista(yo.horario), dias: yo.dias, cumpleanos: cumple,
+    mes, hoy, tarjetas: yo.tarjetas, horario: horarioVista(yo.horario), dias: yo.dias, cumpleanos: cumple, vacaciones,
     avisos: {
       miCumpleanos: cumple.some((c) => c.usuarioId === ctx.u.usuarioId && c.dias === 0),
       cumpleanosHoy: cumple.filter((c) => c.dias === 0 && c.usuarioId !== ctx.u.usuarioId).map((c) => c.nombre),
@@ -3439,9 +3449,54 @@ ruta("GET", "/rrhh/panel", async (ctx, _p, q) => {
       .map((p) => ({ usuarioId: p.id, nombre: p.nombre, area: p.area, fechaIngreso: p.fecha_ingreso! })),
     contratos: R.contratosPorVencer(gente.map((p) => ({ id: p.id, nombre: p.nombre, fechaIngreso: p.fecha_ingreso, contratoDuracion: p.contrato_duracion })), hoy),
     cumpleanos: R.proximosCumpleanos(gente, hoy),
+    vacaciones: (await vacacionesProximasDb(ctx, hoy, 60)).filter((v) => ve(v.area)).map(({ area: _a, ...v }) => v),
     personas: gente.map((p) => ({ usuarioId: p.id, nombre: p.nombre, area: p.area, cargo: p.cargo, ...meses.get(p.id)!.tarjetas })),
   } satisfies S<"PanelRrhh">;
 });
+
+// Fotos del equipo (7 dic, Ernesto: «que se usen de la misma forma que en InooWork»). Chicas, en la base.
+const FOTO_PERFIL = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/;
+ruta("GET", "/personas/fotos", async (ctx) => {
+  soloEquipo(ctx);
+  const { rows } = await ctx.c.query<{ usuario_id: string; v: string }>(
+    "SELECT f.usuario_id, (extract(epoch FROM f.actualizada_en) * 1000)::bigint::text AS v FROM foto_usuario f JOIN usuario u ON u.id = f.usuario_id WHERE u.tipo = 'EQUIPO'");
+  return { datos: rows.map((r) => ({ usuarioId: r.usuario_id, version: r.v })) };
+});
+ruta("GET", "/personas/:id/foto", async (ctx, p) => {
+  soloEquipo(ctx);
+  const f = esUuid(p.id) ? (await ctx.c.query<{ contenido: Buffer; tipo: string }>("SELECT contenido, tipo FROM foto_usuario WHERE usuario_id = $1", [p.id])).rows[0] : undefined;
+  if (!f) throw new ErrorApi(404, "NO_ENCONTRADO", "Esa persona no tiene foto");
+  return new Response(new Uint8Array(f.contenido), { headers: { "content-type": f.tipo, "cache-control": "private, max-age=86400", "x-content-type-options": "nosniff" } });
+});
+async function puedeCambiarFoto(ctx: Ctx, id: string) {
+  soloEquipo(ctx);
+  if (ctx.esServicio) throw new ErrorApi(403, "SIN_PERMISO", "La foto la cambia la persona o Administración");
+  const u = esUuid(id) ? (await ctx.c.query("SELECT 1 FROM usuario WHERE id = $1 AND tipo = 'EQUIPO'", [id])).rows[0] : undefined;
+  if (!u) throw new ErrorApi(404, "NO_ENCONTRADO", "No encontramos a esa persona del equipo");
+  if (id !== ctx.u.usuarioId && !(await esNivelAdmin(ctx))) throw new ErrorApi(403, "SIN_PERMISO", "Solo puedes cambiar tu foto");
+}
+ruta("PUT", "/personas/:id/foto", async (ctx, p, _q, cuerpo) => {
+  await puedeCambiarFoto(ctx, p.id);
+  const b = (await cuerpo()) as { foto?: unknown };
+  const m = typeof b.foto === "string" ? FOTO_PERFIL.exec(b.foto) : null;
+  if (!m) validacion([{ campo: "foto", mensaje: "Elige una imagen JPG, PNG o WebP" }]);
+  const bytes = Buffer.from(m![2], "base64");
+  if (!bytes.length || bytes.length > 300_000) validacion([{ campo: "foto", mensaje: "La foto pesa demasiado (hasta 300 KB)" }]);
+  const { rows } = await ctx.c.query<{ v: string }>(
+    `INSERT INTO foto_usuario (usuario_id, contenido, tipo) VALUES ($1, $2, $3)
+     ON CONFLICT (usuario_id) DO UPDATE SET contenido = EXCLUDED.contenido, tipo = EXCLUDED.tipo, origen_id = NULL, actualizada_en = now()
+     RETURNING (extract(epoch FROM actualizada_en) * 1000)::bigint::text AS v`, [p.id, bytes, m![1]]);
+  return { usuarioId: p.id, version: rows[0].v } satisfies S<"FotoPersona">;
+});
+ruta("DELETE", "/personas/:id/foto", async (ctx, p) => {
+  await puedeCambiarFoto(ctx, p.id);
+  await ctx.c.query("DELETE FROM foto_usuario WHERE usuario_id = $1", [p.id]);
+  return null;
+});
+async function fotoUrlDe(ctx: Ctx, id: string) {
+  const v = (await ctx.c.query<{ v: string }>("SELECT (extract(epoch FROM actualizada_en) * 1000)::bigint::text AS v FROM foto_usuario WHERE usuario_id = $1", [id])).rows[0]?.v;
+  return v ? `/api/v1/personas/${id}/foto?v=${v}` : null;
+}
 
 /** Detalle de un colaborador (InooWork): tarjetas, calendario del mes, solicitudes, horario y ficha. */
 ruta("GET", "/rrhh/personas/:id", async (ctx, p, q) => {
@@ -3576,7 +3631,7 @@ ruta("GET", "/me/cuenta", async (ctx) => {
   return {
     perfil: {
       nombre: u.nombre, email: u.email, cargo: u.cargo, area: u.area, nivelAcceso: ctx.u.nivelAcceso ?? null, esSuperUsuario: !!ctx.u.esSuperUsuario,
-      areasLideradas: ctx.u.areasLideradas ?? [], fotoUrl: await fotoDeEmpleado(u.empleado),
+      areasLideradas: ctx.u.areasLideradas ?? [], fotoUrl: await fotoUrlDe(ctx, ctx.u.usuarioId),
     },
     accesos, proyectosACargo: aCargo,
     jarvis: { gastoMesUsd: Math.round(Number(j.gasto ?? 0) * 100) / 100, mensajesMes: j.n, area: u.area },

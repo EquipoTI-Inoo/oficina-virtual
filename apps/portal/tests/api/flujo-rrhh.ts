@@ -165,5 +165,43 @@ export function pruebasRrhh(nombre: string, manejar: Manejador, reiniciar: () =>
       assert.equal((await llamar("POST", "/rrhh/asistencia/salida", DIEGO)).status, 409, "ya no hay jornada abierta");
       assert.equal((await llamar("GET", "/rrhh/asistencia/mia", DIEGO)).json.abierta, null);
     });
+
+    test("fotos de perfil: cada uno cambia la suya y Administración la de cualquiera; el resto solo las ve", async () => {
+      await reiniciar();
+      const foto = `data:image/png;base64,${Buffer.from("png de prueba").toString("base64")}`;
+      assert.equal((await llamar("GET", `/personas/${DIEGO_ID}/foto`, DIEGO)).status, 404, "sin foto todavía");
+      assert.equal((await llamar("PUT", `/personas/${DIEGO_ID}/foto`, DIEGO, { foto: "no es una imagen" })).status, 422);
+      assert.equal((await llamar("PUT", `/personas/${DIEGO_ID}/foto`, DIEGO, { foto: "data:image/gif;base64,R0lG" })).status, 422, "solo JPG, PNG o WebP");
+      const mia = await llamar("PUT", `/personas/${DIEGO_ID}/foto`, DIEGO, { foto });
+      assert.equal(mia.status, 200);
+      assert.equal(mia.json.usuarioId, DIEGO_ID);
+      const vista = await llamar("GET", `/personas/${DIEGO_ID}/foto`, CAMILA);
+      assert.deepEqual([vista.status, vista.tipo, vista.json], [200, "image/png", "png de prueba"]);
+      assert.ok((await llamar("GET", "/personas/fotos", CAMILA)).json.datos.some((f: any) => f.usuarioId === DIEGO_ID && f.version === mia.json.version));
+      assert.equal((await llamar("GET", "/me/cuenta", DIEGO)).json.perfil.fotoUrl, `/api/v1/personas/${DIEGO_ID}/foto?v=${mia.json.version}`);
+      assert.equal((await llamar("PUT", `/personas/${DIEGO_ID}/foto`, CAMILA, { foto })).status, 403, "no la de otro");
+      assert.equal((await llamar("DELETE", `/personas/${DIEGO_ID}/foto`, CAMILA)).status, 403);
+      assert.equal((await llamar("GET", "/personas/fotos", VALERIA)).status, 403, "un cliente no");
+      assert.equal((await llamar("PUT", `/personas/${DIEGO_ID}/foto`, ADMIN, { foto: FOTO })).status, 200, "Administración sí");
+      assert.equal((await llamar("GET", `/personas/${DIEGO_ID}/foto`, DIEGO)).tipo, "image/webp");
+      assert.equal((await llamar("DELETE", `/personas/${DIEGO_ID}/foto`, DIEGO)).status, 204);
+      assert.equal((await llamar("GET", `/personas/${DIEGO_ID}/foto`, DIEGO)).status, 404);
+      assert.equal((await llamar("GET", "/me/cuenta", DIEGO)).json.perfil.fotoUrl, null);
+    });
+
+    test("vacaciones próximas: avisan en el inicio de todos y en el panel de RRHH", async () => {
+      await reiniciar();
+      const en = (n: number) => new Date(Date.parse(`${hoy()}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+      const v = (await llamar("POST", "/rrhh/solicitudes", DIEGO, { tipo: "VACACIONES", fecha: en(3), fechaFin: en(7), motivo: "Viaje", aprobadores: [ADMIN_ID] })).json;
+      const lejos = (await llamar("POST", "/rrhh/solicitudes", DIEGO, { tipo: "VACACIONES", fecha: en(45), fechaFin: en(46), motivo: "Otro viaje", aprobadores: [ADMIN_ID] })).json;
+      assert.deepEqual((await llamar("GET", "/rrhh/resumen", CAMILA)).json.vacaciones, [], "pendientes no avisan");
+      await llamar("POST", `/rrhh/solicitudes/${v.id}/decision`, ADMIN, { aprobar: true });
+      await llamar("POST", `/rrhh/solicitudes/${lejos.id}/decision`, ADMIN, { aprobar: true });
+      const r = (await llamar("GET", "/rrhh/resumen", CAMILA)).json;
+      assert.deepEqual(r.vacaciones, [{ usuarioId: DIEGO_ID, nombre: "Diego Castro", desde: en(3), hasta: en(7), dias: 3 }], "en el inicio, solo los próximos 30 días");
+      assert.deepEqual(r.avisos.enVacaciones, [], "todavía no está de vacaciones");
+      const panel = (await llamar("GET", "/rrhh/panel", ADMIN)).json;
+      assert.deepEqual(panel.vacaciones.map((x: any) => x.desde), [en(3), en(45)], "en el panel, 60 días");
+    });
   });
 }

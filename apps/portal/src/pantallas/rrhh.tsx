@@ -10,6 +10,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { LuCamera, LuCheck, LuExternalLink, LuFileText, LuLogIn, LuLogOut, LuPaperclip, LuPlus, LuTrash2, LuX } from "react-icons/lu";
 import { api, fCorta, fDiaHora, ProblemaApi, useConsulta, type S } from "../base";
 import { Cabecera, Cargando, ErrorCarga, Estructura, Etiqueta, Modal, useAviso } from "../componentes";
+import { Avatar } from "../fotos";
 import { AREAS, NOMBRE_AREA, type Area } from "../dominio/ia-equipo";
 import { DESCUENTAN_AUSENCIA, DIAS_SEMANA, NOMBRE_TIPO_SOLICITUD, TIPOS_SOLICITUD, type TipoSolicitud } from "../dominio/rrhh";
 
@@ -275,13 +276,13 @@ export function NuevaSolicitud({ inicial, alTerminar, titulo, soloTipos, enPagin
       </div>
       <fieldset className="campo" style={{ border: 0, padding: 0, margin: 0 }}>
         <legend className="texto-sm" style={{ fontWeight: 600, marginBottom: 6 }}>Quién la aprueba</legend>
-        {/* Como «Enviar solicitud a» de InooWork: tarjetas con iniciales y cargo; se pueden elegir varias. */}
+        {/* Como «Enviar solicitud a» de InooWork: tarjetas con foto (o iniciales) y cargo; se pueden elegir varias. */}
         <div style={{ display: "grid", gap: 6, gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))" }}>
           {(aprobadores.datos?.datos ?? []).map((a) => {
             const si = elegidos.includes(a.id);
             return (
               <button key={a.id} type="button" className="aprobador" aria-pressed={si} onClick={() => setElegidos((xs) => (si ? xs.filter((x) => x !== a.id) : [...xs, a.id]))}>
-                <span className="avatar avatar--chico" aria-hidden="true">{a.nombre.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase()}</span>
+                <Avatar id={a.id} nombre={a.nombre} />
                 <span style={{ display: "grid", textAlign: "left", minWidth: 0 }}>
                   <span className="texto-sm" style={{ fontWeight: 600 }}>{a.nombre}</span>
                   <span className="texto-xs texto-muted">{a.cargo ?? "Aprobador"}</span>

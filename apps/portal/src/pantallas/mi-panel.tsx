@@ -69,6 +69,14 @@ function MiPanel() {
   if (error) return <ErrorCarga error={error} reintentar={recargar} />;
   if (!d) return <Cargando />;
   const r = d.resumen;
+  const cifras = (
+    <p className="resumen-linea">
+      <span><strong>{r.tareasAbiertas}</strong> {r.tareasAbiertas === 1 ? "tarea abierta" : "tareas abiertas"}{r.tareasVencidas > 0 && <span className="texto-alerta"> ({r.tareasVencidas} vencida{r.tareasVencidas === 1 ? "" : "s"})</span>}</span>
+      <span><strong>{r.proyectosActivos}</strong> {r.proyectosActivos === 1 ? "proyecto activo" : "proyectos activos"}</span>
+      {r.conRetraso > 0 && <span className="texto-alerta"><strong>{r.conRetraso}</strong> con retraso</span>}
+      {r.rebotes > 0 && <span><strong>{r.rebotes}</strong> {r.rebotes === 1 ? "cambio pedido" : "cambios pedidos"} por clientes</span>}
+    </p>
+  );
   return (
     <>
     {!quien && <ClientesNuevos />}
@@ -85,15 +93,9 @@ function MiPanel() {
       />
       {/* 5 dic (fusión con InooWork): marcar entrada y salida desde aquí. */}
       {!quien && <TarjetaAsistencia />}
-      {/* 5 dic: el inicio de InooWork (tarjetas del mes, horario, calendario, cumpleaños y avisos del día). */}
-      {!quien && <InicioRrhh />}
       {/* 23 nov (auditoría Impeccable): las cifras van en una línea, no en cuatro tarjetas iguales. */}
-      <p className="resumen-linea">
-        <span><strong>{r.tareasAbiertas}</strong> {r.tareasAbiertas === 1 ? "tarea abierta" : "tareas abiertas"}{r.tareasVencidas > 0 && <span className="texto-alerta"> ({r.tareasVencidas} vencida{r.tareasVencidas === 1 ? "" : "s"})</span>}</span>
-        <span><strong>{r.proyectosActivos}</strong> {r.proyectosActivos === 1 ? "proyecto activo" : "proyectos activos"}</span>
-        {r.conRetraso > 0 && <span className="texto-alerta"><strong>{r.conRetraso}</strong> con retraso</span>}
-        {r.rebotes > 0 && <span><strong>{r.rebotes}</strong> {r.rebotes === 1 ? "cambio pedido" : "cambios pedidos"} por clientes</span>}
-      </p>
+      {/* 5 dic: el inicio de InooWork (avisos del día y el mes); 7 dic: debajo de las cifras, cumpleaños y vacaciones. */}
+      {quien ? cifras : <InicioRrhh cifras={cifras} />}
       <div className="con-lateral seccion">
         <section className="pila">
           <h2 className="seccion-titulo">Mis proyectos</h2>

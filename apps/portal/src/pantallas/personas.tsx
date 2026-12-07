@@ -7,7 +7,8 @@
  *  · «Organigrama» (todo el equipo): quién reporta a quién.
  */
 import { useState } from "react";
-import { LuClipboardList, LuFlaskConical, LuKeyRound, LuNetwork, LuPencil, LuRefreshCw, LuUserPlus } from "react-icons/lu";
+import { LuClipboardList, LuFlaskConical, LuKeyRound, LuNetwork, LuPencil, LuRefreshCw, LuSearch, LuUserPlus } from "react-icons/lu";
+import { Avatar, CambiarFoto, useFoto } from "../fotos";
 import { EditorFichaRrhh } from "./rrhh";
 import { api, Enlace, fCorta, ProblemaApi, useConsulta, type S } from "../base";
 import { Cabecera, Cargando, ErrorCarga, Estructura, Etiqueta, Modal, useAviso, usePortal, confirmar } from "../componentes";
@@ -38,6 +39,8 @@ function Personas() {
   // 20 nov (Alonso): ver de un vistazo quién es super usuario y qué accesos tiene cada uno.
   const [filtroAcceso, setFiltroAcceso] = useState<"TODOS" | "SUPER" | Nivel>("TODOS");
   const [traspasando, setTraspasando] = useState<Ficha | null>(null);
+  // 7 dic (Ernesto): buscador de personas.
+  const [q, setQ] = useState("");
   const avisar = useAviso();
   const soySuper = !!usePortal().sesion?.usuario.esSuperUsuario;
   // 5 dic (fusión): la ficha de RRHH (horario, contrato) la edita Administración.
@@ -49,7 +52,9 @@ function Personas() {
   const todas = r.datos.datos;
   const claveEnPortal = r.datos.claveEnPortal;
   const inactivas = todas.filter((p) => !p.activo).length;
-  const lista = todas.filter((p) => (verInactivas || p.activo) && (filtroAcceso === "TODOS" || (filtroAcceso === "SUPER" ? p.esSuperUsuario : !p.esSuperUsuario && p.nivel === filtroAcceso)));
+  const t = q.trim().toLowerCase();
+  const coincide = (p: Ficha) => !t || [p.nombre, p.correo, p.cargo ?? "", p.area ? NOMBRE_AREA[p.area] : ""].some((x) => x.toLowerCase().includes(t));
+  const lista = todas.filter((p) => (verInactivas || p.activo) && coincide(p) && (filtroAcceso === "TODOS" || (filtroAcceso === "SUPER" ? p.esSuperUsuario : !p.esSuperUsuario && p.nivel === filtroAcceso)));
   const supers = todas.filter((p) => p.esSuperUsuario && p.activo);
   const nombreDe = (id: string | null) => todas.find((p) => p.id === id)?.nombre ?? null;
 
@@ -137,6 +142,10 @@ function Personas() {
           <strong>Super usuarios ({supers.length}):</strong> {supers.length ? supers.map((p) => p.nombre).join(", ") : "nadie"}.
           <span className="texto-xs texto-muted"> Tienen todos los permisos y son los únicos que cambian el nivel y los permisos de los demás.</span>
         </p>
+        <div className="entrada" style={{ maxWidth: 360 }}>
+          <input type="search" aria-label="Buscar persona" placeholder="Buscar por nombre, correo, cargo o área…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <span className="icono-campo" aria-hidden><LuSearch size={14} /></span>
+        </div>
         <div className="chips" role="radiogroup" aria-label="Filtrar por acceso">
           {([["TODOS", "Todos"], ["SUPER", "Super usuarios"], ...NIVELES.map((n) => [n, NOMBRE_NIVEL[n]])] as [string, string][]).map(([k, t]) => (
             <button key={k} type="button" role="radio" className="chip" aria-checked={filtroAcceso === k} aria-pressed={filtroAcceso === k} onClick={() => setFiltroAcceso(k as typeof filtroAcceso)}>{t}</button>
@@ -161,8 +170,13 @@ function Personas() {
               return (
                 <tr key={p.id} style={{ cursor: "default", opacity: p.activo ? 1 : 0.6 }}>
                   <td>
-                    <span className="negrita" style={{ display: "block" }}>{p.nombre}{!p.activo && <span className="texto-xs texto-muted"> · desactivada</span>}</span>
-                    <span className="texto-xs texto-muted">{p.cargo ? `${p.cargo} · ` : ""}{p.correo}</span>
+                    <span className="persona-celda">
+                      <Avatar id={p.id} nombre={p.nombre} tam={36} />
+                      <span style={{ minWidth: 0 }}>
+                        <span className="negrita" style={{ display: "block" }}>{p.nombre}{!p.activo && <span className="texto-xs texto-muted"> · desactivada</span>}</span>
+                        <span className="texto-xs texto-muted">{p.cargo ? `${p.cargo} · ` : ""}{p.correo}</span>
+                      </span>
+                    </span>
                   </td>
                   <td className="texto-sm">{p.area ? NOMBRE_AREA[p.area] : <span style={{ color: "var(--c-alerta)" }}>Sin área</span>}{p.areasLideradas.length > 0 ? <span className="texto-xs texto-muted"> · lidera {p.areasLideradas.map((a) => NOMBRE_AREA[a]).join(", ")}</span> : p.esLead && <span className="texto-xs texto-muted"> · lead</span>}</td>
                   <td className="texto-sm">
@@ -210,6 +224,7 @@ function Personas() {
                 </tr>
               );
             })}
+            {!lista.length && <tr><td colSpan={6} className="texto-sm texto-muted">{t ? `Nadie coincide con «${q}».` : "Nadie con ese filtro."}</td></tr>}
           </tbody>
         </table>
       </div>
@@ -287,6 +302,8 @@ function EditorPersona({ persona, equipo, soySuper, alCerrar, alGuardar }: { per
   const [permisos, setPermisos] = useState<Record<Permiso, ValorPermiso>>(() => Object.fromEntries(PERMISOS.map((x) => [x, valorDePermiso(persona?.permisosPersonalizados[x])])) as Record<Permiso, ValorPermiso>);
   const [err, setErr] = useState<Record<string, string>>({});
   const [guardando, setGuardando] = useState(false);
+  const esAdminYo = usePortal().sesion?.usuario.nivelAcceso === "ADMIN";
+  const fotoActual = useFoto(persona?.id);
   const avisar = useAviso();
 
   const guardar = async () => {
@@ -322,6 +339,13 @@ function EditorPersona({ persona, equipo, soySuper, alCerrar, alGuardar }: { per
       <p className="texto-xs texto-muted">
         {persona ? "Los datos, el área y el jefe también se cambian en InooWork." : "Se crea en el portal y en InooWork con este correo. En InooWork, RRHH le da la contraseña con «Restablecer contraseña»."}
       </p>
+      {/* 7 dic: Administración pone la foto de alguien que no la subió (cada uno también puede, en Mi cuenta). */}
+      {persona && esAdminYo && (
+        <div className="fila" style={{ gap: 12, marginBottom: 12 }}>
+          <Avatar id={persona.id} nombre={persona.nombre} tam={48} />
+          <CambiarFoto usuarioId={persona.id} nombre={persona.nombre} tieneFoto={!!fotoActual} alCambiar={(r) => avisar({ titulo: r.mensaje, error: !r.ok })} />
+        </div>
+      )}
       <Campo id="pe-nombre" etiqueta="Nombre" error={err.nombre}>
         <input id="pe-nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} autoComplete="off" />
       </Campo>

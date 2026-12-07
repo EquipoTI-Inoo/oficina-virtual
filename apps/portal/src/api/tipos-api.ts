@@ -438,7 +438,7 @@ export interface paths {
         };
         /**
          * «Mi cuenta» del equipo (reunión 6 nov): perfil con la foto de InooWork, accesos, proyectos a cargo y gasto de Jarvis del mes
-         * @description La foto sale de la ficha de InooWork (`avatar`); si InooWork no responde, llega en null y se muestran las iniciales.
+         * @description La foto de perfil que la persona subió al portal (o la que trajo de InooWork); sin foto llega en null y se muestran las iniciales.
          *     La contraseña del equipo se cambia en InooWork: `cambiarClaveUrl` lleva allá (null si InooWork no está conectado).
          *     Fusión (5 dic): con el ingreso propio del equipo (AUTH_EQUIPO=portal), `claveEnPortal` es true y se cambia con POST /me/clave.
          */
@@ -2841,6 +2841,44 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/personas/fotos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Quién del equipo tiene foto (y su versión, para pedir la imagen sin caché vieja) */
+        get: operations["fotosEquipo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/personas/{id}/foto": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** La foto de perfil de una persona del equipo */
+        get: operations["fotoPersona"];
+        /** Poner o cambiar la foto: la propia, o la de cualquiera si es Administración */
+        put: operations["ponerFotoPersona"];
+        post?: never;
+        /** Quitar la foto (vuelven las iniciales) */
+        delete: operations["quitarFotoPersona"];
         options?: never;
         head?: never;
         patch?: never;
@@ -8391,6 +8429,23 @@ export interface components {
             /** Format: date-time */
             salida: string | null;
         };
+        FotoPersona: {
+            /** Format: uuid */
+            usuarioId: string;
+            /** @description Cambia cada vez que se cambia la foto */
+            version: string;
+        };
+        Vacaciones: {
+            /** Format: uuid */
+            usuarioId: string;
+            nombre: string;
+            /** Format: date */
+            desde: string;
+            /** Format: date */
+            hasta: string;
+            /** @description Días que faltan para que empiece (0 o menos: ya está de vacaciones) */
+            dias: number;
+        };
         Cumpleanos: {
             /** Format: uuid */
             usuarioId: string;
@@ -8407,6 +8462,8 @@ export interface components {
             horario: components["schemas"]["FichaRrhh"]["horario"];
             dias: components["schemas"]["DiaMes"][];
             cumpleanos: components["schemas"]["Cumpleanos"][];
+            /** @description Quién está o estará de vacaciones en los próximos 30 días */
+            vacaciones: components["schemas"]["Vacaciones"][];
             avisos: {
                 miCumpleanos: boolean;
                 cumpleanosHoy: string[];
@@ -8449,6 +8506,8 @@ export interface components {
                 dias: number;
             }[];
             cumpleanos: components["schemas"]["Cumpleanos"][];
+            /** @description Quién está o estará de vacaciones en los próximos 60 días */
+            vacaciones: components["schemas"]["Vacaciones"][];
             personas: (components["schemas"]["TarjetasMes"] & {
                 /** Format: uuid */
                 usuarioId: string;
@@ -8535,7 +8594,7 @@ export interface components {
                 nivelAcceso: string | null;
                 esSuperUsuario: boolean;
                 areasLideradas: string[];
-                /** @description Foto de la ficha de InooWork */
+                /** @description Foto de perfil (ruta del portal) */
                 fotoUrl: string | null;
             };
             /** @description Clientes que veo y con qué alcance */
@@ -16815,6 +16874,102 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PanelRrhh"];
                 };
+            };
+            403: components["responses"]["SinPermiso"];
+        };
+    };
+    fotosEquipo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        datos: components["schemas"]["FotoPersona"][];
+                    };
+                };
+            };
+        };
+    };
+    fotoPersona: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description La imagen */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NoEncontrado"];
+        };
+    };
+    ponerFotoPersona: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description data:image/(jpeg|png|webp);base64,… de hasta 300 KB (el navegador la recorta a 256 px) */
+                    foto: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FotoPersona"];
+                };
+            };
+            403: components["responses"]["SinPermiso"];
+            404: components["responses"]["NoEncontrado"];
+            422: components["responses"]["Validacion"];
+        };
+    };
+    quitarFotoPersona: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Quitada */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             403: components["responses"]["SinPermiso"];
         };

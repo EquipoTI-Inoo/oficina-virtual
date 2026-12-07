@@ -1,7 +1,7 @@
 "use client";
 /**
- * «Mi cuenta» del equipo (reunión del 6 nov): se abre desde las iniciales de arriba a la derecha. Perfil con la foto
- * de InooWork, a qué clientes tengo acceso, la contraseña (se cambia en InooWork), notificaciones, lo que gasté en
+ * «Mi cuenta» del equipo (reunión del 6 nov): se abre desde la foto de arriba a la derecha. Perfil con la foto
+ * (se sube aquí desde el 7 dic), a qué clientes tengo acceso, la contraseña (se cambia en InooWork), notificaciones, lo que gasté en
  * Jarvis este mes y cerrar la sesión en los demás dispositivos.
  */
 import { SeccionDosPasos } from "./dos-pasos";
@@ -11,7 +11,8 @@ import { Bienvenida } from "./rrhh";
 import { useEffect, useState, type ReactNode } from "react";
 import { LuBell, LuBot, LuBuilding2, LuClapperboard, LuExternalLink, LuKeyRound, LuLogOut, LuPlug, LuUserRound } from "react-icons/lu";
 import { actualizarSesion, api, Enlace, fDiaHora, type ProblemaApi, useConsulta, type S } from "../base";
-import { Cabecera, Cargando, ErrorCarga, Estructura, Etiqueta, useAviso, confirmar } from "../componentes";
+import { Cabecera, Cargando, ErrorCarga, Estructura, Etiqueta, useAviso, usePortal, confirmar } from "../componentes";
+import { Avatar, CambiarFoto } from "../fotos";
 import { NOMBRE_AREA, type Area } from "../dominio/ia-equipo";
 import { NOMBRE_NIVEL, type Nivel } from "../dominio/accesos";
 
@@ -23,7 +24,6 @@ export function PantallaMiCuentaEquipo() {
   );
 }
 
-const iniciales = (nombre: string) => nombre.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 const nombreArea = (a: string | null) => (a ? NOMBRE_AREA[a as Area] ?? a : null);
 const usd = (n: number) => `US$ ${n.toFixed(2)}`;
 
@@ -45,6 +45,8 @@ const SECCIONES: [Seccion, string, ReactNode][] = [
 function MiCuenta() {
   const { datos: d, error, recargar } = useConsulta<S<"MiCuentaEquipo">>("/me/cuenta");
   const [sec, setSec] = useState<Seccion>("perfil");
+  const avisar = useAviso();
+  const yoId = usePortal().sesion?.usuario.id;
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get("seccion") ?? window.location.hash.slice(1);
     if (SECCIONES.some(([k]) => k === q)) setSec(q as Seccion);
@@ -96,11 +98,7 @@ function MiCuenta() {
             <>
         <Tarjeta titulo="Perfil" icono={<LuUserRound size={18} />}>
           <div className="fila" style={{ gap: 14 }}>
-            {p.fotoUrl ? (
-              <img src={p.fotoUrl} alt={`Foto de ${p.nombre}`} width={64} height={64} style={{ borderRadius: "50%", objectFit: "cover" }} />
-            ) : (
-              <span className="avatar" style={{ width: 64, height: 64, fontSize: "var(--t-3xl)" }} aria-hidden>{iniciales(p.nombre)}</span>
-            )}
+            <Avatar id={yoId} nombre={p.nombre} tam={72} decorativo={false} />
             <span style={{ display: "grid", gap: 2 }}>
               <strong style={{ fontSize: "var(--t-xl)" }}>{p.nombre}</strong>
               {p.cargo && <span className="texto-sm">{p.cargo}</span>}
@@ -113,7 +111,8 @@ function MiCuenta() {
             {p.esSuperUsuario && <Etiqueta tono="verde">Super usuario</Etiqueta>}
           </div>
           {p.areasLideradas.length > 0 && <p className="texto-sm">Lideras: {p.areasLideradas.map(nombreArea).join(", ")}</p>}
-          {!p.fotoUrl && <p className="texto-xs texto-muted">Tu foto sale de tu ficha de InooWork.</p>}
+          {/* 7 dic (Ernesto): la foto se sube aquí, como en InooWork; sale en el menú, en Equipo y en RRHH. */}
+          {yoId && <CambiarFoto usuarioId={yoId} nombre={p.nombre} tieneFoto={!!p.fotoUrl} alCambiar={(r) => { avisar({ titulo: r.mensaje, error: !r.ok }); if (r.ok) void recargar(); }} />}
         </Tarjeta>
 
               <MiPerfilRrhh />

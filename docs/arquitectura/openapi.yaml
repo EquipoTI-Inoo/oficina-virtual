@@ -576,7 +576,7 @@ paths:
       operationId: miCuentaEquipo
       summary: '«Mi cuenta» del equipo (reunión 6 nov): perfil con la foto de InooWork, accesos, proyectos a cargo y gasto de Jarvis del mes'
       description: |
-        La foto sale de la ficha de InooWork (`avatar`); si InooWork no responde, llega en null y se muestran las iniciales.
+        La foto de perfil que la persona subió al portal (o la que trajo de InooWork); sin foto llega en null y se muestran las iniciales.
         La contraseña del equipo se cambia en InooWork: `cambiarClaveUrl` lleva allá (null si InooWork no está conectado).
         Fusión (5 dic): con el ingreso propio del equipo (AUTH_EQUIPO=portal), `claveEnPortal` es true y se cambia con POST /me/clave.
       x-roles: [EQUIPO]
@@ -3887,6 +3887,60 @@ paths:
         - { name: mes, in: query, schema: { type: string } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PanelRrhh' } } } }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+  /personas/fotos:
+    get:
+      tags: [RRHH]
+      operationId: fotosEquipo
+      summary: 'Quién del equipo tiene foto (y su versión, para pedir la imagen sin caché vieja)'
+      x-roles: [EQUIPO]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [datos]
+                properties:
+                  datos: { type: array, items: { $ref: '#/components/schemas/FotoPersona' } }
+  /personas/{id}/foto:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [RRHH]
+      operationId: fotoPersona
+      summary: 'La foto de perfil de una persona del equipo'
+      x-roles: [EQUIPO]
+      responses:
+        '200': { description: La imagen }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+    put:
+      tags: [RRHH]
+      operationId: ponerFotoPersona
+      summary: 'Poner o cambiar la foto: la propia, o la de cualquiera si es Administración'
+      x-roles: [EQUIPO]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [foto]
+              properties:
+                foto: { type: string, description: 'data:image/(jpeg|png|webp);base64,… de hasta 300 KB (el navegador la recorta a 256 px)' }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/FotoPersona' } } } }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '422': { $ref: '#/components/responses/Validacion' }
+    delete:
+      tags: [RRHH]
+      operationId: quitarFotoPersona
+      summary: 'Quitar la foto (vuelven las iniciales)'
+      x-roles: [EQUIPO]
+      responses:
+        '204': { description: Quitada }
         '403': { $ref: '#/components/responses/SinPermiso' }
   /rrhh/personas/{id}:
     parameters:
@@ -10177,6 +10231,21 @@ components:
         estado: { type: [string, 'null'], enum: [PUNTUAL, TARDE, VIRTUAL, VACACIONES, JUSTIFICADO, FERIADO, FALTA, LIBRE, null] }
         entrada: { type: [string, 'null'], format: date-time }
         salida: { type: [string, 'null'], format: date-time }
+    FotoPersona:
+      type: object
+      required: [usuarioId, version]
+      properties:
+        usuarioId: { type: string, format: uuid }
+        version: { type: string, description: 'Cambia cada vez que se cambia la foto' }
+    Vacaciones:
+      type: object
+      required: [usuarioId, nombre, desde, hasta, dias]
+      properties:
+        usuarioId: { type: string, format: uuid }
+        nombre: { type: string }
+        desde: { type: string, format: date }
+        hasta: { type: string, format: date }
+        dias: { type: integer, description: 'Días que faltan para que empiece (0 o menos: ya está de vacaciones)' }
     Cumpleanos:
       type: object
       required: [usuarioId, nombre, fecha, dias]
@@ -10187,7 +10256,7 @@ components:
         dias: { type: integer }
     ResumenRrhh:
       type: object
-      required: [mes, hoy, tarjetas, horario, dias, cumpleanos, avisos]
+      required: [mes, hoy, tarjetas, horario, dias, cumpleanos, vacaciones, avisos]
       properties:
         mes: { type: string }
         hoy: { type: string, format: date }
@@ -10195,6 +10264,7 @@ components:
         horario: { $ref: '#/components/schemas/FichaRrhh/properties/horario' }
         dias: { type: array, items: { $ref: '#/components/schemas/DiaMes' } }
         cumpleanos: { type: array, items: { $ref: '#/components/schemas/Cumpleanos' } }
+        vacaciones: { type: array, description: 'Quién está o estará de vacaciones en los próximos 30 días', items: { $ref: '#/components/schemas/Vacaciones' } }
         avisos:
           type: object
           required: [miCumpleanos, cumpleanosHoy, enVacaciones, contrato, comunicado, encuestasPendientes]
@@ -10210,7 +10280,7 @@ components:
             encuestasPendientes: { type: integer }
     PanelRrhh:
       type: object
-      required: [mes, totalColaboradores, solicitudesPendientes, horasExtraAprobadasMes, dias, recientes, contratos, cumpleanos, personas]
+      required: [mes, totalColaboradores, solicitudesPendientes, horasExtraAprobadasMes, dias, recientes, contratos, cumpleanos, vacaciones, personas]
       properties:
         mes: { type: string }
         totalColaboradores: { type: integer }
@@ -10226,6 +10296,7 @@ components:
           type: array
           items: { type: object, required: [usuarioId, nombre, fin, dias], properties: { usuarioId: { type: string, format: uuid }, nombre: { type: string }, fin: { type: string, format: date }, dias: { type: integer } } }
         cumpleanos: { type: array, items: { $ref: '#/components/schemas/Cumpleanos' } }
+        vacaciones: { type: array, description: 'Quién está o estará de vacaciones en los próximos 60 días', items: { $ref: '#/components/schemas/Vacaciones' } }
         personas:
           type: array
           items:
@@ -10307,7 +10378,7 @@ components:
             nivelAcceso: { type: [string, 'null'] }
             esSuperUsuario: { type: boolean }
             areasLideradas: { type: array, items: { type: string } }
-            fotoUrl: { type: [string, 'null'], description: 'Foto de la ficha de InooWork' }
+            fotoUrl: { type: [string, 'null'], description: 'Foto de perfil (ruta del portal)' }
         accesos:
           type: array
           description: Clientes que veo y con qué alcance

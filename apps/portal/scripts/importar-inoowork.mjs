@@ -3,7 +3,7 @@
  * Fusión InooWork → portal (5 dic 2026). Pasa los datos de la base de InooWork (users.db, SQLite) a Postgres.
  * Se puede repetir sin duplicar: lo que ya está se actualiza solo si nadie lo cambió en el portal después.
  *
- *   node importar-inoowork.mjs <ruta a users.db> [--ensayo] [--solo=proyectos,claves,fichas,solicitudes,asistencia,videos]
+ *   node importar-inoowork.mjs <ruta a users.db> [--ensayo] [--solo=proyectos,claves,fichas,solicitudes,asistencia,videos,fotos]
  *
  * Usa DATABASE_URL (la del portal). Con --ensayo no confirma nada: hace todo en una transacción y la revierte,
  * para ver los conteos. Lee users.db en solo lectura. Corre con Node 22 (node:sqlite) dentro del contenedor del portal.
@@ -19,6 +19,9 @@
  *   asistencia attendance → asistencia, enlazada a su solicitud si la justificó. Las fotos se quedan en InooWork.
  *              De la gente que ya no está (sin cuenta en el portal) se guarda el id y el nombre de InooWork.
  *   videos     onboarding_videos → video_bienvenida (0082), con sus áreas. La tabla `videos` de InooWork es de demo y no pasa.
+ *   fotos      employees.avatar → foto_usuario (0084, 7 dic). Solo las fotos subidas (data:image/…); las de picsum o
+ *              ui-avatars son de relleno y no pasan. Se achican a 256 px con sharp (viene con Next). Una foto ya
+ *              cambiada en el portal (sin origen_id) no se pisa.
  *   Lo ya importado (mismo origen_id) se actualiza; lo creado en el portal no se toca.
  */
 import { DatabaseSync } from "node:sqlite";
@@ -32,7 +35,7 @@ const ruta = args.find((a) => !a.startsWith("--"));
 const ensayo = args.includes("--ensayo");
 const solo = args.find((a) => a.startsWith("--solo="))?.slice(7).split(",");
 if (!ruta) {
-  console.error("Uso: node importar-inoowork.mjs <users.db> [--ensayo] [--solo=proyectos,claves,fichas,solicitudes,asistencia,videos]");
+  console.error("Uso: node importar-inoowork.mjs <users.db> [--ensayo] [--solo=proyectos,claves,fichas,solicitudes,asistencia,videos,fotos]");
   process.exit(2);
 }
 if (!process.env.DATABASE_URL) {
@@ -245,6 +248,33 @@ async function videos() {
   }
   resumen.videos = { enInooWork: filas.length, guardados, sinEnlace };
 }
+async function fotos() {
+  const m = await usuarios();
+  let sharp = null;
+  try { sharp = require("sharp"); } catch { /* sin sharp: solo pasan las que ya son chicas */ }
+  const filas = sqlite.prepare("SELECT id, data FROM employees").all();
+  let guardadas = 0, sinFoto = 0, sinCuenta = 0, muyGrandes = 0;
+  for (const f of filas) {
+    const e = JSON.parse(f.data);
+    const x = typeof e.avatar === "string" ? /^data:image\/[a-z+]+;base64,([A-Za-z0-9+/=]+)$/.exec(e.avatar) : null;
+    if (!x) { sinFoto++; continue; }
+    const u = m.get(String(f.id));
+    if (!u) { sinCuenta++; continue; }
+    let bytes = Buffer.from(x[1], "base64");
+    let tipo = bytes[0] === 0x89 ? "image/png" : bytes[0] === 0xff ? "image/jpeg" : bytes.subarray(8, 12).toString() === "WEBP" ? "image/webp" : null;
+    if (sharp) {
+      bytes = await sharp(bytes).rotate().resize(256, 256, { fit: "cover" }).jpeg({ quality: 85 }).toBuffer();
+      tipo = "image/jpeg";
+    }
+    if (!tipo || bytes.length > 300_000) { muyGrandes++; continue; }
+    const r = await cliente.query(
+      `INSERT INTO foto_usuario (usuario_id, contenido, tipo, origen_id) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (usuario_id) DO UPDATE SET contenido = EXCLUDED.contenido, tipo = EXCLUDED.tipo, actualizada_en = now()
+       WHERE foto_usuario.origen_id IS NOT NULL`, [u, bytes, tipo, `iw:${f.id}`]);
+    guardadas += r.rowCount;
+  }
+  resumen.fotos = { enInooWork: filas.length, guardadas, sinFoto, sinCuenta, muyGrandes, achicadas: !!sharp };
+}
 
 try {
   await cliente.query("BEGIN");
@@ -254,6 +284,7 @@ try {
   if (bloque("solicitudes")) await solicitudes();
   if (bloque("asistencia")) await asistencia();
   if (bloque("videos")) await videos();
+  if (bloque("fotos")) await fotos();
   await cliente.query(ensayo ? "ROLLBACK" : "COMMIT");
   console.log(JSON.stringify({ ensayo, ...resumen }, null, 2));
 } catch (e) {

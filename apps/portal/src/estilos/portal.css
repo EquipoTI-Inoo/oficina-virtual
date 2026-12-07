@@ -3242,7 +3242,6 @@ tr:hover > td > .fila-asa-alto::after, .redimensionando-alto .fila-asa-alto::aft
 .tiempo-elegido { font-size: var(--t-3xl, 1.9rem); font-weight: 700; text-align: center; padding: 10px; border-radius: 12px; background: var(--c-superficie-sutil, var(--c-fondo)); border: 1px solid var(--c-primario-borde, var(--c-borde)); color: var(--c-texto); }
 .aprobador { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--c-borde); border-radius: 12px; background: var(--c-tarjeta, var(--c-blanco)); color: inherit; cursor: pointer; text-align: left; min-height: 44px; }
 .aprobador[aria-pressed="true"] { border-color: var(--c-marca-morado); box-shadow: 0 0 0 1px var(--c-marca-morado) inset; }
-.avatar--chico { width: 32px; height: 32px; font-size: 0.75rem; flex: none; }
 
 /* 5 dic (RRHH como InooWork): tarjetas del mes, calendario, gráfico, grilla de horario, asistencia y avisos. */
 .rrhh-dos { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
@@ -3299,3 +3298,60 @@ tr:hover > td > .fila-asa-alto::after, .redimensionando-alto .fila-asa-alto::aft
   .ajustes-menu { position: static; display: flex; overflow-x: auto; scrollbar-width: none; }
   .ajustes-menu button { white-space: nowrap; flex: none; }
 }
+
+/* 7 dic (Ernesto): fotos del equipo y un poco más de color. Las iniciales llevan un color fijo por persona
+   (pares suave/fuerte que ya cumplen contraste en claro y oscuro). */
+.avatar { overflow: hidden; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.avatar--c0 { background: var(--c-primario-suave); color: var(--c-primario); }
+.avatar--c1 { background: var(--c-exito-suave); color: var(--c-exito); }
+.avatar--c2 { background: var(--c-info-suave); color: var(--c-info); }
+.avatar--c3 { background: var(--c-alerta-suave); color: var(--c-alerta); }
+.avatar--c4 { background: var(--c-semaforo-rojo-suave); color: var(--c-semaforo-rojo-intenso); }
+.avatar--c5 { background: var(--c-neutro-suave); color: var(--c-texto); }
+
+/* Esquina de arriba a la derecha, como en InooWork: nombre y cargo, la foto y la flecha. */
+.cuenta-boton {
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 4px 6px 4px 10px; border: 0; border-radius: var(--r-pill);
+  background: transparent; color: var(--c-tinta); cursor: pointer; font: inherit;
+}
+.cuenta-boton:hover, .cuenta-boton[aria-expanded="true"] { background: var(--c-neutro-suave); }
+.cuenta-boton:focus-visible { outline: 2px solid var(--c-primario); outline-offset: 2px; }
+.cuenta-boton-texto { display: grid; text-align: right; line-height: 1.2; }
+.cuenta-boton-texto strong { font-size: var(--t-sm); font-weight: 600; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cuenta-boton-texto span { font-size: var(--t-xs); color: var(--c-muted); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cuenta-boton .avatar { box-shadow: 0 0 0 2px var(--c-blanco), 0 0 0 3px var(--c-marca-morado); }
+.cuenta-boton svg { color: var(--c-muted); }
+@media (max-width: 700px) { .cuenta-boton-texto { display: none; } .cuenta-boton { padding: 2px; } }
+
+/* Panel de RRHH: tarjetas de cifras con color de acento. */
+.cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.cifra {
+  display: grid; gap: 2px; padding: 14px 16px; border-radius: var(--r-md);
+  background: var(--c-blanco); border: 1px solid var(--c-borde); border-top: 4px solid var(--cifra-color, var(--c-marca-morado));
+  color: inherit; text-decoration: none;
+}
+a.cifra:hover { box-shadow: var(--sombra-suave); }
+.cifra-icono { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--cifra-fondo, var(--c-primario-suave)); color: var(--cifra-color, var(--c-primario)); margin-bottom: 6px; }
+.cifra strong { font-size: var(--t-4xl); font-weight: 700; color: var(--c-tinta); line-height: 1.1; }
+.cifra span { font-size: var(--t-sm); color: var(--c-muted); }
+.cifra--morado { --cifra-color: var(--c-primario); --cifra-fondo: var(--c-primario-suave); }
+.cifra--verde { --cifra-color: var(--c-exito); --cifra-fondo: var(--c-exito-suave); }
+.cifra--ambar { --cifra-color: var(--c-alerta); --cifra-fondo: var(--c-alerta-suave); }
+.cifra--azul { --cifra-color: var(--c-info); --cifra-fondo: var(--c-info-suave); }
+.cifra--rojo { --cifra-color: var(--c-semaforo-rojo-intenso); --cifra-fondo: var(--c-semaforo-rojo-suave); }
+
+/* Cumpleaños y vacaciones: tiras de personas con foto. */
+.gente-tira { display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 6px; list-style: none; margin: 0; scrollbar-width: thin; }
+.gente-tira li { flex: none; display: grid; justify-items: center; gap: 4px; width: 92px; padding: 10px 6px; border-radius: var(--r-md); text-align: center; background: var(--c-superficie-sutil); border: 1px solid var(--c-borde); }
+.gente-tira li.hoy { background: var(--c-primario-suave); border-color: var(--c-primario-borde, var(--c-borde)); }
+.gente-tira .nombre { font-size: var(--t-xs); font-weight: 600; color: var(--c-tinta); line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.gente-tira .cuando { font-size: var(--t-xs); color: var(--c-muted); }
+.bloque-gente { padding: 14px 16px; }
+.bloque-gente--cumple { border-left: 4px solid var(--c-marca-morado); }
+.bloque-gente--vacaciones { border-left: 4px solid var(--c-semaforo-verde); }
+.inicio-gente { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-top: 12px; }
+.persona-celda { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.avatar-enlace { display: inline-flex; border-radius: 50%; text-decoration: none; }
+.avatar-enlace:hover .avatar { box-shadow: 0 0 0 3px var(--c-primario-suave); }

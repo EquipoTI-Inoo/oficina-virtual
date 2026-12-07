@@ -1150,3 +1150,36 @@ test("tableros (3 dic): el líder pasa el liderazgo desde Personas y el anterior
   await expect(modal.getByRole("listitem").filter({ hasText: "Diego" })).toContainText("· líder", { timeout: 20_000 });
   await expect(modal.getByRole("button", { name: /^Hacer líder a Diego/ })).toHaveCount(0);
 });
+
+test("7 dic (Ernesto): Panel de RRHH en el menú, buscador en Equipo y foto de perfil arriba a la derecha", async ({ page }) => {
+  await entrarComo(page, "admin");
+  await page.goto("/equipo/mi-panel");
+  await page.getByRole("link", { name: "Panel de RRHH" }).click();
+  await expect(page).toHaveURL(/\/equipo\/rrhh$/, { timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: "Panel de RRHH", level: 1 })).toBeVisible();
+  await expect(page.getByText(/^puntualidad · /)).toBeVisible();
+  await expect(page.getByText("horas extra aprobadas")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Próximos cumpleaños" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Vacaciones (próximos 60 días)" })).toBeVisible();
+
+  // Equipo: el buscador filtra por nombre, correo, cargo o área.
+  await page.goto("/equipo/personas");
+  const filas = page.locator("table tbody tr");
+  await expect(filas.first()).toBeVisible({ timeout: 20_000 });
+  const antes = await filas.count();
+  await page.getByRole("searchbox", { name: "Buscar persona" }).fill("diego");
+  await expect(filas).toHaveCount(1);
+  await expect(filas.first()).toContainText("Diego");
+  await page.getByRole("searchbox", { name: "Buscar persona" }).fill("");
+  await expect(filas).toHaveCount(antes);
+
+  // Mi cuenta: subir la foto la pone en la esquina de arriba (nombre, foto y flecha).
+  await page.goto("/equipo/mi-cuenta");
+  const cuenta = page.getByRole("button", { name: "Abrir mi cuenta" });
+  await expect(cuenta.locator("img")).toHaveCount(0);
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+  await page.locator('input[type="file"][accept*="image/png"]').setInputFiles({ name: "yo.png", mimeType: "image/png", buffer: png });
+  await expect(page.getByText("Foto actualizada")).toBeVisible();
+  await expect(cuenta.locator("img")).toHaveCount(1);
+  await expect(page.getByRole("img", { name: /^Foto de / })).toBeVisible();
+});

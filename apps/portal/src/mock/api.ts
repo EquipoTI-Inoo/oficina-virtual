@@ -209,6 +209,8 @@ interface Estado {
   asistencias: { id: string; usuarioId: string; fecha: string; entrada: string | null; salida: string | null; horas: number; estado: R.EstadoAsistencia; justificada: boolean;
     justificacionTipo: string | null; solicitudId: string | null; manual: boolean; conFoto: boolean; motivoManual?: string | null }[];
   fichasRrhh: Record<string, R.FichaRrhh>;
+  /** Fotos de perfil del equipo (7 dic): base64, tipo y versión. */
+  fotosEquipo: Record<string, { base64: string; tipo: string; version: string }>;
   videosBienvenida: { id: string; titulo: string; descripcion: string; url: string; areas: string[]; activo: boolean; creadoEn: string }[];
   comunicados: { id: string; titulo: string; mensaje: string; areas: string[]; hasta: string | null; activo: boolean; creadoEn: string; autor: string | null }[];
   encuestas: { id: string; pregunta: string; tipo: "OPCIONES" | "TEXTO"; opciones: string[]; fechaLimite: string | null; activa: boolean; creadoEn: string; respuestas: Record<string, string> }[];
@@ -316,7 +318,7 @@ function estadoInicial(): Estado {
     sesionesCerradas: new Map(),
     dosPasos: new Map(),
     botsJarvis: structuredClone(D.BOTS_JARVIS_INICIALES),
-    skillsJarvis: [], botSkill: [], usosSkill: [], conectoresJarvis: [], botConector: [], rutinasJarvis: [], automatizacionesJarvis: [], ejecucionesJarvis: [], bibliotecaJarvis: [], conexiones: {}, skillsCatalogo: skillsCatalogoIniciales(), skillsPersona: [], conectoresCatalogo: conectoresCatalogoIniciales(), conectoresPersona: {}, estadosConexion: {}, bovedas: {}, accesosBoveda: [], importacionesMonday: [], historialMonday: [], archivosTablero: [], videosDrive: {}, comentariosArchivo: [], actualizacionesTablero: [], avisosEquipo: [], solicitudesRrhh: [], asistencias: [], fichasRrhh: {}, videosBienvenida: [], comunicados: [], encuestas: [], resumenAvance: { activos: new Set(), usos: [] }, marcas: [{ id: "00000000-0000-4000-8058-000000000001", clienteId: D.uid(2, 1), nombre: "Casa Oliva Spa", activa: true }], carpetas: [],
+    skillsJarvis: [], botSkill: [], usosSkill: [], conectoresJarvis: [], botConector: [], rutinasJarvis: [], automatizacionesJarvis: [], ejecucionesJarvis: [], bibliotecaJarvis: [], conexiones: {}, skillsCatalogo: skillsCatalogoIniciales(), skillsPersona: [], conectoresCatalogo: conectoresCatalogoIniciales(), conectoresPersona: {}, estadosConexion: {}, bovedas: {}, accesosBoveda: [], importacionesMonday: [], historialMonday: [], archivosTablero: [], videosDrive: {}, comentariosArchivo: [], actualizacionesTablero: [], avisosEquipo: [], solicitudesRrhh: [], asistencias: [], fichasRrhh: {}, fotosEquipo: {}, videosBienvenida: [], comunicados: [], encuestas: [], resumenAvance: { activos: new Set(), usos: [] }, marcas: [{ id: "00000000-0000-4000-8058-000000000001", clienteId: D.uid(2, 1), nombre: "Casa Oliva Spa", activa: true }], carpetas: [],
     eventosAgenda: structuredClone(D.EVENTOS_AGENDA_INICIALES),
     eventosEquipo: {},
     dominiosCliente: {},
@@ -4365,6 +4367,16 @@ ruta("PUT", "/me/ficha", async (ctx, _p, _q, req) => {
   E.fichasRrhh[u.id] = ficha!;
   return fichaMock(u);
 });
+/** Vacaciones aprobadas en curso o que empiezan en los próximos `dias` días (7 dic, Ernesto). */
+function vacacionesProximasMock(hoy: string, dias: number): (S<"Vacaciones"> & { area: string | null })[] {
+  const tope = new Date(Date.parse(`${hoy}T12:00:00Z`) + dias * 86_400_000).toISOString().slice(0, 10);
+  return E.solicitudesRrhh
+    .filter((s) => s.tipo === "VACACIONES" && s.estado === "APROBADA" && (s.fechaFin ?? s.fecha) >= hoy && s.fecha <= tope)
+    .map((s) => ({ s, u: E.usuarios.find((u) => u.id === s.usuarioId) }))
+    .filter(({ u }) => u && u.activo !== false)
+    .map(({ s, u }) => ({ usuarioId: s.usuarioId, nombre: u!.nombre, area: u!.area ?? null, desde: s.fecha, hasta: s.fechaFin ?? s.fecha, dias: Math.round((Date.parse(`${s.fecha}T12:00:00Z`) - Date.parse(`${hoy}T12:00:00Z`)) / 86_400_000) }))
+    .sort((a, b) => a.desde.localeCompare(b.desde) || a.nombre.localeCompare(b.nombre));
+}
 ruta("GET", "/rrhh/resumen", (ctx, _p, q) => {
   soloEquipo(ctx);
   const mes = mesDeQ(q);
@@ -4374,10 +4386,11 @@ ruta("GET", "/rrhh/resumen", (ctx, _p, q) => {
   const cumple = R.proximosCumpleanos(gente, hoy);
   const mia = gente.find((p) => p.id === ctx.usuario.id);
   const fin = R.finContrato(mia?.fecha_ingreso ?? null, mia?.contrato_duracion ?? null);
-  const enVacaciones = [...new Set(E.solicitudesRrhh.filter((s) => s.tipo === "VACACIONES" && s.estado === "APROBADA" && s.fecha <= hoy && (s.fechaFin ?? s.fecha) >= hoy).map((s) => nombreDeUsuario(s.usuarioId)))].sort();
+  const vacaciones = vacacionesProximasMock(hoy, 30).map(({ area: _a, ...v }) => v);
+  const enVacaciones = [...new Set(vacaciones.filter((v) => v.dias <= 0).map((v) => v.nombre))].sort();
   const com = comunicadosMock(ctx);
   return {
-    mes, hoy, tarjetas: yo.tarjetas, horario: horarioRrhhMock(yo.horario), dias: yo.dias, cumpleanos: cumple,
+    mes, hoy, tarjetas: yo.tarjetas, horario: horarioRrhhMock(yo.horario), dias: yo.dias, cumpleanos: cumple, vacaciones,
     avisos: {
       miCumpleanos: cumple.some((c) => c.usuarioId === ctx.usuario.id && c.dias === 0), cumpleanosHoy: cumple.filter((c) => c.dias === 0 && c.usuarioId !== ctx.usuario.id).map((c) => c.nombre),
       enVacaciones, contrato: fin ? { fin, dias: Math.round((Date.parse(`${fin}T12:00:00Z`) - Date.parse(`${hoy}T12:00:00Z`)) / 86_400_000) } : null,
@@ -4404,8 +4417,44 @@ ruta("GET", "/rrhh/panel", (ctx, _p, q) => {
     recientes: gente.filter((p) => p.fecha_ingreso).sort((a, b) => b.fecha_ingreso!.localeCompare(a.fecha_ingreso!)).slice(0, 8).map((p) => ({ usuarioId: p.id, nombre: p.nombre, area: p.area, fechaIngreso: p.fecha_ingreso! })),
     contratos: R.contratosPorVencer(gente.map((p) => ({ id: p.id, nombre: p.nombre, fechaIngreso: p.fecha_ingreso, contratoDuracion: p.contrato_duracion })), hoy),
     cumpleanos: R.proximosCumpleanos(gente, hoy),
+    vacaciones: vacacionesProximasMock(hoy, 60).filter((v) => ve(v.area)).map(({ area: _a, ...v }) => v),
     personas: gente.map((p) => ({ usuarioId: p.id, nombre: p.nombre, area: p.area, cargo: p.cargo, ...meses.get(p.id)!.tarjetas })),
   } satisfies S<"PanelRrhh">;
+});
+
+// Fotos del equipo (7 dic, Ernesto): las mismas reglas que el backend real.
+ruta("GET", "/personas/fotos", (ctx) => {
+  soloEquipo(ctx);
+  return { datos: Object.entries(E.fotosEquipo).map(([usuarioId, f]) => ({ usuarioId, version: f.version })) };
+});
+ruta("GET", "/personas/:id/foto", (ctx, p) => {
+  soloEquipo(ctx);
+  const f = E.fotosEquipo[p.id];
+  if (!f) throw new ErrorApi(404, "NO_ENCONTRADO", "Esa persona no tiene foto");
+  return new Response(Buffer.from(f.base64, "base64"), { headers: { "content-type": f.tipo, "cache-control": "private, max-age=86400" } });
+});
+function puedeCambiarFotoMock(ctx: Ctx, id: string) {
+  soloEquipo(ctx);
+  if (ctx.esServicio) throw new ErrorApi(403, "SIN_PERMISO", "La foto la cambia la persona o Administración");
+  if (!E.usuarios.some((u) => u.id === id && u.tipo === "EQUIPO")) throw new ErrorApi(404, "NO_ENCONTRADO", "No encontramos a esa persona del equipo");
+  if (id !== ctx.usuario.id && !esNivelAdmin(ctx)) throw new ErrorApi(403, "SIN_PERMISO", "Solo puedes cambiar tu foto");
+}
+let versionFoto = Date.now();
+ruta("PUT", "/personas/:id/foto", async (ctx, p, _q, req) => {
+  puedeCambiarFotoMock(ctx, p.id);
+  const b = await cuerpo(req);
+  const m = typeof b.foto === "string" ? /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(b.foto) : null;
+  if (!m) validar([{ campo: "foto", mensaje: "Elige una imagen JPG, PNG o WebP" }]);
+  const largo = Buffer.from(m![2], "base64").length;
+  if (!largo || largo > 300_000) validar([{ campo: "foto", mensaje: "La foto pesa demasiado (hasta 300 KB)" }]);
+  const version = String(++versionFoto);
+  E.fotosEquipo[p.id] = { base64: m![2], tipo: m![1], version };
+  return { usuarioId: p.id, version } satisfies S<"FotoPersona">;
+});
+ruta("DELETE", "/personas/:id/foto", (ctx, p) => {
+  puedeCambiarFotoMock(ctx, p.id);
+  delete E.fotosEquipo[p.id];
+  return null;
 });
 ruta("GET", "/rrhh/personas/:id", (ctx, p, q) => {
   soloEquipo(ctx);
@@ -5048,14 +5097,14 @@ ruta("GET", "/me/jarvis", (ctx) => {
   } satisfies S<"MiJarvis">;
 });
 
-// «Mi cuenta» del equipo (reunión 6 nov). En la demo no hay InooWork: sin foto ni enlace para la contraseña.
+// «Mi cuenta» del equipo (reunión 6 nov). En la demo no hay InooWork: sin enlace para la contraseña.
 ruta("GET", "/me/cuenta", (ctx) => {
   soloEquipo(ctx);
   const u = ctx.usuario;
   const { mes } = diaYMesLima(new Date());
   const mios = E.consumoJarvis.filter((c) => c.usuarioId === u.id && diaYMesLima(new Date(c.creadoEn)).mes === mes);
   return {
-    perfil: { nombre: u.nombre, email: u.email, cargo: u.cargo, area: u.area, nivelAcceso: nivelDe(u), esSuperUsuario: !!u.esSuperUsuario, areasLideradas: u.areasLideradas ?? [], fotoUrl: null },
+    perfil: { nombre: u.nombre, email: u.email, cargo: u.cargo, area: u.area, nivelAcceso: nivelDe(u), esSuperUsuario: !!u.esSuperUsuario, areasLideradas: u.areasLideradas ?? [], fotoUrl: E.fotosEquipo[u.id] ? `/api/v1/personas/${u.id}/foto?v=${E.fotosEquipo[u.id].version}` : null },
     accesos: E.clientes.filter((c) => veCliente(ctx, c.id)).map((c) => ({ clienteId: c.id, nombre: c.nombre, acceso: veCliente(ctx, c.id, true) ? ("COMPLETO" as const) : ("PROYECTOS" as const) })),
     proyectosACargo: E.servicios.filter((s) => s.responsableId === u.id && (s.estado === "ACTIVO" || s.estado === "STANDBY")).length,
     jarvis: { gastoMesUsd: Math.round(mios.reduce((t, c) => t + c.costoUsd, 0) * 100) / 100, mensajesMes: mios.length, area: u.area },

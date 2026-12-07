@@ -6,9 +6,12 @@
  *    mi mes y, para Administración y leads, el equipo de hoy y del mes). Mi panel liviano (avisos del día y el mes en
  *    una línea). Aprobar, en Por revisar; cumpleaños y vacaciones, en el Calendario; comunicados y encuestas los publica
  *    Administración en Avisos y llegan a la campana; videos de bienvenida y perfil, en Mi cuenta.
+ *  · 7 dic (Ernesto): el panel del equipo del mes pasó a su propia página, «Panel de RRHH» (/equipo/rrhh), con cifras
+ *    de color; cumpleaños y vacaciones con foto, en Mi panel y en el panel. Asistencia queda con «Equipo hoy».
  */
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { LuCake, LuCalendarDays, LuCamera, LuChartColumn, LuDownload, LuMapPin, LuMegaphone, LuPlus, LuTriangleAlert, LuUsers, LuX } from "react-icons/lu";
+import { LuCake, LuCalendarDays, LuCamera, LuChartColumn, LuClipboardCheck, LuClock, LuDownload, LuMapPin, LuMegaphone, LuPlus, LuSearch, LuTreePalm, LuTriangleAlert, LuUsers, LuX } from "react-icons/lu";
+import { Avatar, CambiarFoto, useFoto } from "../fotos";
 import { api, descargarDesde, Enlace, fCorta, fDiaHora, useConsulta, type S } from "../base";
 import { Cabecera, Cargando, ErrorCarga, Estructura, Etiqueta, Modal, useAviso, usePortal } from "../componentes";
 import { AREAS, NOMBRE_AREA, type Area } from "../dominio/ia-equipo";
@@ -102,16 +105,41 @@ export function CalendarioMes({ dias, mes, alCambiarMes }: { dias: S<"DiaMes">[]
   );
 }
 
-export function ProximosCumpleanos({ lista }: { lista: S<"Cumpleanos">[] }) {
+const diaMes = (f: string) => `${Number(f.slice(8, 10))} ${MESES[Number(f.slice(5, 7)) - 1].slice(0, 3)}`;
+const enDias = (n: number) => (n === 1 ? "mañana" : `en ${n} días`);
+
+/** Cumpleaños con foto (7 dic, Ernesto: «sección de cumpleaños»). El de hoy, resaltado. */
+export function TiraCumpleanos({ lista, titulo = "Cumpleaños" }: { lista: S<"Cumpleanos">[]; titulo?: string }) {
   return (
-    <section className="tarjeta" style={{ padding: "14px 16px" }} aria-label="Próximos cumpleaños">
-      <h2 className="seccion-titulo" style={{ marginBottom: 8 }}><LuCake size={16} /> Próximos cumpleaños</h2>
-      {!lista.length ? <p className="texto-sm texto-muted">Nadie cargó su cumpleaños todavía (Mi cuenta → Información personal).</p> : (
-        <ul className="pila" style={{ gap: 6, listStyle: "none", padding: 0, margin: 0 }}>
-          {lista.slice(0, 6).map((c) => (
-            <li key={c.usuarioId} className="fila entre" style={{ gap: 8 }}>
-              <span className="texto-sm">{c.nombre}</span>
-              <span className="texto-xs texto-muted">{c.dias === 0 ? "¡Hoy!" : `${fCorta(c.fecha).slice(0, 6)} · en ${c.dias} ${c.dias === 1 ? "día" : "días"}`}</span>
+    <section className="tarjeta bloque-gente bloque-gente--cumple" aria-label={titulo}>
+      <h2 className="seccion-titulo" style={{ marginBottom: 10 }}><LuCake size={16} color="var(--c-marca-morado)" /> {titulo}</h2>
+      {!lista.length ? <p className="texto-sm texto-muted" style={{ margin: 0 }}>Nadie cumple años en los próximos días.</p> : (
+        <ul className="gente-tira">
+          {lista.map((c) => (
+            <li key={c.usuarioId} className={c.dias === 0 ? "hoy" : undefined}>
+              <Avatar id={c.usuarioId} nombre={c.nombre} tam={44} />
+              <span className="nombre">{c.nombre}</span>
+              <span className="cuando">{c.dias === 0 ? "¡Hoy cumple!" : `${diaMes(c.fecha)} · ${enDias(c.dias)}`}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** Quién está o estará de vacaciones (7 dic, Ernesto: «avisos de vacaciones»). */
+export function TiraVacaciones({ lista, titulo = "Vacaciones" }: { lista: S<"Vacaciones">[]; titulo?: string }) {
+  return (
+    <section className="tarjeta bloque-gente bloque-gente--vacaciones" aria-label={titulo}>
+      <h2 className="seccion-titulo" style={{ marginBottom: 10 }}><LuTreePalm size={16} color="var(--c-semaforo-verde)" /> {titulo}</h2>
+      {!lista.length ? <p className="texto-sm texto-muted" style={{ margin: 0 }}>Nadie sale de vacaciones en los próximos días.</p> : (
+        <ul className="gente-tira">
+          {lista.map((v) => (
+            <li key={`${v.usuarioId}-${v.desde}`} className={v.dias <= 0 ? "hoy" : undefined}>
+              <Avatar id={v.usuarioId} nombre={v.nombre} tam={44} />
+              <span className="nombre">{v.nombre}</span>
+              <span className="cuando">{v.dias <= 0 ? `De vacaciones hasta el ${diaMes(v.hasta)}` : `${diaMes(v.desde)} al ${diaMes(v.hasta)} · ${enDias(v.dias)}`}</span>
             </li>
           ))}
         </ul>
@@ -132,11 +160,9 @@ function AvisosDelDia({ a }: { a: S<"ResumenRrhh">["avisos"] }) {
   };
   const avisos: [string, ReactNode, ReactNode][] = [];
   if (a.miCumpleanos) avisos.push(["mio", <LuCake key="i" size={18} />, <><strong>¡Feliz cumpleaños!</strong> De parte de toda la familia Inoo.</>]);
-  if (a.cumpleanosHoy.length) avisos.push(["cumple", <LuCake key="i" size={18} />, <>Hoy cumple{a.cumpleanosHoy.length > 1 ? "n" : ""} años <strong>{a.cumpleanosHoy.join(", ")}</strong>. ¡Salúdal{a.cumpleanosHoy.length > 1 ? "os" : "o"}!</>]);
   if (a.comunicado) avisos.push([`com-${a.comunicado.id}`, <LuMegaphone key="i" size={18} />, <><strong>{a.comunicado.titulo}</strong>{a.comunicado.mensaje ? ` · ${a.comunicado.mensaje}` : ""}</>]);
 
   if (a.contrato && a.contrato.dias <= 15) avisos.push(["contrato", <LuTriangleAlert key="i" size={18} />, <>{a.contrato.dias < 0 ? "Tu contrato venció" : a.contrato.dias === 0 ? "Tu contrato vence hoy" : `Tu contrato vence en ${a.contrato.dias} ${a.contrato.dias === 1 ? "día" : "días"}`} ({fCorta(a.contrato.fin)}). Habla con RRHH.</>]);
-  if (a.enVacaciones.length) avisos.push(["vacaciones", <LuCalendarDays key="i" size={18} />, <>De vacaciones hoy: <strong>{a.enVacaciones.join(", ")}</strong>.</>]);
   const visibles = avisos.filter(([id]) => !cerrados.includes(id));
   if (!visibles.length && !a.encuestasPendientes) return null;
   return (
@@ -174,9 +200,10 @@ function EncuestasPendientes() {
 }
 
 /** Mi panel (5 dic): liviano. Los avisos del día y el mes en una línea; el resto vive en Asistencia y en el Calendario. */
-export function InicioRrhh() {
+export function InicioRrhh({ cifras }: { cifras?: ReactNode } = {}) {
   const { datos: d } = useConsulta<S<"ResumenRrhh">>("/rrhh/resumen");
-  if (!d) return null;
+  if (!d) return <>{cifras}</>;
+  const cumple = d.cumpleanos.filter((c) => c.dias <= 30).slice(0, 10);
   return (
     <section aria-label="Mi asistencia del mes" style={{ marginBottom: 6 }}>
       <AvisosDelDia a={d.avisos} />
@@ -185,6 +212,13 @@ export function InicioRrhh() {
         <ResumenMes t={d.tarjetas} />
         <Enlace a="/equipo/asistencia?ver=mes" className="enlace texto-sm">Ver mi mes</Enlace>
       </div>
+      {cifras}
+      {(cumple.length > 0 || d.vacaciones.length > 0) && (
+        <div className="inicio-gente">
+          {cumple.length > 0 && <TiraCumpleanos lista={cumple} titulo="Próximos cumpleaños" />}
+          {d.vacaciones.length > 0 && <TiraVacaciones lista={d.vacaciones} titulo="Vacaciones del equipo" />}
+        </div>
+      )}
     </section>
   );
 }
@@ -310,7 +344,7 @@ function MisSolicitudes() {
   );
 }
 
-type Ver = "hoy" | "pedir" | "solicitudes" | "mes" | "equipo-hoy" | "equipo-mes";
+type Ver = "hoy" | "pedir" | "solicitudes" | "mes" | "equipo-hoy";
 /**
  * Asistencia (5 dic): lo de InooWork en una sola entrada del menú. Para todos: hoy, pedir, mis solicitudes y mi mes.
  * Administración y los leads, además, el equipo de hoy (reporte diario) y el mes (panel). Las aprobaciones, en Por revisar.
@@ -328,14 +362,16 @@ function Asistencia() {
   const veEquipo = sesion?.usuario.nivelAcceso === "ADMIN" || !!sesion?.usuario.esLead;
   const [ver, setVer] = useState<Ver>("hoy");
   useEffect(() => {
-    const v = new URLSearchParams(window.location.search).get("ver") as Ver | null;
-    if (v && ["hoy", "pedir", "solicitudes", "mes", "equipo-hoy", "equipo-mes"].includes(v)) setVer(v);
+    const v = new URLSearchParams(window.location.search).get("ver");
+    // 7 dic: «Equipo del mes» pasó a su propia página, el Panel de RRHH.
+    if (v === "equipo-mes") { window.location.replace("/equipo/rrhh"); return; }
+    if (v && ["hoy", "pedir", "solicitudes", "mes", "equipo-hoy"].includes(v)) setVer(v as Ver);
   }, []);
   const cambiar = (v: Ver) => {
     setVer(v);
     window.history.replaceState(null, "", v === "hoy" ? window.location.pathname : `?ver=${v}`);
   };
-  const pestanas: [Ver, string][] = [["hoy", "Hoy"], ["pedir", "Pedir"], ["solicitudes", "Mis solicitudes"], ["mes", "Mi mes"], ...(veEquipo ? [["equipo-hoy", "Equipo hoy"], ["equipo-mes", "Equipo del mes"]] as [Ver, string][] : [])];
+  const pestanas: [Ver, string][] = [["hoy", "Hoy"], ["pedir", "Pedir"], ["solicitudes", "Mis solicitudes"], ["mes", "Mi mes"], ...(veEquipo ? [["equipo-hoy", "Equipo hoy"]] as [Ver, string][] : [])];
   return (
     <>
       <Cabecera titulo="Asistencia" bajada="Marca tu ingreso, pide permisos u horas extra y mira tu mes." />
@@ -351,7 +387,6 @@ function Asistencia() {
       {ver === "solicitudes" && <MisSolicitudes />}
       {ver === "mes" && <MiMes />}
       {ver === "equipo-hoy" && veEquipo && <ReporteDiario />}
-      {ver === "equipo-mes" && veEquipo && <PanelRrhh />}
     </>
   );
 }
@@ -543,52 +578,82 @@ function GraficoMes({ dias }: { dias: S<"PanelRrhh">["dias"] }) {
     </section>
   );
 }
+export function PantallaPanelRrhh() {
+  return (
+    <Estructura espacio="equipo" migas="Panel de RRHH">
+      <Cabecera titulo="Panel de RRHH" bajada="Cómo va el equipo: asistencia, solicitudes, cumpleaños, vacaciones y contratos." />
+      <PanelRrhh />
+    </Estructura>
+  );
+}
+
+function Cifra({ tono, icono, valor, texto, a }: { tono: "morado" | "verde" | "ambar" | "azul" | "rojo"; icono: ReactNode; valor: ReactNode; texto: string; a?: string }) {
+  const cuerpo = <><span className="cifra-icono" aria-hidden>{icono}</span><strong>{valor}</strong><span>{texto}</span></>;
+  return a ? <Enlace a={a} className={`cifra cifra--${tono}`}>{cuerpo}</Enlace> : <div className={`cifra cifra--${tono}`}>{cuerpo}</div>;
+}
+
+/** Panel de RRHH (7 dic, Ernesto: «falta el dashboard»). Antes era la pestaña «Equipo del mes» de Asistencia. */
 function PanelRrhh() {
-  const [mes, setMes] = useState(hoyLima().slice(0, 7));
+  const hoy = hoyLima();
+  const [mes, setMes] = useState(hoy.slice(0, 7));
   const { datos: d, error, recargar } = useConsulta<S<"PanelRrhh">>(`/rrhh/panel?mes=${mes}`);
   const [q, setQ] = useState("");
   if (error) return <ErrorCarga error={error} reintentar={recargar} />;
   if (!d) return <Cargando />;
-  const personas = d.personas.filter((p) => p.nombre.toLowerCase().includes(q.trim().toLowerCase()));
+  const t = q.trim().toLowerCase();
+  const personas = d.personas.filter((p) => !t || [p.nombre, p.cargo ?? "", area(p.area)].some((x) => x.toLowerCase().includes(t)));
+  const deHoy = d.dias.find((x) => x.fecha === hoy);
+  const suma = d.dias.reduce((a, x) => ({ p: a.p + x.puntuales, t: a.t + x.tardanzas }), { p: 0, t: 0 });
+  const puntualidad = suma.p + suma.t ? Math.round((suma.p / (suma.p + suma.t)) * 100) : null;
+  const deVacaciones = new Set(d.vacaciones.filter((v) => v.dias <= 0).map((v) => v.usuarioId)).size;
   return (
-    <div className="pila" style={{ gap: 14 }}>
-      <div className="fila entre" style={{ gap: 8, flexWrap: "wrap" }}>
-        <span className="fila" style={{ gap: 6 }}>
-          <button type="button" className="boton-icono" aria-label="Mes anterior" onClick={() => setMes(moverMes(mes, -1))}>‹</button>
-          <strong>{nombreMes(mes)}</strong>
-          <button type="button" className="boton-icono" aria-label="Mes siguiente" onClick={() => setMes(moverMes(mes, 1))}>›</button>
-        </span>
+    <div className="pila" style={{ gap: 16 }}>
+      <div className="fila" style={{ gap: 6 }}>
+        <button type="button" className="boton-icono" aria-label="Mes anterior" onClick={() => setMes(moverMes(mes, -1))}>‹</button>
+        <strong>{nombreMes(mes)}</strong>
+        <button type="button" className="boton-icono" aria-label="Mes siguiente" onClick={() => setMes(moverMes(mes, 1))}>›</button>
       </div>
-      <p className="resumen-linea" style={{ margin: 0 }}>
-        <span><LuUsers size={14} /> <strong>{d.totalColaboradores}</strong> colaboradores</span>
-        <span className={d.solicitudesPendientes ? "texto-alerta" : undefined}><strong>{d.solicitudesPendientes}</strong> {d.solicitudesPendientes === 1 ? "solicitud pendiente" : "solicitudes pendientes"} {d.solicitudesPendientes > 0 && <Enlace a="/equipo/por-revisar" className="enlace">Revisar</Enlace>}</span>
-        <span><strong>{textoHoras(d.horasExtraAprobadasMes)}</strong> de horas extra aprobadas</span>
-      </p>
+      <div className="cifras">
+        <Cifra tono="morado" icono={<LuUsers size={16} />} valor={d.totalColaboradores} texto="colaboradores" />
+        {deHoy && <Cifra tono="verde" icono={<LuClock size={16} />} valor={deHoy.puntuales + deHoy.tardanzas} texto={`marcaron hoy${deHoy.tardanzas ? ` · ${deHoy.tardanzas} tarde` : ""}`} a="/equipo/asistencia?ver=equipo-hoy" />}
+        <Cifra tono={suma.t ? "ambar" : "azul"} icono={<LuChartColumn size={16} />} valor={puntualidad === null ? "—" : `${puntualidad} %`} texto={`puntualidad · ${suma.t} ${suma.t === 1 ? "tardanza" : "tardanzas"}`} />
+        <Cifra tono="verde" icono={<LuTreePalm size={16} />} valor={deVacaciones} texto="de vacaciones hoy" />
+        <Cifra tono={d.solicitudesPendientes ? "rojo" : "morado"} icono={<LuClipboardCheck size={16} />} valor={d.solicitudesPendientes} texto="por aprobar" a="/equipo/por-revisar" />
+        <Cifra tono="azul" icono={<LuCalendarDays size={16} />} valor={textoHoras(d.horasExtraAprobadasMes)} texto="horas extra aprobadas" />
+      </div>
+      <div className="inicio-gente" style={{ marginTop: 0 }}>
+        <TiraCumpleanos lista={d.cumpleanos.filter((c) => c.dias <= 60)} titulo="Próximos cumpleaños" />
+        <TiraVacaciones lista={d.vacaciones} titulo="Vacaciones (próximos 60 días)" />
+      </div>
       <div className="rrhh-dos">
         <GraficoMes dias={d.dias} />
         <section className="tarjeta" style={{ padding: "14px 16px" }} aria-label="Próximos vencimientos">
-          <h2 className="seccion-titulo"><LuTriangleAlert size={16} /> Contratos por vencer</h2>
+          <h2 className="seccion-titulo"><LuTriangleAlert size={16} color="var(--c-alerta)" /> Contratos por vencer</h2>
           {!d.contratos.length ? <p className="texto-sm texto-muted">Sin vencimientos próximos.</p> : (
-            <ul className="pila" style={{ gap: 6, listStyle: "none", padding: 0, margin: 0 }}>
+            <ul className="pila" style={{ gap: 8, listStyle: "none", padding: 0, margin: 0 }}>
               {d.contratos.map((c) => (
                 <li key={c.usuarioId} className="fila entre" style={{ gap: 8 }}>
-                  <Enlace a={`/equipo/colaborador?id=${c.usuarioId}`} className="enlace texto-sm">{c.nombre}</Enlace>
+                  <Enlace a={`/equipo/colaborador?id=${c.usuarioId}`} className="persona-celda enlace texto-sm"><Avatar id={c.usuarioId} nombre={c.nombre} tam={28} />{c.nombre}</Enlace>
                   <Etiqueta tono={c.dias < 0 ? "rojo" : c.dias <= 10 ? "ambar" : "gris"}>{c.dias < 0 ? `Venció el ${fCorta(c.fin)}` : c.dias === 0 ? "Vence hoy" : `${fCorta(c.fin)} · en ${c.dias} d`}</Etiqueta>
                 </li>
               ))}
             </ul>
           )}
           <h2 className="seccion-titulo" style={{ marginTop: 14 }}>Colaboradores recientes</h2>
-          <ul className="pila" style={{ gap: 6, listStyle: "none", padding: 0, margin: 0 }}>
-            {d.recientes.map((r) => <li key={r.usuarioId} className="fila entre texto-sm"><Enlace a={`/equipo/colaborador?id=${r.usuarioId}`} className="enlace">{r.nombre}</Enlace><span className="texto-xs texto-muted">{area(r.area)} · {fCorta(r.fechaIngreso)}</span></li>)}
+          <ul className="pila" style={{ gap: 8, listStyle: "none", padding: 0, margin: 0 }}>
+            {d.recientes.map((r) => (
+              <li key={r.usuarioId} className="fila entre texto-sm" style={{ gap: 8 }}>
+                <Enlace a={`/equipo/colaborador?id=${r.usuarioId}`} className="persona-celda enlace"><Avatar id={r.usuarioId} nombre={r.nombre} tam={28} />{r.nombre}</Enlace>
+                <span className="texto-xs texto-muted">{area(r.area)} · {fCorta(r.fechaIngreso)}</span>
+              </li>
+            ))}
           </ul>
         </section>
       </div>
-      <ProximosCumpleanos lista={d.cumpleanos} />
       <section className="tarjeta" style={{ padding: "14px 16px" }} aria-label="Colaboradores">
         <div className="fila entre" style={{ gap: 8, flexWrap: "wrap" }}>
-          <h2 className="seccion-titulo" style={{ margin: 0 }}>Colaboradores ({d.personas.length})</h2>
-          <div className="entrada" style={{ maxWidth: 260 }}><input aria-label="Buscar colaborador" placeholder="Buscar por nombre…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+          <h2 className="seccion-titulo" style={{ margin: 0 }}>Colaboradores ({personas.length === d.personas.length ? d.personas.length : `${personas.length} de ${d.personas.length}`})</h2>
+          <div className="entrada" style={{ maxWidth: 280 }}><input type="search" aria-label="Buscar colaborador" placeholder="Nombre, cargo o área" value={q} onChange={(e) => setQ(e.target.value)} /><span className="icono-campo" aria-hidden><LuSearch size={14} /></span></div>
         </div>
         <div className="tabla-envoltura">
           <table className="tabla">
@@ -596,12 +661,19 @@ function PanelRrhh() {
             <tbody>
               {personas.map((p) => (
                 <tr key={p.usuarioId}>
-                  <td><Enlace a={`/equipo/colaborador?id=${p.usuarioId}`} className="enlace">{p.nombre}</Enlace>{p.cargo && <span className="texto-xs texto-muted" style={{ display: "block" }}>{p.cargo}</span>}</td>
+                  <td>
+                    <Enlace a={`/equipo/colaborador?id=${p.usuarioId}`} className="persona-celda">
+                      <Avatar id={p.usuarioId} nombre={p.nombre} />
+                      <span><span className="enlace" style={{ display: "block" }}>{p.nombre}</span>{p.cargo && <span className="texto-xs texto-muted">{p.cargo}</span>}</span>
+                    </Enlace>
+                  </td>
                   <td className="texto-sm">{area(p.area)}</td>
-                  <td>{p.puntualidad} %</td><td>{p.tardanzas}</td><td>{p.faltas}</td>
+                  <td><Etiqueta tono={p.puntualidad >= 90 ? "verde" : p.puntualidad >= 70 ? "ambar" : "rojo"}>{p.puntualidad} %</Etiqueta></td>
+                  <td>{p.tardanzas}</td><td className={p.faltas ? "texto-alerta" : undefined}>{p.faltas}</td>
                   <td className={p.horasExtraDisponibles < 0 ? "texto-alerta" : undefined}>{textoHoras(p.horasExtraDisponibles)}</td>
                 </tr>
               ))}
+              {!personas.length && <tr><td colSpan={6} className="texto-sm texto-muted">Nadie coincide con «{q}».</td></tr>}
             </tbody>
           </table>
         </div>
@@ -609,8 +681,6 @@ function PanelRrhh() {
     </div>
   );
 }
-// ───────────────────────────── /equipo/colaborador?id=: detalle del colaborador
-
 function GrillaHorario({ horario }: { horario: S<"FichaRrhh">["horario"] }) {
   const desde = Math.min(7 * 60, ...horario.map((b) => Number(b.inicio.slice(0, 2)) * 60));
   const hasta = Math.max(19 * 60, ...horario.map((b) => Number(b.fin.slice(0, 2)) * 60 + 60));
@@ -638,6 +708,7 @@ function Colaborador({ id }: { id: string }) {
   const [mes, setMes] = useState(hoyLima().slice(0, 7));
   const { datos: d, error, recargar } = useConsulta<S<"PersonaRrhh">>(`/rrhh/personas/${id}?mes=${mes}`);
   const [editando, setEditando] = useState(false);
+  const foto = useFoto(id);
   if (error) return <ErrorCarga error={error} reintentar={recargar} />;
   if (!d) return <Cargando />;
   const enlaceClave = async () => {
@@ -652,8 +723,12 @@ function Colaborador({ id }: { id: string }) {
   return (
     <div className="pila" style={{ gap: 14 }}>
       <div className="fila entre" style={{ gap: 10, flexWrap: "wrap" }}>
-        <div className="pila" style={{ gap: 2 }}>
-          <span className="texto-sm texto-muted">{p.cargo ?? "Colaborador"} · {area(p.area)} · {p.correo}</span>
+        <div className="fila" style={{ gap: 12 }}>
+          <Avatar id={p.usuarioId} nombre={p.nombre} tam={56} />
+          <div className="pila" style={{ gap: 6 }}>
+            <span className="texto-sm texto-muted">{p.cargo ?? "Colaborador"} · {area(p.area)} · {p.correo}</span>
+            {d.puedeEditar && <CambiarFoto usuarioId={p.usuarioId} nombre={p.nombre} tieneFoto={!!foto} chico alCambiar={(r) => avisar({ titulo: r.mensaje, error: !r.ok })} />}
+          </div>
         </div>
         {d.puedeEditar && (
           <span className="fila" style={{ gap: 8, flexWrap: "wrap" }}>
@@ -700,7 +775,7 @@ export function PantallaColaborador() {
   const { datos } = useConsulta<S<"PersonaRrhh">>(id ? `/rrhh/personas/${id}` : null);
   return (
     <Estructura espacio="equipo" migas={datos?.persona.nombre ?? "Colaborador"}>
-      <Enlace a="/equipo/asistencia?ver=equipo-mes" className="volver">← Equipo del mes</Enlace>
+      <Enlace a="/equipo/rrhh" className="volver">← Panel de RRHH</Enlace>
       <Cabecera titulo={datos?.persona.nombre ?? "Colaborador"} bajada="Asistencia del mes, solicitudes, horario y ficha." />
       {id ? <Colaborador id={id} /> : <Cargando />}
     </Estructura>
@@ -764,7 +839,7 @@ function ReporteDiario() {
                 const ub = j.find((a) => a.ubicacion)?.ubicacion;
                 return (
                   <tr key={p.usuarioId}>
-                    <td><Enlace a={`/equipo/colaborador?id=${p.usuarioId}`} className="enlace">{p.nombre}</Enlace></td>
+                    <td><Enlace a={`/equipo/colaborador?id=${p.usuarioId}`} className="persona-celda enlace"><Avatar id={p.usuarioId} nombre={p.nombre} tam={28} />{p.nombre}</Enlace></td>
                     <td className="texto-sm texto-muted">{area(p.area)}</td>
                     <td>{j.map((a) => hora(a.entrada)).join(" · ") || "—"}</td>
                     <td>{j.map((a) => hora(a.salida)).join(" · ") || "—"}</td>

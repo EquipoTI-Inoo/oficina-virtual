@@ -7,7 +7,10 @@ import {
   LuKeyRound,
   LuShieldCheck,
   LuLayoutGrid,
+  LuChevronDown,
+  LuHeartHandshake,
 } from "react-icons/lu";
+import { Avatar } from "./fotos";
 import { pideAccion } from "./dominio/por-revisar";
 import { fDiaHora, api, cambiarClienteActivo, cerrarSesion, clienteActivo, entrarComoCliente, salirDeVistaCliente, Enlace, fCorta, fHoyLargo, leerSesion, useConsulta, useNavegacion, type S, ProblemaApi, comoCliente, rolCliente, cuentaActiva } from "./base";
 
@@ -455,6 +458,8 @@ const NAV_EQUIPO = [
   { a: "/equipo/mi-trabajo", texto: "Mi trabajo", icono: <LuListChecks />, contador: "trabajo" },
   // 5 dic (fusión con InooWork): marcar, pedir permisos u horas extra y ver el mes. Lo del equipo, en pestañas de la misma página.
   { a: "/equipo/asistencia", texto: "Asistencia", icono: <LuClock /> },
+  // 7 dic (Ernesto: «falta el dashboard de RRHH»): estaba escondido en una pestaña de Asistencia. Administración y leads.
+  { a: "/equipo/rrhh", texto: "Panel de RRHH", icono: <LuHeartHandshake />, rrhh: true },
   // 13 nov (auditoría): la bandeja del AM (requerimientos enviados y entregables por enviar o corregir).
   { a: "/equipo/por-revisar", texto: "Por revisar", icono: <LuFileCheck />, contador: "porRevisar" },
   { a: "/equipo/calendario", texto: "Calendario", icono: <LuCalendarDays /> },
@@ -480,6 +485,7 @@ function navPara(espacio: "cliente" | "equipo", sesion: S<"Sesion"> | null) {
     .filter((n) => !("permiso" in n) || sesion?.usuario.permisos?.some((x) => x === n.permiso))
     .filter((n) => !("porCuenta" in n) || (!!nivel && nivel !== "PROYECTO"))
     .filter((n) => !("asigna" in n) || !!sesion?.usuario.esLead || !!sesion?.usuario.permisos?.includes("ASIGNAR_ACCESOS"))
+    .filter((n) => !("rrhh" in n) || nivel === "ADMIN" || !!sesion?.usuario.esLead)
 
     .map((n) => (n.a === "/equipo/clientes" && nivel === "PROYECTO" ? { ...n, texto: "Mis marcas" } : n));
 }
@@ -729,8 +735,8 @@ function Lateral({ espacio, contadores, sesion, aviso, cosmiq, alNavegar, plegad
             {u?.iniciales ?? "··"}
           </Enlace>
         ) : (
-          <Enlace a="/equipo/mi-cuenta" className="avatar" aria-label="Mi cuenta" onClick={alNavegar}>
-            {u?.iniciales ?? "··"}
+          <Enlace a="/equipo/mi-cuenta" className="avatar-enlace" aria-label="Mi cuenta" onClick={alNavegar}>
+            <Avatar id={u?.id} nombre={u?.nombre ?? ""} />
           </Enlace>
         )}
         <span>
@@ -783,8 +789,16 @@ function MenuCuenta({ sesion, espacio = "cliente" }: { sesion: S<"Sesion"> | nul
   };
   return (
     <div className="menu-cuenta" ref={caja}>
-      <button type="button" className="avatar avatar--boton" aria-label="Abrir mi cuenta" aria-haspopup="menu" aria-expanded={abierto} onClick={() => setAbierto((v) => !v)}>
-        {sesion?.usuario.iniciales ?? ""}
+      {/* 7 dic (Ernesto): como en InooWork, nombre y cargo, la foto y la flecha; la lupa y la campana quedan al costado. */}
+      <button type="button" className="cuenta-boton" aria-label="Abrir mi cuenta" aria-haspopup="menu" aria-expanded={abierto} onClick={() => setAbierto((v) => !v)}>
+        {sesion && (
+          <span className="cuenta-boton-texto">
+            <strong>{sesion.usuario.nombre}</strong>
+            {sesion.usuario.cargo && <span>{sesion.usuario.cargo}</span>}
+          </span>
+        )}
+        <Avatar id={espacio === "cliente" ? null : sesion?.usuario.id} nombre={sesion?.usuario.nombre ?? ""} tam={36} />
+        <LuChevronDown size={16} aria-hidden />
       </button>
       {abierto && (
         <div className="menu-cuenta-caja" role="menu">
