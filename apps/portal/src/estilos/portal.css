@@ -2799,7 +2799,7 @@ h1, h2, h3, .tarjeta-titulo, .seccion-titulo { letter-spacing: -0.01em; }
 
 /* 13 nov · 2.ª auditoría (frontend-design): fuera las marcas de plantilla.
    - Sin MAYÚSCULAS espaciadas en etiquetas: las etiquetas van en frase normal; el morado ya las distingue.
-   - Las tarjetas se separan con el borde, sin sombra; la sombra queda solo para lo que flota (menús, modales).
+   - (7 dic: la sombra suave de las tarjetas volvió; ver «Más vida» al final del archivo.)
    - Negro puro (#000) como pide el manual; la línea en degradado es el único gesto de marca. */
 .antetitulo { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: var(--t-sm); }
 .nav-grupo, .logo-sub, .tabla th, .ficha-seccion, .panel-lateral-cab { text-transform: none; letter-spacing: 0; }
@@ -3264,7 +3264,7 @@ tr:hover > td > .fila-asa-alto::after, .redimensionando-alto .fila-asa-alto::aft
 .asistencia-reloj { padding: 24px; display: grid; gap: 10px; justify-items: center; text-align: center; }
 .asistencia-hora { font-size: clamp(2.2rem, 7vw, 3.6rem); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 .asistencia-camara { width: 100%; min-height: 160px; border: 1px dashed var(--c-borde-fuerte, var(--c-borde)); border-radius: 16px; display: grid; place-items: center; gap: 6px; padding: 16px; color: var(--c-muted); }
-.asistencia-estado { padding: 16px 18px; background: var(--c-marca-morado); color: #fff; }
+.asistencia-estado { padding: 16px 18px; background: linear-gradient(135deg, #9238e0 0%, #62199f 100%); color: #fff; border: 0; box-shadow: 0 10px 26px rgba(139, 47, 214, 0.28); }
 .asistencia-estado-lista { display: grid; gap: 8px; margin: 8px 0 0; }
 .asistencia-estado-lista div { display: flex; justify-content: space-between; gap: 8px; }
 .asistencia-estado-lista dt { opacity: 0.85; } .asistencia-estado-lista dd { margin: 0; font-weight: 700; }
@@ -3355,3 +3355,86 @@ a.cifra:hover { box-shadow: var(--sombra-suave); }
 .persona-celda { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
 .avatar-enlace { display: inline-flex; border-radius: 50%; text-decoration: none; }
 .avatar-enlace:hover .avatar { box-shadow: 0 0 0 3px var(--c-primario-suave); }
+
+/* ───────────────────────── 7 dic · Más vida, como InooWork (Joaquín: «está feo, plano y monótono»)
+   Vuelven la sombra suave y las esquinas grandes en las tarjetas, las cifras con degradado de color, la tarjeta de
+   asistencia en morado y los íconos de los títulos en un cuadrito de color. Reemplaza la regla del 13 nov que dejaba
+   las tarjetas sin sombra. Los degradados usan tonos oscuros para que el texto blanco se lea (4,5:1 o más). */
+:root {
+  --r-lg: 22px;
+  --sombra-tarjeta: 0 1px 2px rgba(16, 0, 40, 0.04), 0 6px 22px rgba(16, 0, 40, 0.06);
+  --sombra-tarjeta-alta: 0 2px 4px rgba(16, 0, 40, 0.05), 0 14px 32px rgba(16, 0, 40, 0.1);
+  --g-morado: linear-gradient(135deg, #9238e0 0%, #62199f 100%);
+  --g-verde: linear-gradient(135deg, #15803d 0%, #0f5f2d 100%);
+  --g-ambar: linear-gradient(135deg, #b45309 0%, #8a3a06 100%);
+  --g-azul: linear-gradient(135deg, #2563eb 0%, #1e3a8a 100%);
+  --g-rojo: linear-gradient(135deg, #c62828 0%, #8e1616 100%);
+  --g-rosa: linear-gradient(135deg, #db2777 0%, #9d174d 100%);
+}
+.tarjeta { box-shadow: var(--sombra-tarjeta); border-color: color-mix(in srgb, var(--c-borde) 70%, transparent); }
+a.tarjeta { transition: box-shadow 0.2s, transform 0.2s, border-color 0.2s; }
+a.tarjeta:hover { box-shadow: var(--sombra-tarjeta-alta); transform: translateY(-2px); border-color: var(--c-primario-borde); }
+
+/* Botón principal: morado de la marca con sombra de color (en InooWork el botón principal es morado). */
+.boton--primario { background: var(--c-primario-solido); border-color: var(--c-primario-solido); color: #fff; box-shadow: 0 6px 16px rgba(139, 47, 214, 0.25); }
+.boton--primario:hover { background: var(--c-primario-hover); border-color: var(--c-primario-hover); }
+.boton--primario:disabled { box-shadow: none; }
+
+/* Menú: el activo con el morado lleno y su sombra. */
+.nav-item { transition: background 0.15s, color 0.15s; }
+.nav-item:hover { color: var(--c-tinta); }
+.nav-item[aria-current="page"] { background: var(--g-morado); color: #fff; box-shadow: 0 6px 16px rgba(139, 47, 214, 0.25); }
+.nav-item[aria-current="page"] .nav-contador { color: #fff; }
+
+/* Íconos de los títulos de tarjeta: cuadrito con degradado. */
+.tarjeta-titulo > svg:first-child, .bloque-gente .seccion-titulo > svg:first-child {
+  box-sizing: content-box; padding: 7px; border-radius: 10px; background: var(--g-morado); color: #fff !important; flex: none; vertical-align: middle;
+}
+.bloque-gente .seccion-titulo { font-size: var(--t-lg); display: flex; align-items: center; gap: 10px; }
+.bloque-gente--cumple .seccion-titulo > svg:first-child { background: var(--g-rosa); }
+.bloque-gente--vacaciones .seccion-titulo > svg:first-child { background: var(--g-verde); }
+.bloque-gente--cumple, .bloque-gente--vacaciones { border-left: 1px solid color-mix(in srgb, var(--c-borde) 70%, transparent); }
+.bloque-gente { padding: 16px 18px; }
+.gente-tira li { background: var(--c-blanco); border-radius: 16px; transition: transform 0.15s, box-shadow 0.15s; }
+.gente-tira li:hover { transform: translateY(-2px); box-shadow: var(--sombra-suave); }
+.bloque-gente--cumple .gente-tira li.hoy { background: #fdf2f8; border-color: #f9a8d4; }
+
+/* Cifras del Panel de RRHH: tarjetas llenas de color, como las de InooWork. */
+.cifras { gap: 14px; }
+.cifra {
+  position: relative; overflow: hidden; border: 0; border-radius: 20px; padding: 16px 18px; gap: 4px;
+  background: var(--cifra-g, var(--g-morado)); color: #fff;
+  box-shadow: 0 8px 20px var(--cifra-sombra, rgba(139, 47, 214, 0.22)); transition: transform 0.2s, box-shadow 0.2s;
+}
+.cifra::after { content: ""; position: absolute; right: -28px; top: -28px; width: 96px; height: 96px; border-radius: 50%; background: rgba(255, 255, 255, 0.1); pointer-events: none; }
+a.cifra:hover { transform: translateY(-3px); box-shadow: 0 12px 26px var(--cifra-sombra, rgba(139, 47, 214, 0.3)); }
+.cifra-icono { width: 34px; height: 34px; border-radius: 12px; background: rgba(255, 255, 255, 0.2); color: #fff; }
+.cifra strong { color: #fff; }
+.cifra span { color: rgba(255, 255, 255, 0.92); }
+.cifra--morado { --cifra-g: var(--g-morado); --cifra-sombra: rgba(139, 47, 214, 0.25); }
+.cifra--verde { --cifra-g: var(--g-verde); --cifra-sombra: rgba(21, 128, 61, 0.22); }
+.cifra--ambar { --cifra-g: var(--g-ambar); --cifra-sombra: rgba(180, 83, 9, 0.22); }
+.cifra--azul { --cifra-g: var(--g-azul); --cifra-sombra: rgba(37, 99, 235, 0.22); }
+.cifra--rojo { --cifra-g: var(--g-rojo); --cifra-sombra: rgba(198, 40, 40, 0.22); }
+
+/* Tarjeta de asistencia de hoy (Mi panel y Asistencia): morado lleno, como la de InooWork. */
+.asistencia-tarjeta { position: relative; overflow: hidden; border: 0; background: var(--g-morado); color: #fff; box-shadow: 0 10px 26px rgba(139, 47, 214, 0.28); }
+.asistencia-tarjeta::before { content: ""; position: absolute; right: -40px; bottom: -60px; width: 200px; height: 200px; border-radius: 50%; background: radial-gradient(circle, rgba(33, 249, 33, 0.28), transparent 70%); pointer-events: none; }
+.asistencia-tarjeta .texto-muted { color: rgba(255, 255, 255, 0.85) !important; }
+.asistencia-tarjeta strong { color: #fff; font-size: var(--t-lg); }
+.asistencia-tarjeta .boton--primario { background: #fff; border-color: #fff; color: #330a55; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18); }
+.asistencia-tarjeta .boton--primario:hover { background: #f1e3fd; border-color: #f1e3fd; }
+.asistencia-tarjeta .etiqueta { background: rgba(255, 255, 255, 0.92); }
+
+/* Tablas: cabecera con un toque de morado y filas que se marcan al pasar. */
+.tabla th { background: color-mix(in srgb, var(--c-primario-suave) 55%, var(--c-blanco)); }
+.tabla tbody tr:hover td { background: color-mix(in srgb, var(--c-primario-suave) 45%, var(--c-blanco)); }
+.tarjeta .seccion-titulo > svg:first-child { box-sizing: content-box; padding: 7px; border-radius: 10px; background: var(--g-morado); color: #fff !important; flex: none; }
+.tarjeta > .seccion-titulo { font-size: var(--t-lg); display: flex; align-items: center; gap: 10px; }
+.titulo-alerta > svg:first-child { background: var(--g-ambar) !important; }
+.grafico-mes { gap: 6px; }
+.grafico-mes-col { max-width: 28px; margin: 0 auto; }
+.grafico-mes-barra--verde { background: linear-gradient(180deg, #22c55e, #15803d); border-radius: 6px 6px 0 0; }
+.grafico-mes-barra--ambar { background: #f59e0b; }
+.grafico-mes-barra--rojo { background: #f6a5a5; }
+.tarjeta[aria-label="Registro diario del mes"] .punto--rojo { background: #f6a5a5; }

@@ -10,7 +10,7 @@
  *    de color; cumpleaños y vacaciones con foto, en Mi panel y en el panel. Asistencia queda con «Equipo hoy».
  */
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { LuCake, LuCalendarDays, LuCamera, LuChartColumn, LuClipboardCheck, LuClock, LuDownload, LuMapPin, LuMegaphone, LuPlus, LuSearch, LuTreePalm, LuTriangleAlert, LuUsers, LuX } from "react-icons/lu";
+import { LuCake, LuCalendarDays, LuCamera, LuChartColumn, LuClipboardCheck, LuClock, LuDownload, LuMapPin, LuMegaphone, LuPlus, LuSearch, LuTreePalm, LuTriangleAlert, LuUserPlus, LuUsers, LuX } from "react-icons/lu";
 import { Avatar, CambiarFoto, useFoto } from "../fotos";
 import { api, descargarDesde, Enlace, fCorta, fDiaHora, useConsulta, type S } from "../base";
 import { Cabecera, Cargando, ErrorCarga, Estructura, Etiqueta, Modal, useAviso, usePortal } from "../componentes";
@@ -559,7 +559,7 @@ function GraficoMes({ dias }: { dias: S<"PanelRrhh">["dias"] }) {
   const max = Math.max(1, ...dias.map((d) => d.puntuales + d.tardanzas + d.ausentes));
   return (
     <section className="tarjeta" style={{ padding: "14px 16px" }} aria-label="Registro diario del mes">
-      <h2 className="seccion-titulo">Registro diario del mes</h2>
+      <h2 className="seccion-titulo"><LuChartColumn size={16} /> Registro diario del mes</h2>
       {!dias.length ? <p className="texto-sm texto-muted">Sin días todavía.</p> : (
         <div className="grafico-mes" role="img" aria-label="Puntuales, tardanzas y ausentes por día">
           {dias.map((d) => (
@@ -628,7 +628,7 @@ function PanelRrhh() {
       <div className="rrhh-dos">
         <GraficoMes dias={d.dias} />
         <section className="tarjeta" style={{ padding: "14px 16px" }} aria-label="Próximos vencimientos">
-          <h2 className="seccion-titulo"><LuTriangleAlert size={16} color="var(--c-alerta)" /> Contratos por vencer</h2>
+          <h2 className="seccion-titulo titulo-alerta"><LuTriangleAlert size={16} /> Contratos por vencer</h2>
           {!d.contratos.length ? <p className="texto-sm texto-muted">Sin vencimientos próximos.</p> : (
             <ul className="pila" style={{ gap: 8, listStyle: "none", padding: 0, margin: 0 }}>
               {d.contratos.map((c) => (
@@ -639,7 +639,7 @@ function PanelRrhh() {
               ))}
             </ul>
           )}
-          <h2 className="seccion-titulo" style={{ marginTop: 14 }}>Colaboradores recientes</h2>
+          <h2 className="seccion-titulo" style={{ marginTop: 14 }}><LuUserPlus size={16} /> Colaboradores recientes</h2>
           <ul className="pila" style={{ gap: 8, listStyle: "none", padding: 0, margin: 0 }}>
             {d.recientes.map((r) => (
               <li key={r.usuarioId} className="fila entre texto-sm" style={{ gap: 8 }}>
