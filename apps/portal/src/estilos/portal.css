@@ -3438,3 +3438,18 @@ a.cifra:hover { transform: translateY(-3px); box-shadow: 0 12px 26px var(--cifra
 .grafico-mes-barra--ambar { background: #f59e0b; }
 .grafico-mes-barra--rojo { background: #f6a5a5; }
 .tarjeta[aria-label="Registro diario del mes"] .punto--rojo { background: #f6a5a5; }
+
+/* 10 dic: cumpleaños y vacaciones chicos en la columna de Mi panel, una persona a la vez con flechitas. */
+.carrusel-gente { padding: 18px 16px 14px; display: grid; gap: 10px; }
+.carrusel-gente-cuerpo { display: grid; grid-template-columns: 36px 1fr 36px; align-items: center; gap: 6px; }
+.carrusel-persona { display: grid; justify-items: center; gap: 6px; text-align: center; padding: 14px 8px; min-height: 150px; align-content: center; border-radius: 16px; background: var(--c-superficie-sutil); }
+.carrusel-gente--cumple .carrusel-persona.hoy { background: #fdf2f8; }
+.carrusel-gente--vacaciones .carrusel-persona.hoy { background: var(--c-exito-suave); }
+.carrusel-persona .nombre { font-size: var(--t-sm); font-weight: 600; color: var(--c-tinta); text-transform: capitalize; line-height: 1.25; }
+.carrusel-persona .cuando { font-size: var(--t-xs); color: var(--c-muted); }
+.carrusel-flecha { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--c-borde); background: var(--c-blanco); color: var(--c-texto); cursor: pointer; transition: background 0.15s, border-color 0.15s; }
+.carrusel-flecha:hover:not(:disabled) { border-color: var(--c-primario); color: var(--c-primario); }
+.carrusel-flecha:disabled { opacity: 0.35; cursor: default; }
+.carrusel-cuenta { margin: 0; text-align: center; font-size: var(--t-xs); color: var(--c-muted); font-variant-numeric: tabular-nums; }
+.carrusel-gente--cumple .tarjeta-titulo > svg:first-child { background: var(--g-rosa); }
+.carrusel-gente--vacaciones .tarjeta-titulo > svg:first-child { background: var(--g-verde); }

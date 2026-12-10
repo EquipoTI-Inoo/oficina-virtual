@@ -10,7 +10,7 @@
  *    de color; cumpleaños y vacaciones con foto, en Mi panel y en el panel. Asistencia queda con «Equipo hoy».
  */
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { LuCake, LuCalendarDays, LuCamera, LuChartColumn, LuClipboardCheck, LuClock, LuDownload, LuMapPin, LuMegaphone, LuPlus, LuSearch, LuTreePalm, LuTriangleAlert, LuUserPlus, LuUsers, LuX } from "react-icons/lu";
+import { LuCake, LuCalendarDays, LuCamera, LuChartColumn, LuChevronLeft, LuChevronRight, LuClipboardCheck, LuClock, LuDownload, LuMapPin, LuMegaphone, LuPlus, LuSearch, LuTreePalm, LuTriangleAlert, LuUserPlus, LuUsers, LuX } from "react-icons/lu";
 import { Avatar, CambiarFoto, useFoto } from "../fotos";
 import { api, descargarDesde, Enlace, fCorta, fDiaHora, useConsulta, type S } from "../base";
 import { Cabecera, Cargando, ErrorCarga, Estructura, Etiqueta, Modal, useAviso, usePortal } from "../componentes";
@@ -199,11 +199,10 @@ function EncuestasPendientes() {
   );
 }
 
-/** Mi panel (5 dic): liviano. Los avisos del día y el mes en una línea; el resto vive en Asistencia y en el Calendario. */
-export function InicioRrhh({ cifras }: { cifras?: ReactNode } = {}) {
-  const { datos: d } = useConsulta<S<"ResumenRrhh">>("/rrhh/resumen");
+/** Mi panel (5 dic): liviano. Los avisos del día y el mes en una línea; el resto vive en Asistencia y en el Calendario.
+ *  10 dic (Joaquín): los cumpleaños y las vacaciones salen de aquí y van chicos debajo de «Mis tareas» (GenteDelEquipo). */
+export function InicioRrhh({ cifras, resumen: d }: { cifras?: ReactNode; resumen: S<"ResumenRrhh"> | null }) {
   if (!d) return <>{cifras}</>;
-  const cumple = d.cumpleanos.filter((c) => c.dias <= 30).slice(0, 10);
   return (
     <section aria-label="Mi asistencia del mes" style={{ marginBottom: 6 }}>
       <AvisosDelDia a={d.avisos} />
@@ -213,13 +212,50 @@ export function InicioRrhh({ cifras }: { cifras?: ReactNode } = {}) {
         <Enlace a="/equipo/asistencia?ver=mes" className="enlace texto-sm">Ver mi mes</Enlace>
       </div>
       {cifras}
-      {(cumple.length > 0 || d.vacaciones.length > 0) && (
-        <div className="inicio-gente">
-          {cumple.length > 0 && <TiraCumpleanos lista={cumple} titulo="Próximos cumpleaños" />}
-          {d.vacaciones.length > 0 && <TiraVacaciones lista={d.vacaciones} titulo="Vacaciones del equipo" />}
-        </div>
-      )}
     </section>
+  );
+}
+
+type Persona = { id: string; nombre: string; cuando: string; hoy: boolean };
+
+/** Una persona a la vez, con flechitas, como el carrusel de cumpleaños de InooWork (10 dic). */
+function CarruselGente({ titulo, icono, tono, gente }: { titulo: string; icono: ReactNode; tono: "cumple" | "vacaciones"; gente: Persona[] }) {
+  const [i, setI] = useState(0);
+  const n = gente.length;
+  const p = gente[Math.min(i, n - 1)];
+  const mover = (d: number) => setI((x) => (x + d + n) % n);
+  return (
+    <section className={`tarjeta carrusel-gente carrusel-gente--${tono}`} aria-label={titulo} aria-roledescription="carrusel">
+      <h3 className="tarjeta-titulo" style={{ fontSize: "var(--t-md)" }}>{icono} {titulo}</h3>
+      <div className="carrusel-gente-cuerpo">
+        <button type="button" className="carrusel-flecha" aria-label="Anterior" onClick={() => mover(-1)} disabled={n < 2}><LuChevronLeft size={18} /></button>
+        <div className={`carrusel-persona${p.hoy ? " hoy" : ""}`} aria-live="polite">
+          <Avatar id={p.id} nombre={p.nombre} tam={64} />
+          <span className="nombre">{p.nombre}</span>
+          <span className="cuando">{p.cuando}</span>
+        </div>
+        <button type="button" className="carrusel-flecha" aria-label="Siguiente" onClick={() => mover(1)} disabled={n < 2}><LuChevronRight size={18} /></button>
+      </div>
+      {n > 1 && <p className="carrusel-cuenta">{Math.min(i, n - 1) + 1} de {n}</p>}
+    </section>
+  );
+}
+
+/** Cumpleaños (30 días) y vacaciones del equipo, chicos, para la columna de Mi panel. */
+export function GenteDelEquipo({ resumen: d }: { resumen: S<"ResumenRrhh"> | null }) {
+  if (!d) return null;
+  const cumple: Persona[] = d.cumpleanos.filter((c) => c.dias <= 30).map((c) => ({
+    id: c.usuarioId, nombre: c.nombre, hoy: c.dias === 0, cuando: c.dias === 0 ? "¡Hoy cumple!" : `${diaMes(c.fecha)} · ${enDias(c.dias)}`,
+  }));
+  const vac: Persona[] = d.vacaciones.map((v) => ({
+    id: v.usuarioId, nombre: v.nombre, hoy: v.dias <= 0,
+    cuando: v.dias <= 0 ? `De vacaciones hasta el ${diaMes(v.hasta)}` : `${diaMes(v.desde)} al ${diaMes(v.hasta)} · ${enDias(v.dias)}`,
+  }));
+  return (
+    <>
+      {cumple.length > 0 && <CarruselGente titulo="Próximos cumpleaños" icono={<LuCake size={15} />} tono="cumple" gente={cumple} />}
+      {vac.length > 0 && <CarruselGente titulo="Vacaciones del equipo" icono={<LuTreePalm size={15} />} tono="vacaciones" gente={vac} />}
+    </>
   );
 }
 

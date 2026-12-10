@@ -11,7 +11,7 @@ import { NOMBRE_AREA } from "../dominio/ia-equipo";
 import { Barra, Cabecera, Cargando, ErrorCarga, Estructura, Etiqueta, verNovedades } from "../componentes";
 import { TITULO_PROYECTO_NUEVO } from "../dominio/novedades";
 import { TarjetaAsistencia } from "./rrhh";
-import { InicioRrhh } from "./rrhh-inoowork";
+import { GenteDelEquipo, InicioRrhh } from "./rrhh-inoowork";
 
 const TONO: Record<S<"KpiProyecto">["nivel"], "verde" | "ambar" | "rojo"> = { OK: "verde", ALERTA: "ambar", CRITICO: "rojo" };
 const COLUMNA: Record<S<"ColumnaProyecto">, string> = {
@@ -66,6 +66,7 @@ function ClientesNuevos() {
 function MiPanel() {
   const quien = usePersonaDeLaUrl();
   const { datos: d, error, recargar } = useConsulta<S<"PanelColaborador">>(quien ? `/panel/colaborador?usuarioId=${quien}` : "/panel/colaborador");
+  const { datos: rrhh } = useConsulta<S<"ResumenRrhh">>(quien ? null : "/rrhh/resumen");
   if (error) return <ErrorCarga error={error} reintentar={recargar} />;
   if (!d) return <Cargando />;
   const r = d.resumen;
@@ -94,8 +95,8 @@ function MiPanel() {
       {/* 5 dic (fusión con InooWork): marcar entrada y salida desde aquí. */}
       {!quien && <TarjetaAsistencia />}
       {/* 23 nov (auditoría Impeccable): las cifras van en una línea, no en cuatro tarjetas iguales. */}
-      {/* 5 dic: el inicio de InooWork (avisos del día y el mes); 7 dic: debajo de las cifras, cumpleaños y vacaciones. */}
-      {quien ? cifras : <InicioRrhh cifras={cifras} />}
+      {/* 5 dic: el inicio de InooWork (avisos del día y el mes). Cumpleaños y vacaciones: en la columna, bajo «Mis tareas». */}
+      {quien ? cifras : <InicioRrhh cifras={cifras} resumen={rrhh} />}
       <div className="con-lateral seccion">
         <section className="pila">
           <h2 className="seccion-titulo">Mis proyectos</h2>
@@ -160,6 +161,7 @@ function MiPanel() {
               </Enlace>
             ))}
           </div>
+          {!quien && <GenteDelEquipo resumen={rrhh} />}
         </aside>
       </div>
       {!!d.miArea?.length && <MiArea gente={d.miArea} />}
