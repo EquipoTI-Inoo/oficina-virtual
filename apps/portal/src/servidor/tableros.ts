@@ -187,8 +187,8 @@ const REVISION_PG = 5_000;
 export function olvidarCopiaPortal() { copiaPg = null; leyendoPg = null; }
 
 async function consultaPg<T>(sql: string, params: unknown[] = []) {
-  const { baseDatos } = await import("./db");
-  return (await baseDatos()).transaccion(async (c) => (await c.query<T & Record<string, unknown>>(sql, params)).rows);
+  const { baseDatosAparte } = await import("./db");
+  return (await baseDatosAparte()).transaccion(async (c) => (await c.query<T & Record<string, unknown>>(sql, params)).rows);
 }
 const armarLista = (filas: Map<string, FilaPg>) => [...filas.values()].map((f) => f.p);
 

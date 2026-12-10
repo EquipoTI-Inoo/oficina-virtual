@@ -69,11 +69,33 @@ export async function baseDatos(): Promise<BaseDatos> {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("Falta DATABASE_URL para API_MODO=db");
   const { Pool } = await import("pg");
-  global = desdePool(new Pool({ connectionString: url, max: Number(process.env.DATABASE_POOL_MAX ?? 10) }));
+  global = desdePool(new Pool({ connectionString: url, max: Number(process.env.DATABASE_POOL_MAX ?? 10), ...SEGUROS }));
   return global;
+}
+
+/**
+ * 10 dic (caída del 7 dic): si las conexiones se acaban, esperar una nueva falla a los 20 s en vez de colgarse para
+ * siempre, y la base corta una transacción que lleva 10 min parada sin hacer nada (un pedido que quedó esperando).
+ */
+const SEGUROS = { connectionTimeoutMillis: 20_000, idle_in_transaction_session_timeout: 600_000 };
+
+let aparte: BaseDatos | null = null;
+/**
+ * Pool chico y aparte para lecturas de fondo que se hacen en medio de un pedido que ya tiene su conexión (la copia de
+ * los tableros). Con el mismo pool, 10 pedidos a la vez tomaban las 10 conexiones y cada uno esperaba una segunda:
+ * el portal quedó colgado el 7 dic. En pruebas (base inyectada) es la misma base.
+ */
+export async function baseDatosAparte(): Promise<BaseDatos> {
+  if (aparte) return aparte;
+  const url = process.env.DATABASE_URL;
+  if (!url) return baseDatos();
+  const { Pool } = await import("pg");
+  aparte = desdePool(new Pool({ connectionString: url, max: 3, ...SEGUROS }));
+  return aparte;
 }
 
 /** Solo pruebas: inyecta otra base (PGlite). */
 export function usarBaseDatos(db: BaseDatos | null) {
   global = db;
+  aparte = db;
 }
