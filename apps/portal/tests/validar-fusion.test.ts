@@ -29,7 +29,10 @@ function insertar(db: DatabaseSync, tabla: string, id: string, data: unknown) {
 }
 
 after(() => {
-  rmSync(dir, { recursive: true, force: true });
+  // En Windows el archivo de SQLite puede seguir abierto al terminar; la carpeta temporal se deja si no se puede borrar.
+  try {
+    rmSync(dir, { recursive: true, force: true });
+  } catch {}
 });
 
 describe("conteos de users.db", () => {
