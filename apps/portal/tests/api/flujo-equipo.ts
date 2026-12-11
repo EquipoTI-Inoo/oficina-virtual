@@ -43,8 +43,21 @@ export function pruebasEquipo(nombre: string, manejar: Manejador, reiniciar: () 
       assert.equal((await llamar("GET", `/clientes/${CASA_OLIVA}/inicio`, CAMILA)).json.avisoPago, null, "sin detalle de pago en Inicio");
     });
 
-    test("standby: aviso una vez a los 23 días, standby a los 30 y se reactiva cuando el cliente vuelve", async () => {
+    test("standby apagado (11 dic): n8n lo llama y no pasa nada; la ficha no amenaza con standby", async () => {
       await reiniciar();
+      delete process.env.STANDBY_AUTOMATICO;
+      const base = (await ficha()).inactividad.ultimaActividad;
+      assert.deepEqual((await inactividad(mas(base, 25))).json, { revisados: 0, avisados: 0, enStandby: 0 });
+      assert.deepEqual((await inactividad(mas(base, 31))).json, { revisados: 0, avisados: 0, enStandby: 0 });
+      assert.deepEqual(await estados(), ["ACTIVO", "ACTIVO", "ACTIVO", "ACTIVO"]);
+      assert.equal((await ficha()).inactividad.estado, "ACTIVO");
+      assert.ok(!(await eventos()).some((e) => e.tipo.startsWith("servicio.standby")), "sin avisos");
+    });
+
+    test("standby (con STANDBY_AUTOMATICO=1): aviso una vez a los 23 días, standby a los 30 y se reactiva cuando el cliente vuelve", async (t) => {
+      await reiniciar();
+      process.env.STANDBY_AUTOMATICO = "1";
+      t.after(() => { delete process.env.STANDBY_AUTOMATICO; });
       const antes = (await ficha()).inactividad;
       assert.deepEqual([antes.estado, antes.diasSinActividad, antes.serviciosEnStandby], ["ACTIVO", 0, 0]);
       const base = antes.ultimaActividad;

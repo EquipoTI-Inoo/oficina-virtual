@@ -73,7 +73,7 @@ import { esPropuestaJarvis, MAX_PENDIENTES_JARVIS, resumenAccionJarvis, rutaDeAc
 import { diasEntre, enLima, type EventoEntrada, horasAlGuardar, ordenarAgenda, sumarMinutos, validarEvento, validarRango } from "../dominio/agenda";
 import { accionPorRevisar, enlacePorRevisar, ordenarPorRevisar } from "../dominio/por-revisar";
 import { calcularAvance, calcularMetricas, contratacionesDesdeIngreso, enlaceCosmiqDe, errorAlMoverEtapa, etapaAtrasada, etapasDelProyectoNuevo, plantillaPara, PLANTILLAS, reunionesOptimas, servicioDeCatalogo, sumarDiasHabiles, tituloServicio, tocaEtapasDelMes, validarContratacion, validarDetalle, validarEtapasPersonalizadas, validarPeriodoEtapas } from "../dominio/servicios";
-import { decisionInactividad, DIAS_AVISO_STANDBY, DIAS_STANDBY, diasInactivo, fechaStandby, ROLES_GESTION } from "../dominio/equipo";
+import { decisionInactividad, DIAS_AVISO_STANDBY, DIAS_STANDBY, diasInactivo, fechaStandby, ROLES_GESTION, standbyAutomatico } from "../dominio/equipo";
 import * as R from "../dominio/rrhh";
 
 type S<K extends keyof components["schemas"]> = components["schemas"][K];
@@ -963,7 +963,7 @@ function inactividadVista(c: D.ClienteDemo): S<"InactividadCliente"> {
   const enStandby = serviciosDe(c.id).filter((s) => s.estado === "STANDBY").length;
   return {
     ultimaActividad: ultima, diasSinActividad: dias, fechaStandby: fechaStandby(ultima), serviciosEnStandby: enStandby,
-    estado: enStandby ? "STANDBY" : c.avisoInactividadEn || dias >= DIAS_STANDBY - DIAS_AVISO_STANDBY ? "POR_ENTRAR" : "ACTIVO",
+    estado: enStandby ? "STANDBY" : standbyAutomatico() && (c.avisoInactividadEn || dias >= DIAS_STANDBY - DIAS_AVISO_STANDBY) ? "POR_ENTRAR" : "ACTIVO",
   };
 }
 
@@ -2723,6 +2723,7 @@ ruta("POST", "/integraciones/servicios/inactividad", async (ctx, _p, _q, req) =>
     throw new ErrorApi(422, "VALIDACION", "Revisa los campos marcados", undefined, [{ campo: "fecha", mensaje: "Usa el formato AAAA-MM-DD" }]);
   }
   const ahora = typeof b.fecha === "string" ? `${b.fecha}T17:00:00Z` : D.HOY;
+  if (!standbyAutomatico()) return { revisados: 0, avisados: 0, enStandby: 0 }; // 11 dic: apagado
   let revisados = 0;
   let avisados = 0;
   let enStandby = 0;

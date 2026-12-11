@@ -113,7 +113,7 @@ import {
 } from "../dominio/requerimientos";
 import { accionPorRevisar, enlacePorRevisar, ordenarPorRevisar } from "../dominio/por-revisar";
 import { calcularAvance, calcularMetricas, contratacionesDesdeIngreso, enlaceCosmiqDe, errorAlMoverEtapa, etapaAtrasada, etapasDelProyectoNuevo, plantillaPara, sumarDiasHabiles, tituloServicio, tocaEtapasDelMes, validarContratacion, validarDetalle, validarEtapasPersonalizadas, validarPeriodoEtapas } from "../dominio/servicios";
-import { decisionInactividad, DIAS_AVISO_STANDBY, DIAS_STANDBY, diasInactivo, fechaStandby, ROLES_GESTION } from "../dominio/equipo";
+import { decisionInactividad, DIAS_AVISO_STANDBY, DIAS_STANDBY, diasInactivo, fechaStandby, ROLES_GESTION, standbyAutomatico } from "../dominio/equipo";
 
 type S<K extends keyof components["schemas"]> = components["schemas"][K];
 type Estado = "BORRADOR" | "EN_REVISION_INTERNA" | "LISTO_REVISION" | "APROBADO_CLIENTE" | "CAMBIOS_SOLICITADOS" | "PUBLICADO";
@@ -794,7 +794,8 @@ function inactividadVista(ultima: Date, avisado: Date | null, serviciosEnStandby
     ultimaActividad: iso(ultima)!,
     diasSinActividad: dias,
     fechaStandby: fechaStandby(ultima),
-    estado: serviciosEnStandby > 0 ? "STANDBY" : avisado || dias >= DIAS_STANDBY - DIAS_AVISO_STANDBY ? "POR_ENTRAR" : "ACTIVO",
+    // 11 dic: con el standby automático apagado no se anuncia ninguno (solo queda el último ingreso).
+    estado: serviciosEnStandby > 0 ? "STANDBY" : standbyAutomatico() && (avisado || dias >= DIAS_STANDBY - DIAS_AVISO_STANDBY) ? "POR_ENTRAR" : "ACTIVO",
     serviciosEnStandby,
   };
 }
@@ -8345,6 +8346,8 @@ ruta("POST", "/integraciones/servicios/inactividad", async (ctx, _p, _q, cuerpo)
   const b = (await cuerpo()) as { fecha?: unknown };
   if (b.fecha !== undefined && !(typeof b.fecha === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.fecha))) validacion([{ campo: "fecha", mensaje: "Usa el formato AAAA-MM-DD" }]);
   const ahora = typeof b.fecha === "string" ? new Date(`${b.fecha}T17:00:00Z`) : new Date();
+  // 11 dic: apagado salvo STANDBY_AUTOMATICO=1; n8n la sigue llamando y no pasa nada.
+  if (!standbyAutomatico()) return { revisados: 0, avisados: 0, enStandby: 0 };
   const { rows } = await ctx.c.query<{ id: string; ultima: Date; avisado: Date | null; ids: string[] }>(
     `SELECT c.id, c.ultima_actividad_cliente_en AS ultima, c.aviso_inactividad_en AS avisado, array_agg(sc.id ORDER BY sc.id) AS ids
      FROM cliente c JOIN servicio_contratado sc ON sc.cliente_id = c.id AND sc.estado = 'ACTIVO'

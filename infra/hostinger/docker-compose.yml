@@ -134,6 +134,8 @@ services:
       CORREOS_PAUSADOS: ${CORREOS_PAUSADOS:-false}
       # 24 nov: si tiene algo, solo salen esas reglas (separadas por comas). Producción: miembro.invitado,requerimiento.creado
       CORREOS_SOLO: ${CORREOS_SOLO:-}
+      # 11 dic: 1 = el standby por inactividad corre (aviso a los 23 días, standby a los 30). Vacío = apagado.
+      STANDBY_AUTOMATICO: ${STANDBY_AUTOMATICO:-}
       # 13 nov: true = n8n no recibe «cliente creado», así que no crea carpetas de Drive para los clientes nuevos.
       CARPETAS_PAUSADAS: ${CARPETAS_PAUSADAS:-false}
       SMTP_HOST: ${SMTP_HOST}

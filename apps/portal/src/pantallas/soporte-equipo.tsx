@@ -640,7 +640,7 @@ function ActividadCliente({ a }: { a: S<"InactividadCliente"> }) {
   if (a.estado === "POR_ENTRAR") {
     return (
       <Aviso icono={<LuShieldCheck size={16} />} titulo={`Pasa a standby el ${fCorta(a.fechaStandby)}`} tono="alerta">
-        Nadie del cliente entra al portal desde {fCorta(a.ultimaActividad)}. Ya le avisamos por correo; es un buen momento para contactarlo.
+        Nadie del cliente entra al portal desde {fCorta(a.ultimaActividad)}. Si nadie entra antes de esa fecha, sus servicios pasan a standby: es un buen momento para contactarlo.
       </Aviso>
     );
   }

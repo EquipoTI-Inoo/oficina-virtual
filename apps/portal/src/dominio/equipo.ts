@@ -6,6 +6,8 @@
  *   pago: de los pagos de un cliente solo sabe si está al día o atrasado.
  * - Standby: si nadie del cliente usa el portal en DIAS_STANDBY días, sus servicios activos pasan a
  *   STANDBY; DIAS_AVISO_STANDBY días antes se avisa una vez.
+ *   11 dic: apagado mientras los clientes no usen el portal (casi ninguno entra todavía y estaba mandando a
+ *   standby a clientes reales). Se prende con STANDBY_AUTOMATICO=1 en el servidor.
  */
 import type { components } from "../api/tipos-api";
 
@@ -15,6 +17,8 @@ export const ROLES_GESTION: RolEquipo[] = ["ACCOUNT_MANAGER", "ADMIN"];
 export const esGestion = (rol: string | null | undefined) => !!rol && (ROLES_GESTION as string[]).includes(rol);
 
 export const DIAS_STANDBY = 30;
+/** Solo en el servidor: ¿corre el standby automático? (11 dic: apagado salvo STANDBY_AUTOMATICO=1). */
+export const standbyAutomatico = () => typeof process !== "undefined" && process.env?.STANDBY_AUTOMATICO === "1";
 export const DIAS_AVISO_STANDBY = 7;
 
 const DIA_MS = 86_400_000;
