@@ -3153,7 +3153,9 @@ ruta("POST", "/rrhh/asistencia/salida", async (ctx) => {
   soloEquipo(ctx);
   if (ctx.esServicio || ctx.enNombreDe) throw new ErrorApi(403, "SIN_PERMISO", "Cada persona marca su asistencia");
   const a = (await ctx.c.query<FilaAsistencia>(
-    `SELECT ${COLUMNAS_ASISTENCIA} FROM asistencia WHERE usuario_id = $1 AND fecha = $2 AND entrada IS NOT NULL AND salida IS NULL AND origen_id IS NULL FOR UPDATE`, [ctx.u.usuarioId, HOY_LIMA()])).rows[0];
+    // 11 dic: también cierra la entrada de hoy que vino de InooWork (la que muestra «Mi asistencia»); primero la del portal.
+    `SELECT ${COLUMNAS_ASISTENCIA} FROM asistencia WHERE usuario_id = $1 AND fecha = $2 AND entrada IS NOT NULL AND salida IS NULL
+      ORDER BY (origen_id IS NULL) DESC, entrada DESC LIMIT 1 FOR UPDATE`, [ctx.u.usuarioId, HOY_LIMA()])).rows[0];
   if (!a) throw new ErrorApi(409, "SIN_JORNADA", "No tienes una entrada marcada");
   const ahora = new Date();
   await ctx.c.query("UPDATE asistencia SET salida = $2, horas = $3 WHERE id = $1", [a.id, ahora, R.horasEntre(a.entrada!, ahora)]);

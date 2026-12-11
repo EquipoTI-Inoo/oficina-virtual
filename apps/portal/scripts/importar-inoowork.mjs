@@ -209,8 +209,10 @@ async function asistencia() {
       `INSERT INTO asistencia (usuario_id, empleado_inoowork, fecha, entrada, salida, horas, estado, justificada, justificacion_tipo, solicitud_id, ubicacion, foto,
          manual, motivo_manual, origen_id, creado_en)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13, $14, $15, $16)
-       ON CONFLICT (origen_id) DO UPDATE SET usuario_id = EXCLUDED.usuario_id, fecha = EXCLUDED.fecha, entrada = EXCLUDED.entrada, salida = EXCLUDED.salida,
-         horas = EXCLUDED.horas, estado = EXCLUDED.estado, justificada = EXCLUDED.justificada, justificacion_tipo = EXCLUDED.justificacion_tipo,
+       ON CONFLICT (origen_id) DO UPDATE SET usuario_id = EXCLUDED.usuario_id, fecha = EXCLUDED.fecha, entrada = EXCLUDED.entrada,
+         -- Una salida marcada en el portal sobre una entrada que vino de InooWork no se pierde al volver a importar.
+         salida = coalesce(EXCLUDED.salida, asistencia.salida),
+         horas = CASE WHEN EXCLUDED.salida IS NULL AND asistencia.salida IS NOT NULL THEN asistencia.horas ELSE EXCLUDED.horas END, estado = EXCLUDED.estado, justificada = EXCLUDED.justificada, justificacion_tipo = EXCLUDED.justificacion_tipo,
          solicitud_id = EXCLUDED.solicitud_id, ubicacion = EXCLUDED.ubicacion, foto = EXCLUDED.foto, manual = EXCLUDED.manual, motivo_manual = EXCLUDED.motivo_manual`,
       [u, String(a.userId ?? ""), fechaLima(base), entrada, salida, num(a.hours), ESTADO_AS[a.status] ?? (a.justified ? "JUSTIFICADO" : "A_TIEMPO"), !!a.justified,
         texto(a.justificationType, 40), solicitud, ub ? JSON.stringify(ub) : null, typeof a.photoUrl === "string" ? `inoowork:${a.photoUrl}`.slice(0, 300) : null,
