@@ -3942,6 +3942,60 @@ paths:
       responses:
         '204': { description: Quitada }
         '403': { $ref: '#/components/responses/SinPermiso' }
+  /clientes/logos:
+    get:
+      tags: [Clientes]
+      operationId: logosClientes
+      summary: 'Qué clientes tienen logo (y su versión, para pedir la imagen sin caché vieja)'
+      x-roles: [EQUIPO]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [datos]
+                properties:
+                  datos: { type: array, items: { $ref: '#/components/schemas/LogoCliente' } }
+  /clientes/{id}/logo:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Clientes]
+      operationId: logoCliente
+      summary: 'El logo de un cliente (solo el equipo)'
+      x-roles: [EQUIPO]
+      responses:
+        '200': { description: La imagen }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+    put:
+      tags: [Clientes]
+      operationId: ponerLogoCliente
+      summary: 'Poner o cambiar el logo: quien tiene la cuenta completa o Administración'
+      x-roles: [EQUIPO]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [logo]
+              properties:
+                logo: { type: string, description: 'data:image/(jpeg|png|webp);base64,… de hasta 300 KB (el navegador lo achica a 256 px)' }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/LogoCliente' } } } }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '422': { $ref: '#/components/responses/Validacion' }
+    delete:
+      tags: [Clientes]
+      operationId: quitarLogoCliente
+      summary: 'Quitar el logo (vuelven las iniciales)'
+      x-roles: [EQUIPO]
+      responses:
+        '204': { description: Quitado }
+        '403': { $ref: '#/components/responses/SinPermiso' }
   /rrhh/personas/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -10231,6 +10285,12 @@ components:
         estado: { type: [string, 'null'], enum: [PUNTUAL, TARDE, VIRTUAL, VACACIONES, JUSTIFICADO, FERIADO, FALTA, LIBRE, null] }
         entrada: { type: [string, 'null'], format: date-time }
         salida: { type: [string, 'null'], format: date-time }
+    LogoCliente:
+      type: object
+      required: [clienteId, version]
+      properties:
+        clienteId: { type: string, format: uuid }
+        version: { type: string, description: 'Cambia cada vez que se cambia el logo' }
     FotoPersona:
       type: object
       required: [usuarioId, version]

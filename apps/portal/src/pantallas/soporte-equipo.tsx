@@ -13,6 +13,7 @@ import { CambioResponsableEquipo, RequerimientosDelCliente } from "./requerimien
 import { EstadoPagoDelCliente } from "./proyecto-equipo";
 import { NuevoProyectoDeCliente } from "./pipeline";
 import { esGestion } from "../dominio/equipo";
+import { CambiarLogo, LogoCliente } from "../fotos";
 import { EditarFicha, IngresoDelCliente, NuevoCliente } from "./sin-diseno";
 import { AccesoDelCliente, CarpetasDelCliente, EquipoAsignado, GestionCuenta, ProyectosDelCliente, ResponsablesCuenta } from "./accesos";
 
@@ -463,8 +464,14 @@ function TablaClientes({ filas: todasLasFilas, todas }: { filas: S<"FilaPanelCli
               return (
                 <tr key={f.cliente.id} className="fila-clic" onClick={(e) => { if (!(e.target as HTMLElement).closest("a, button")) ir(`/equipo/clientes/${f.cliente.id}`); }}>
                   <td style={{ padding: "26px 14px" }}>
-                    <p className="negrita" style={{ fontSize: "var(--t-sm)" }}>{f.cliente.nombre}{f.cliente.nuevo && <span className="etiqueta-nuevo">Nuevo</span>}</p>
-                    <p className="texto-xs texto-muted" style={{ fontSize: "var(--t-xs)", marginTop: 5 }}>{f.contactoPrincipalNombre}</p>
+                    {/* 11 dic (Ernesto): el logo al costado, como la foto de cada colaborador. */}
+                    <div className="fila" style={{ gap: 12, alignItems: "center", flexWrap: "nowrap" }}>
+                      <LogoCliente id={f.cliente.id} nombre={f.cliente.nombre} tam={40} />
+                      <div style={{ minWidth: 0 }}>
+                        <p className="negrita" style={{ fontSize: "var(--t-sm)" }}>{f.cliente.nombre}{f.cliente.nuevo && <span className="etiqueta-nuevo">Nuevo</span>}</p>
+                        <p className="texto-xs texto-muted" style={{ fontSize: "var(--t-xs)", marginTop: 5 }}>{f.contactoPrincipalNombre}</p>
+                      </div>
+                    </div>
                   </td>
                   <td>
                     <div style={{ display: "grid", gap: 6, justifyItems: "start" }}>
@@ -762,10 +769,11 @@ function Ficha() {
         }
       />
       <div className="tarjeta fila" style={{ padding: "18px 16px", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
-        <span className="avatar avatar--cuadrado avatar--cliente avatar--xl">{d.nombre.split(/\s+/).filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase()}</span>
+        <LogoCliente id={d.id} nombre={d.nombre} tam={64} className="avatar--xl" />
         <div style={{ flex: 1, minWidth: 200 }}>
           <p className="texto-sm">{d.plan?.nombre ?? "Sin plan"}{d.plan?.fechaFin ? ` · contrato hasta el ${fCorta(d.plan.fechaFin)}` : ""}</p>
           <p className="texto-xs texto-muted" style={{ marginTop: 4 }}>Contacto: {d.contactoPrincipal ? `${d.contactoPrincipal.nombre}${d.contactoPrincipal.cargo ? ` · ${d.contactoPrincipal.cargo}` : ""}` : "sin definir"}</p>
+          <div style={{ marginTop: 10 }}><CambiarLogo clienteId={d.id} nombre={d.nombre} alCambiar={(r) => avisar({ titulo: r.mensaje })} /></div>
         </div>
       </div>
 

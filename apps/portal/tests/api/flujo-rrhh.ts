@@ -201,6 +201,30 @@ export function pruebasRrhh(nombre: string, manejar: Manejador, reiniciar: () =>
       assert.equal((await llamar("GET", "/me/cuenta", DIEGO)).json.perfil.fotoUrl, null);
     });
 
+    test("logos de clientes: los cambia quien lleva la cuenta o Administración; el equipo los ve, el cliente no", async () => {
+      await reiniciar();
+      const OLIVA = uid(2, 1);
+      const logo = `data:image/png;base64,${Buffer.from("logo de prueba").toString("base64")}`;
+      assert.equal((await llamar("GET", `/clientes/${OLIVA}/logo`, DIEGO)).status, 404, "sin logo todavía");
+      assert.equal((await llamar("PUT", `/clientes/${OLIVA}/logo`, DIEGO, { logo: "no es una imagen" })).status, 422);
+      const puesto = await llamar("PUT", `/clientes/${OLIVA}/logo`, DIEGO, { logo });
+      assert.equal(puesto.status, 200, "Diego lleva la cuenta");
+      assert.equal(puesto.json.clienteId, OLIVA);
+      const visto = await llamar("GET", `/clientes/${OLIVA}/logo`, CAMILA);
+      assert.deepEqual([visto.status, visto.tipo, visto.json], [200, "image/png", "logo de prueba"]);
+      assert.ok((await llamar("GET", "/clientes/logos", CAMILA)).json.datos.some((l: any) => l.clienteId === OLIVA && l.version === puesto.json.version));
+      assert.equal((await llamar("PUT", `/clientes/${OLIVA}/logo`, CAMILA, { logo })).status, 403, "solo ve proyectos, no la cuenta");
+      assert.equal((await llamar("DELETE", `/clientes/${OLIVA}/logo`, CAMILA)).status, 403);
+      assert.equal((await llamar("GET", "/clientes/logos", VALERIA)).status, 403, "el cliente no");
+      assert.equal((await llamar("GET", `/clientes/${OLIVA}/logo`, VALERIA)).status, 403);
+      assert.equal((await llamar("PUT", `/clientes/${uid(2, 999)}/logo`, ADMIN, { logo })).status, 404);
+      assert.equal((await llamar("PUT", `/clientes/${OLIVA}/logo`, ADMIN, { logo: FOTO })).status, 200, "Administración sí");
+      assert.equal((await llamar("GET", `/clientes/${OLIVA}/logo`, DIEGO)).tipo, "image/webp");
+      assert.equal((await llamar("GET", `/clientes/${OLIVA}`, DIEGO)).status, 200, "la ficha sigue andando");
+      assert.equal((await llamar("DELETE", `/clientes/${OLIVA}/logo`, DIEGO)).status, 204);
+      assert.equal((await llamar("GET", `/clientes/${OLIVA}/logo`, DIEGO)).status, 404);
+    });
+
     test("vacaciones próximas: avisan en el inicio de todos y en el panel de RRHH", async () => {
       await reiniciar();
       const en = (n: number) => new Date(Date.parse(`${hoy()}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);

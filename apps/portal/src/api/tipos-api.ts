@@ -2884,6 +2884,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/clientes/logos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Qué clientes tienen logo (y su versión, para pedir la imagen sin caché vieja) */
+        get: operations["logosClientes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clientes/{id}/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** El logo de un cliente (solo el equipo) */
+        get: operations["logoCliente"];
+        /** Poner o cambiar el logo: quien tiene la cuenta completa o Administración */
+        put: operations["ponerLogoCliente"];
+        post?: never;
+        /** Quitar el logo (vuelven las iniciales) */
+        delete: operations["quitarLogoCliente"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/rrhh/personas/{id}": {
         parameters: {
             query?: never;
@@ -8428,6 +8466,12 @@ export interface components {
             entrada: string | null;
             /** Format: date-time */
             salida: string | null;
+        };
+        LogoCliente: {
+            /** Format: uuid */
+            clienteId: string;
+            /** @description Cambia cada vez que se cambia el logo */
+            version: string;
         };
         FotoPersona: {
             /** Format: uuid */
@@ -16965,6 +17009,102 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Quitada */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["SinPermiso"];
+        };
+    };
+    logosClientes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        datos: components["schemas"]["LogoCliente"][];
+                    };
+                };
+            };
+        };
+    };
+    logoCliente: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description La imagen */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NoEncontrado"];
+        };
+    };
+    ponerLogoCliente: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description data:image/(jpeg|png|webp);base64,… de hasta 300 KB (el navegador lo achica a 256 px) */
+                    logo: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogoCliente"];
+                };
+            };
+            403: components["responses"]["SinPermiso"];
+            404: components["responses"]["NoEncontrado"];
+            422: components["responses"]["Validacion"];
+        };
+    };
+    quitarLogoCliente: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Quitado */
             204: {
                 headers: {
                     [name: string]: unknown;

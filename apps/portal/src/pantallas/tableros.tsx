@@ -5,7 +5,7 @@
  * (grupos, ítems y subítems, como Monday), kanban, calendario, línea de tiempo y gráfico.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type CSSProperties, type DragEvent, type FormEvent, type KeyboardEvent as Tecla, type PointerEvent as Puntero, type ReactNode } from "react";
-import { LuArrowDown, LuArrowLeft, LuArrowRight, LuArrowUp, LuArrowUpDown, LuChevronDown, LuChevronLeft, LuChevronRight, LuCopy, LuEllipsis, LuGripVertical, LuLock, LuImage, LuMessageSquare, LuPlus, LuStar, LuTrash2, LuX, LuPencil } from "react-icons/lu";
+import { LuArrowDown, LuArrowLeft, LuArrowRight, LuArrowUp, LuArrowUpDown, LuCheck, LuChevronDown, LuChevronLeft, LuChevronRight, LuCopy, LuEllipsis, LuGripVertical, LuLock, LuImage, LuMessageSquare, LuPlus, LuStar, LuTrash2, LuX, LuPencil } from "react-icons/lu";
 import { PanelItem } from "./panel-item";
 import { MESES_CORTOS } from "./carpetas-proyectos";
 import { NuevoServicio, ProyectoEquipo } from "./proyecto-equipo";
@@ -463,6 +463,18 @@ function TableroProyecto() {
   const [prioridad, setPrioridad] = useState("");
   const [grupo, setGrupo] = useState("");
   const [soloVencidos, setSoloVencidos] = useState(false);
+  // 11 dic: lo que mide la barra fija de vistas y filtros (cambia al envolverse), para pegar debajo la de «Agrupar por».
+  const controles = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const caja = controles.current;
+    if (!caja || typeof ResizeObserver === "undefined") return;
+    const raiz = document.documentElement;
+    const medir = () => raiz.style.setProperty("--alto-controles", `${caja.offsetHeight}px`);
+    const o = new ResizeObserver(medir);
+    o.observe(caja);
+    medir();
+    return () => { o.disconnect(); raiz.style.removeProperty("--alto-controles"); };
+  }, [!!r.datos, parte]);
   // 12 nov: el panel del ítem (conversación, archivos, Monday). «?item=» lo abre directo (los avisos de la campana).
   // 17 nov: el nombre y la descripción se editan aquí (quien edita el tablero; no los invitados).
   const [editandoDatos, setEditandoDatos] = useState(false);
@@ -620,7 +632,7 @@ function TableroProyecto() {
         <ProgresoTablero t={t} />
         {!t.soyInvitado && <DatosDelProyecto t={t} cambiar={cambiar} />}
         {/* 3 dic (Ernesto): las vistas y los filtros quedan fijos arriba al bajar por el tablero. */}
-        <div className="fila entre tablero-controles" style={{ gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
+        <div ref={controles} className="fila entre tablero-controles" style={{ gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
           <div className="segmentado" role="tablist" aria-label="Vista del tablero">
             {vistas.map((v) => (
               <button key={v} role="tab" aria-selected={vista === v} className={vista === v ? "activo" : undefined} onClick={() => setVista(v)}>{NOMBRE_VISTA[v]}</button>
@@ -930,7 +942,8 @@ function VistaTabla({ t, items, cambiar, editable, abrir, conteo, ultimas, nuevo
 
   return (
     <div className="pila" style={{ gap: 18 }} ref={deslizador}>
-      <div className="fila" style={{ gap: 10, flexWrap: "wrap" }}>
+      {/* 11 dic (Ernesto): esta barra también queda fija al bajar, justo debajo de las vistas y los filtros. */}
+      <div className="fila tablero-agrupar" style={{ gap: 10, flexWrap: "wrap" }}>
         <label className="fila texto-sm" style={{ gap: 6 }}>
           <span className="texto-muted">Agrupar por</span>
           <select className="input" style={{ width: 170, height: 34 }} value={agrupar} onChange={(e) => setAgrupar(e.target.value as Agrupar)}>
@@ -1357,15 +1370,14 @@ function VistaKanban({ t, items, cambiar, editable, abrir, conteo, nuevos }: Ctx
 // ───────────────────────────── calendario
 
 /**
- * Calendario del tablero: las filas (y si se quiere, los subítems) en el día de su fecha. 2 dic (Ernesto): con filtros
- * por grupo, subítems y color por estado o por grupo; se suman a los de arriba. 3 dic (Ernesto: «está feo y jala solo
+ * Calendario del tablero: las filas (y si se quiere, los subítems) en el día de su fecha. 2 dic (Ernesto): subítems y
+ * color por estado o por grupo (los grupos se filtran con los filtros de arriba). 3 dic (Ernesto: «está feo y jala solo
  * por fecha límite»): rediseño. La fecha que usa se elige arriba y a la vista; una columna de cronograma ocupa todos
  * sus días; cada día muestra 3 y «+N más»; lo que no tiene fecha queda en una lista abajo. Tocar una fila abre su panel.
  */
 function VistaCalendario({ t, items, abrir }: { t: Tablero; items: Item[]; abrir: (i: Item) => void }) {
   const hoy = new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10);
   const [mes, setMes] = useState(hoy.slice(0, 7));
-  const [gruposOcultos, setGruposOcultos] = useState<Set<string>>(new Set());
   const [conSubitems, setConSubitems] = useState(false);
   const [colorPor, setColorPor] = useState<"ESTADO" | "GRUPO">("ESTADO");
   const [diaAbierto, setDiaAbierto] = useState<string | null>(null);
@@ -1392,7 +1404,7 @@ function VistaCalendario({ t, items, abrir }: { t: Tablero; items: Item[]; abrir
   const terminado = (estado: string) => estado === "Completado";
   const color = (estado: string, grupoId: string) =>
     colorPor === "GRUPO" ? t.grupos.find((g) => g.id === grupoId)?.color ?? "var(--c-borde)" : COLOR_ESTADO[estado as EstadoItem] ?? "var(--c-borde)";
-  const visibles = items.filter((i) => !gruposOcultos.has(i.grupoId));
+  const visibles = items;
   type Entrada = { id: string; desde: string; hasta: string; nombre: string; estado: string; grupoId: string; fila: Item; subitem: boolean; vencido: boolean };
   const entrada = (x: { id: string; nombre: string; estado: string; vencido?: boolean }, fila: Item, subitem: boolean, tramo: [string, string] | null): Entrada[] =>
     tramo ? [{ id: x.id, desde: tramo[0], hasta: tramo[1], nombre: x.nombre, estado: x.estado, grupoId: fila.grupoId, fila, subitem, vencido: fuente === "" ? !!x.vencido : tramo[1] < hoy && !terminado(x.estado) }] : [];
@@ -1408,48 +1420,55 @@ function VistaCalendario({ t, items, abrir }: { t: Tablero; items: Item[]; abrir
   const titulo = ((x: string) => x.charAt(0).toUpperCase() + x.slice(1))(new Date(Date.UTC(a, m - 1, 15)).toLocaleDateString("es-PE", { month: "long", year: "numeric", timeZone: "UTC" }));
   const primero = `${mes}-01`, ultimo = `${mes}-${String(dias).padStart(2, "0")}`;
   const delMes = entradas.filter((e) => e.desde <= ultimo && e.hasta >= primero).length;
-  const alternar = (id: string) => setGruposOcultos((x) => { const n = new Set(x); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const mesLargo = (x: string) => new Date(`${x}-15T12:00:00Z`).toLocaleDateString("es-PE", { month: "long", year: x.slice(0, 4) === hoy.slice(0, 4) ? undefined : "numeric", timeZone: "UTC" });
+  /** Con el mes vacío: el mes más cercano que sí tiene algo, para saltar ahí. */
+  const cercano = entradas.length ? entradas.map((e) => (e.hasta < primero ? e.hasta : e.desde).slice(0, 7)).sort((x, y) => Math.abs(Date.parse(`${x}-01`) - Date.parse(primero)) - Math.abs(Date.parse(`${y}-01`) - Date.parse(primero)))[0] : null;
   const nombreFuente = fuente === "" ? "Fecha límite" : columnasFecha.find((c) => c.id === fuente)?.nombre ?? "Fecha límite";
   return (
     <div className="tarjeta pila calendario-vista" style={{ padding: 16, gap: 12 }}>
-      <div className="fila entre" style={{ gap: 12, flexWrap: "wrap" }}>
-        <div className="fila" style={{ gap: 8 }}>
+      {/* 11 dic (Ernesto: «los filtros del calendario están feos y poco intuitivos»): una sola barra. A la izquierda el mes;
+          a la derecha qué fecha usa, de qué depende el color y si entran los subítems. Los grupos se filtran arriba, con
+          los filtros del tablero (antes había otra fila de fichas que hacía lo mismo). Debajo, qué significa cada color. */}
+      <div className="calendario-barra">
+        <div className="fila" style={{ gap: 6 }}>
           <button className="boton-icono" aria-label="Mes anterior" onClick={() => mover(-1)}><LuChevronLeft size={18} /></button>
           <h3 className="calendario-vista-titulo">{titulo}</h3>
           <button className="boton-icono" aria-label="Mes siguiente" onClick={() => mover(1)}><LuChevronRight size={18} /></button>
-          <button className="boton boton--chico" onClick={() => { setMes(hoy.slice(0, 7)); setDiaAbierto(null); }}>Hoy</button>
+          {mes !== hoy.slice(0, 7) && <button className="boton boton--chico" onClick={() => { setMes(hoy.slice(0, 7)); setDiaAbierto(null); }}>Hoy</button>}
+          <span className="calendario-cuenta">{delMes === 0 ? "Nada este mes" : `${delMes} ${delMes === 1 ? "fila" : "filas"}`}</span>
         </div>
-        <label className="calendario-fuente">
-          <span className="texto-xs texto-muted">Fechas de</span>
-          <select className="input" aria-label="Qué fecha usa el calendario" value={fuente} onChange={(e) => setFuente(e.target.value)} disabled={!columnasFecha.length}
-            title={columnasFecha.length ? undefined : "Agrega una columna de fecha o de cronograma para elegir otra"}>
-            <option value="">Fecha límite</option>
-            {columnasFecha.map((c) => <option key={c.id} value={c.id}>{c.nombre}{c.tipo === "timeline" ? " (cronograma)" : ""}</option>)}
-          </select>
-        </label>
-      </div>
-      <div className="fila entre" style={{ gap: 10, flexWrap: "wrap" }}>
-        <span className="texto-sm texto-muted">{delMes} {delMes === 1 ? "fila" : "filas"} este mes por «{nombreFuente}»</span>
-        <div className="fila" style={{ gap: 10, flexWrap: "wrap" }}>
-          <label className="fila texto-sm" style={{ gap: 6 }}>
-            <input type="checkbox" checked={conSubitems} onChange={() => setConSubitems((x) => !x)} /> Subítems
+        <div className="calendario-opciones">
+          <label className="calendario-opcion">
+            <span>Ubicar por</span>
+            <select className="input" aria-label="Qué fecha usa el calendario" value={fuente} onChange={(e) => setFuente(e.target.value)} disabled={!columnasFecha.length}
+              title={columnasFecha.length ? undefined : "Agrega una columna de fecha o de cronograma para elegir otra"}>
+              <option value="">Fecha límite</option>
+              {columnasFecha.map((c) => <option key={c.id} value={c.id}>{c.nombre}{c.tipo === "timeline" ? " (cronograma)" : ""}</option>)}
+            </select>
           </label>
-          <div className="segmentado segmentado--chico" role="radiogroup" aria-label="Color de cada fila">
-            <button role="radio" aria-checked={colorPor === "ESTADO"} className={colorPor === "ESTADO" ? "activo" : undefined} onClick={() => setColorPor("ESTADO")}>Por estado</button>
-            <button role="radio" aria-checked={colorPor === "GRUPO"} className={colorPor === "GRUPO" ? "activo" : undefined} onClick={() => setColorPor("GRUPO")}>Por grupo</button>
+          <div className="calendario-opcion">
+            <span id="calendario-color">Color por</span>
+            <div className="segmentado segmentado--chico" role="radiogroup" aria-labelledby="calendario-color">
+              <button role="radio" aria-checked={colorPor === "ESTADO"} className={colorPor === "ESTADO" ? "activo" : undefined} onClick={() => setColorPor("ESTADO")}>Estado</button>
+              <button role="radio" aria-checked={colorPor === "GRUPO"} className={colorPor === "GRUPO" ? "activo" : undefined} onClick={() => setColorPor("GRUPO")}>Grupo</button>
+            </div>
           </div>
+          <button type="button" className={`chip calendario-subitems${conSubitems ? " calendario-subitems--si" : ""}`} aria-pressed={conSubitems} onClick={() => setConSubitems((x) => !x)}>
+            {conSubitems ? <LuCheck size={13} /> : <LuPlus size={13} />} Subítems
+          </button>
         </div>
       </div>
-      {t.grupos.length > 1 && (
-        <div className="fila" role="group" aria-label="Grupos que se ven" style={{ gap: 6, flexWrap: "wrap" }}>
-          {t.grupos.map((g) => (
-            <button key={g.id} type="button" className="chip texto-xs" aria-pressed={!gruposOcultos.has(g.id)} onClick={() => alternar(g.id)}
-              style={{ gap: 6, opacity: gruposOcultos.has(g.id) ? 0.45 : 1 }}>
-              <span style={{ background: g.color, width: 8, height: 8, borderRadius: 99, display: "inline-block" }} />{g.nombre}
-            </button>
-          ))}
-          {gruposOcultos.size > 0 && <button type="button" className="boton-texto texto-xs" onClick={() => setGruposOcultos(new Set())}>Ver todos</button>}
-        </div>
+      <div className="calendario-leyenda" aria-label="Qué significa cada color">
+        {(colorPor === "GRUPO" ? t.grupos.map((g) => [g.nombre, g.color] as const) : ESTADOS_ITEM.map((e) => [e, COLOR_ESTADO[e]] as const)).map(([n, c]) => (
+          <span key={n}><i style={{ background: c }} />{n}</span>
+        ))}
+        <span><i className="calendario-leyenda-vencido" />Vencido</span>
+      </div>
+      {delMes === 0 && cercano && (
+        <p className="texto-sm texto-muted calendario-vacio">
+          No hay filas con «{nombreFuente}» en {titulo.toLowerCase()}.{" "}
+          <button type="button" className="enlace" onClick={() => { setMes(cercano); setDiaAbierto(null); }}>Ir a {mesLargo(cercano).toLowerCase()}</button>
+        </p>
       )}
       <div className="calendario-tablero">
         {["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"].map((d) => <span key={d} className="calendario-tablero-dia">{d}</span>)}

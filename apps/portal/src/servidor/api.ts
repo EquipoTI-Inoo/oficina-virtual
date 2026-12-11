@@ -689,6 +689,45 @@ ruta("GET", "/clientes", async (ctx) => {
   return { datos, paginacion: { siguienteCursor: null } };
 });
 
+// Logos de los clientes (11 dic, Ernesto: «como la foto de cada colaborador»). Antes de /clientes/:id para que
+// «logos» no se lea como un id. Los ve el equipo; los cambia quien tiene la cuenta completa (o Administración).
+ruta("GET", "/clientes/logos", async (ctx) => {
+  soloEquipo(ctx);
+  const { rows } = await ctx.c.query<{ cliente_id: string; v: string }>(
+    "SELECT cliente_id, (extract(epoch FROM actualizado_en) * 1000)::bigint::text AS v FROM logo_cliente");
+  return { datos: rows.map((r) => ({ clienteId: r.cliente_id, version: r.v })) };
+});
+ruta("GET", "/clientes/:id/logo", async (ctx, p) => {
+  soloEquipo(ctx);
+  const f = esUuid(p.id) ? (await ctx.c.query<{ contenido: Buffer; tipo: string }>("SELECT contenido, tipo FROM logo_cliente WHERE cliente_id = $1", [p.id])).rows[0] : undefined;
+  if (!f) throw new ErrorApi(404, "NO_ENCONTRADO", "Ese cliente no tiene logo");
+  return new Response(new Uint8Array(f.contenido), { headers: { "content-type": f.tipo, "cache-control": "private, max-age=86400", "x-content-type-options": "nosniff" } });
+});
+async function puedeCambiarLogo(ctx: Ctx, id: string) {
+  soloEquipo(ctx);
+  if (ctx.esServicio) throw new ErrorApi(403, "SIN_PERMISO", "El logo lo cambia quien lleva la cuenta");
+  const c = esUuid(id) ? (await ctx.c.query("SELECT 1 FROM cliente WHERE id = $1", [id])).rows[0] : undefined;
+  if (!c) throw new ErrorApi(404, "NO_ENCONTRADO", "No encontramos ese cliente");
+  if (!(await veClienteDb(ctx, id, true))) throw new ErrorApi(403, "SIN_PERMISO", "El logo lo cambia quien lleva la cuenta");
+}
+ruta("PUT", "/clientes/:id/logo", async (ctx, p, _q, cuerpo) => {
+  await puedeCambiarLogo(ctx, p.id);
+  const b = (await cuerpo()) as { logo?: unknown };
+  const m = typeof b.logo === "string" ? FOTO_PERFIL.exec(b.logo) : null;
+  if (!m) validacion([{ campo: "logo", mensaje: "Elige una imagen JPG, PNG o WebP" }]);
+  const bytes = Buffer.from(m![2], "base64");
+  if (!bytes.length || bytes.length > 300_000) validacion([{ campo: "logo", mensaje: "El logo pesa demasiado (hasta 300 KB)" }]);
+  const { rows } = await ctx.c.query<{ v: string }>(
+    `INSERT INTO logo_cliente (cliente_id, contenido, tipo) VALUES ($1, $2, $3)
+     ON CONFLICT (cliente_id) DO UPDATE SET contenido = EXCLUDED.contenido, tipo = EXCLUDED.tipo, actualizado_en = now()
+     RETURNING (extract(epoch FROM actualizado_en) * 1000)::bigint::text AS v`, [p.id, bytes, m![1]]);
+  return { clienteId: p.id, version: rows[0].v } satisfies S<"LogoCliente">;
+});
+ruta("DELETE", "/clientes/:id/logo", async (ctx, p) => {
+  await puedeCambiarLogo(ctx, p.id);
+  await ctx.c.query("DELETE FROM logo_cliente WHERE cliente_id = $1", [p.id]);
+  return null;
+});
 ruta("GET", "/clientes/:id", async (ctx, p) => {
   await accesoCliente(ctx, p.id, true);
   return clienteVista(ctx, p.id);

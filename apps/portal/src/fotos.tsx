@@ -3,61 +3,67 @@
  * Fotos del equipo (7 dic 2026, pedido de Ernesto: «que se usen de la misma forma que en InooWork»). Cada persona
  * sube la suya en Mi cuenta (Administración puede ponerla desde Equipo) y se ve en la esquina de arriba, en Equipo,
  * en el panel de RRHH, en cumpleaños y vacaciones y al elegir a quién pedirle algo. Sin foto, las iniciales sobre un
- * color fijo por persona.
+ * color fijo por persona. Desde el 11 dic también los logos de los clientes (LogoCliente), con el mismo mecanismo.
  *
  * La API pide la sesión en la cabecera, así que una <img> no puede ir directo: se baja cada foto una vez y se guarda
  * como URL local (blob:) hasta que cambie su versión.
  */
 import { useEffect, useRef, useState } from "react";
-import { LuCamera } from "react-icons/lu";
+import { LuCamera, LuImage } from "react-icons/lu";
 import { api, ProblemaApi } from "./base";
 
-type Versiones = Map<string, string>;
-let versiones: Promise<Versiones> | null = null;
-const urls = new Map<string, Promise<string | null>>(); // «id@version» → blob:
-const oyentes = new Set<() => void>();
-
-function leerVersiones() {
-  versiones ??= api<{ datos: { usuarioId: string; version: string }[] }>("/personas/fotos")
-    .then((r) => new Map(r.datos.map((f) => [f.usuarioId, f.version])))
-    .catch(() => new Map());
-  return versiones;
+/**
+ * Una galería: la lista de quién tiene imagen (con su versión) y cada imagen guardada como blob: hasta que cambie.
+ * La usan las fotos del equipo y, desde el 11 dic, los logos de los clientes.
+ */
+function galeria(rutaLista: string, campo: "usuarioId" | "clienteId", rutaImagen: (id: string) => string) {
+  let versiones: Promise<Map<string, string>> | null = null;
+  const urls = new Map<string, Promise<string | null>>(); // «id@version» → blob:
+  const oyentes = new Set<() => void>();
+  const leer = () => {
+    versiones ??= api<{ datos: Record<string, string>[] }>(rutaLista)
+      .then((r) => new Map(r.datos.map((f) => [f[campo], f.version])))
+      .catch(() => new Map());
+    return versiones;
+  };
+  const imagen = (id: string, version: string) => {
+    const clave = `${id}@${version}`;
+    if (!urls.has(clave)) urls.set(clave, api<Blob>(`${rutaImagen(id)}?v=${version}`).then((b) => (b instanceof Blob ? URL.createObjectURL(b) : null)).catch(() => null));
+    return urls.get(clave)!;
+  };
+  return {
+    /** Tras subir o quitar: se vuelve a pedir la lista y se repinta todo. */
+    refrescar() { versiones = null; oyentes.forEach((f) => f()); },
+    useImagen(id: string | null | undefined) {
+      const [url, setUrl] = useState<string | null>(null);
+      const [vuelta, setVuelta] = useState(0);
+      useEffect(() => {
+        const f = () => setVuelta((n) => n + 1);
+        oyentes.add(f);
+        return () => { oyentes.delete(f); };
+      }, []);
+      useEffect(() => {
+        let vivo = true;
+        if (!id) { setUrl(null); return; }
+        void leer().then((vs) => {
+          const v = vs.get(id);
+          if (!v) { if (vivo) setUrl(null); return; }
+          void imagen(id, v).then((u) => { if (vivo) setUrl(u); });
+        });
+        return () => { vivo = false; };
+      }, [id, vuelta]);
+      return url;
+    },
+  };
 }
-/** Tras subir o quitar una foto: se vuelve a pedir la lista y se repintan los avatares. */
-export function refrescarFotos() {
-  versiones = null;
-  oyentes.forEach((f) => f());
-}
 
-function fotoDe(id: string, version: string) {
-  const clave = `${id}@${version}`;
-  if (!urls.has(clave)) {
-    urls.set(clave, api<Blob>(`/personas/${id}/foto?v=${version}`).then((b) => (b instanceof Blob ? URL.createObjectURL(b) : null)).catch(() => null));
-  }
-  return urls.get(clave)!;
-}
-
+const fotos = galeria("/personas/fotos", "usuarioId", (id) => `/personas/${id}/foto`);
+const logos = galeria("/clientes/logos", "clienteId", (id) => `/clientes/${id}/logo`);
+export const refrescarFotos = () => fotos.refrescar();
 /** La foto de una persona (blob:) o null si no tiene. */
-export function useFoto(id: string | null | undefined) {
-  const [url, setUrl] = useState<string | null>(null);
-  const [vuelta, setVuelta] = useState(0);
-  useEffect(() => {
-    const f = () => setVuelta((n) => n + 1);
-    oyentes.add(f);
-    return () => { oyentes.delete(f); };
-  }, []);
-  useEffect(() => {
-    let vivo = true;
-    if (!id) { setUrl(null); return; }
-    void leerVersiones().then((vs) => {
-      const v = vs.get(id);
-      if (!v) { if (vivo) setUrl(null); return; }
-      void fotoDe(id, v).then((u) => { if (vivo) setUrl(u); });
-    });
-    return () => { vivo = false; };
-  }, [id, vuelta]);
-  return url;
-}
+export const useFoto = (id: string | null | undefined) => fotos.useImagen(id);
+/** El logo de un cliente (blob:) o null si no tiene. Solo el equipo los ve. */
+export const useLogo = (id: string | null | undefined) => logos.useImagen(id);
 
 export const inicialesDe = (nombre: string) => nombre.trim().split(/\s+/).filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "··";
 /** Un color por persona (siempre el mismo), para que las iniciales no se vean todas iguales. */
@@ -124,6 +130,63 @@ export function CambiarFoto({ usuarioId, nombre, tieneFoto, alCambiar, chico }: 
         <LuCamera size={chico ? 13 : 15} /> {ocupado ? "Subiendo…" : tieneFoto ? "Cambiar foto" : "Subir foto"}
       </button>
       {tieneFoto && !chico && <button type="button" className="enlace texto-sm" disabled={ocupado} onClick={() => void quitar()}>Quitar foto</button>}
+    </span>
+  );
+}
+
+/**
+ * Logo de un cliente (11 dic, Ernesto: «como la foto de cada colaborador»): cuadrado, el logo entero sobre blanco
+ * (no se recorta); sin logo, las iniciales de siempre.
+ */
+export function LogoCliente({ id, nombre, tam = 32, className = "" }: { id?: string | null; nombre: string; tam?: number; className?: string }) {
+  const url = useLogo(id);
+  return (
+    <span className={`avatar avatar--cuadrado avatar--cliente${url ? " avatar--logo" : ""}${className ? ` ${className}` : ""}`} style={{ width: tam, height: tam }} aria-hidden>
+      {url ? <img src={url} alt="" width={tam} height={tam} /> : inicialesDe(nombre)}
+    </span>
+  );
+}
+
+/** Achica el logo para que entre en 256 px sin recortarlo; WebP (o PNG si el navegador no sabe) para no perder la transparencia. */
+export async function prepararLogo(archivo: File): Promise<string> {
+  if (!/^image\/(jpeg|png|webp)$/.test(archivo.type)) throw new Error("Elige una imagen JPG, PNG o WebP");
+  const bmp = await createImageBitmap(archivo);
+  const escala = Math.min(1, 256 / Math.max(bmp.width, bmp.height));
+  const lienzo = document.createElement("canvas");
+  lienzo.width = Math.max(1, Math.round(bmp.width * escala));
+  lienzo.height = Math.max(1, Math.round(bmp.height * escala));
+  lienzo.getContext("2d")!.drawImage(bmp, 0, 0, lienzo.width, lienzo.height);
+  bmp.close();
+  const webp = lienzo.toDataURL("image/webp", 0.9);
+  return webp.startsWith("data:image/webp") ? webp : lienzo.toDataURL("image/png");
+}
+
+/** Subir, cambiar o quitar el logo desde la ficha del cliente (quien lleva la cuenta o Administración). */
+export function CambiarLogo({ clienteId, nombre, alCambiar }: { clienteId: string; nombre: string; alCambiar?: (r: { ok: boolean; mensaje: string }) => void }) {
+  const tiene = !!useLogo(clienteId);
+  const [ocupado, setOcupado] = useState(false);
+  const entrada = useRef<HTMLInputElement>(null);
+  const hacer = async (paso: () => Promise<unknown>, ok: string) => {
+    setOcupado(true);
+    try {
+      await paso();
+      logos.refrescar();
+      alCambiar?.({ ok: true, mensaje: ok });
+    } catch (e) {
+      alCambiar?.({ ok: false, mensaje: e instanceof ProblemaApi ? e.errores[0]?.mensaje ?? e.titulo : e instanceof Error ? e.message : "No pudimos guardar el logo" });
+    } finally {
+      setOcupado(false);
+      if (entrada.current) entrada.current.value = "";
+    }
+  };
+  const subir = (archivo: File | undefined) => archivo && void hacer(async () => api(`/clientes/${clienteId}/logo`, { metodo: "PUT", cuerpo: { logo: await prepararLogo(archivo) } }), "Logo actualizado");
+  return (
+    <span className="fila" style={{ gap: 6, flexWrap: "wrap" }}>
+      <input ref={entrada} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => subir(e.target.files?.[0])} />
+      <button type="button" className="boton boton--chico" disabled={ocupado} onClick={() => entrada.current?.click()} aria-label={`${tiene ? "Cambiar" : "Subir"} el logo de ${nombre}`}>
+        <LuImage size={13} /> {ocupado ? "Subiendo…" : tiene ? "Cambiar logo" : "Subir logo"}
+      </button>
+      {tiene && <button type="button" className="enlace texto-xs" disabled={ocupado} onClick={() => void hacer(() => api(`/clientes/${clienteId}/logo`, { metodo: "DELETE" }), "Logo quitado")}>Quitar</button>}
     </span>
   );
 }

@@ -211,6 +211,7 @@ interface Estado {
   fichasRrhh: Record<string, R.FichaRrhh>;
   /** Fotos de perfil del equipo (7 dic): base64, tipo y versión. */
   fotosEquipo: Record<string, { base64: string; tipo: string; version: string }>;
+  logosClientes: Record<string, { base64: string; tipo: string; version: string }>;
   videosBienvenida: { id: string; titulo: string; descripcion: string; url: string; areas: string[]; activo: boolean; creadoEn: string }[];
   comunicados: { id: string; titulo: string; mensaje: string; areas: string[]; hasta: string | null; activo: boolean; creadoEn: string; autor: string | null }[];
   encuestas: { id: string; pregunta: string; tipo: "OPCIONES" | "TEXTO"; opciones: string[]; fechaLimite: string | null; activa: boolean; creadoEn: string; respuestas: Record<string, string> }[];
@@ -318,7 +319,7 @@ function estadoInicial(): Estado {
     sesionesCerradas: new Map(),
     dosPasos: new Map(),
     botsJarvis: structuredClone(D.BOTS_JARVIS_INICIALES),
-    skillsJarvis: [], botSkill: [], usosSkill: [], conectoresJarvis: [], botConector: [], rutinasJarvis: [], automatizacionesJarvis: [], ejecucionesJarvis: [], bibliotecaJarvis: [], conexiones: {}, skillsCatalogo: skillsCatalogoIniciales(), skillsPersona: [], conectoresCatalogo: conectoresCatalogoIniciales(), conectoresPersona: {}, estadosConexion: {}, bovedas: {}, accesosBoveda: [], importacionesMonday: [], historialMonday: [], archivosTablero: [], videosDrive: {}, comentariosArchivo: [], actualizacionesTablero: [], avisosEquipo: [], solicitudesRrhh: [], asistencias: [], fichasRrhh: {}, fotosEquipo: {}, videosBienvenida: [], comunicados: [], encuestas: [], resumenAvance: { activos: new Set(), usos: [] }, marcas: [{ id: "00000000-0000-4000-8058-000000000001", clienteId: D.uid(2, 1), nombre: "Casa Oliva Spa", activa: true }], carpetas: [],
+    skillsJarvis: [], botSkill: [], usosSkill: [], conectoresJarvis: [], botConector: [], rutinasJarvis: [], automatizacionesJarvis: [], ejecucionesJarvis: [], bibliotecaJarvis: [], conexiones: {}, skillsCatalogo: skillsCatalogoIniciales(), skillsPersona: [], conectoresCatalogo: conectoresCatalogoIniciales(), conectoresPersona: {}, estadosConexion: {}, bovedas: {}, accesosBoveda: [], importacionesMonday: [], historialMonday: [], archivosTablero: [], videosDrive: {}, comentariosArchivo: [], actualizacionesTablero: [], avisosEquipo: [], solicitudesRrhh: [], asistencias: [], fichasRrhh: {}, fotosEquipo: {}, logosClientes: {}, videosBienvenida: [], comunicados: [], encuestas: [], resumenAvance: { activos: new Set(), usos: [] }, marcas: [{ id: "00000000-0000-4000-8058-000000000001", clienteId: D.uid(2, 1), nombre: "Casa Oliva Spa", activa: true }], carpetas: [],
     eventosAgenda: structuredClone(D.EVENTOS_AGENDA_INICIALES),
     eventosEquipo: {},
     dominiosCliente: {},
@@ -980,6 +981,40 @@ function registrarActividad(clienteIds: string[]) {
     emitir("servicio.reactivado", c.id, { servicioIds: ids });
   }
 }
+// Logos de los clientes (11 dic, Ernesto): las mismas reglas que el backend real. Antes de /clientes/:id.
+ruta("GET", "/clientes/logos", (ctx) => {
+  soloEquipo(ctx);
+  return { datos: Object.entries(E.logosClientes).map(([clienteId, f]) => ({ clienteId, version: f.version })) };
+});
+ruta("GET", "/clientes/:id/logo", (ctx, p) => {
+  soloEquipo(ctx);
+  const f = E.logosClientes[p.id];
+  if (!f) throw new ErrorApi(404, "NO_ENCONTRADO", "Ese cliente no tiene logo");
+  return new Response(Buffer.from(f.base64, "base64"), { headers: { "content-type": f.tipo, "cache-control": "private, max-age=86400" } });
+});
+function puedeCambiarLogoMock(ctx: Ctx, id: string) {
+  soloEquipo(ctx);
+  if (ctx.esServicio) throw new ErrorApi(403, "SIN_PERMISO", "El logo lo cambia quien lleva la cuenta");
+  if (!E.clientes.some((c) => c.id === id)) throw new ErrorApi(404, "NO_ENCONTRADO", "No encontramos ese cliente");
+  if (!veCliente(ctx, id, true)) throw new ErrorApi(403, "SIN_PERMISO", "El logo lo cambia quien lleva la cuenta");
+}
+let versionLogo = Date.now();
+ruta("PUT", "/clientes/:id/logo", async (ctx, p, _q, req) => {
+  puedeCambiarLogoMock(ctx, p.id);
+  const b = await cuerpo(req);
+  const m = typeof b.logo === "string" ? /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(b.logo) : null;
+  if (!m) validar([{ campo: "logo", mensaje: "Elige una imagen JPG, PNG o WebP" }]);
+  const largo = Buffer.from(m![2], "base64").length;
+  if (!largo || largo > 300_000) validar([{ campo: "logo", mensaje: "El logo pesa demasiado (hasta 300 KB)" }]);
+  const version = String(++versionLogo);
+  E.logosClientes[p.id] = { base64: m![2], tipo: m![1], version };
+  return { clienteId: p.id, version } satisfies S<"LogoCliente">;
+});
+ruta("DELETE", "/clientes/:id/logo", (ctx, p) => {
+  puedeCambiarLogoMock(ctx, p.id);
+  delete E.logosClientes[p.id];
+  return null;
+});
 ruta("GET", "/clientes/:id", (ctx, p) => clienteVista(ctx, accesoCliente(ctx, p.id, true)));
 ruta("GET", "/clientes/:id/actividad", (ctx, p) => {
   soloEquipo(ctx);
