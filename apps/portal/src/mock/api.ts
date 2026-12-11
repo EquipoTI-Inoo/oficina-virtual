@@ -4186,9 +4186,10 @@ ruta("POST", "/rrhh/asistencia/entrada", async (ctx, _p, _q, req) => {
   const foto = typeof c.foto === "string" ? /^data:image\/(webp|jpeg|png);base64,([A-Za-z0-9+/=]+)$/.exec(c.foto) : null;
   if (!foto) validar([{ campo: "foto", mensaje: "Toma una foto para marcar tu entrada" }]);
   if (foto![2].length * 0.75 > 400_000) validar([{ campo: "foto", mensaje: "La foto pesa demasiado" }]);
-  if (E.asistencias.some((a) => a.usuarioId === ctx.usuario.id && a.entrada && !a.salida)) throw new ErrorApi(409, "JORNADA_ABIERTA", "Ya marcaste tu entrada", "Marca la salida antes de volver a entrar.");
   const ahora = new Date();
   const hoy = hoyLimaRrhh();
+  // 11 dic: solo cuenta la jornada abierta de hoy (quien no marcó salida otro día puede entrar igual).
+  if (E.asistencias.some((a) => a.usuarioId === ctx.usuario.id && a.fecha === hoy && a.entrada && !a.salida)) throw new ErrorApi(409, "JORNADA_ABIERTA", "Ya marcaste tu entrada", "Marca la salida antes de volver a entrar.");
   const autorizados = E.solicitudesRrhh.filter((s) => s.usuarioId === ctx.usuario.id && s.tipo === "TARDANZA" && s.estado === "APROBADA" && s.fecha === hoy).reduce((t, s) => t + s.horasAusencia * 60, 0);
   const estado = R.estadoDeEntrada(ahora, E.fichasRrhh[ctx.usuario.id]?.horario, Math.round(autorizados));
   const a = { id: crypto.randomUUID(), usuarioId: ctx.usuario.id, fecha: hoy, entrada: ahora.toISOString(), salida: null, horas: 0, estado, justificada: autorizados > 0 && estado === "A_TIEMPO",
@@ -4199,7 +4200,8 @@ ruta("POST", "/rrhh/asistencia/entrada", async (ctx, _p, _q, req) => {
 ruta("POST", "/rrhh/asistencia/salida", (ctx) => {
   soloEquipo(ctx);
   sinNombreDeOtro(ctx);
-  const a = E.asistencias.find((x) => x.usuarioId === ctx.usuario.id && x.entrada && !x.salida);
+  const hoy = hoyLimaRrhh();
+  const a = E.asistencias.find((x) => x.usuarioId === ctx.usuario.id && x.fecha === hoy && x.entrada && !x.salida);
   if (!a) throw new ErrorApi(409, "SIN_JORNADA", "No tienes una entrada marcada");
   const ahora = new Date();
   Object.assign(a, { salida: ahora.toISOString(), horas: R.horasEntre(a.entrada!, ahora) });
@@ -4263,7 +4265,7 @@ ruta("POST", "/rrhh/asistencia/manual", async (ctx, _p, _q, req) => {
   const { errores, marca: m } = R.validarAsistenciaManual(await cuerpo(req), true);
   if (!m) validar(errores);
   if (!E.usuarios.some((x) => x.id === m!.usuarioId && x.tipo === "EQUIPO")) validar([{ campo: "usuarioId", mensaje: "Elige a alguien del equipo" }]);
-  if (!m!.salida && E.asistencias.some((x) => x.usuarioId === m!.usuarioId && x.entrada && !x.salida)) throw new ErrorApi(409, "JORNADA_ABIERTA", "Esa persona ya tiene una jornada abierta", "Ponle hora de salida, o corrige la que está abierta.");
+  if (!m!.salida && E.asistencias.some((x) => x.usuarioId === m!.usuarioId && x.fecha === m!.fecha && x.entrada && !x.salida)) throw new ErrorApi(409, "JORNADA_ABIERTA", "Esa persona ya tiene una jornada abierta", "Ponle hora de salida, o corrige la que está abierta.");
   const a = { id: crypto.randomUUID(), usuarioId: m!.usuarioId!, fecha: m!.fecha, entrada: m!.entrada, salida: m!.salida, horas: m!.horas,
     estado: R.estadoDeEntrada(m!.entrada, E.fichasRrhh[m!.usuarioId!]?.horario), justificada: false, justificacionTipo: null, solicitudId: null, manual: true, conFoto: false, motivoManual: m!.motivo };
   E.asistencias.push(a);
@@ -4276,7 +4278,7 @@ ruta("PATCH", "/rrhh/asistencia/:id", async (ctx, p, _q, req) => {
   if (!a) throw new ErrorApi(404, "NO_ENCONTRADO", "No encontramos esa jornada");
   const { errores, marca: m } = R.validarAsistenciaManual({ ...(await cuerpo(req)), fecha: a.fecha }, false);
   if (!m) validar(errores);
-  if (!m!.salida && a.salida && E.asistencias.some((x) => x.usuarioId === a.usuarioId && x.id !== a.id && x.entrada && !x.salida)) throw new ErrorApi(409, "JORNADA_ABIERTA", "Esa persona ya tiene una jornada abierta", "Ponle hora de salida a esta.");
+  if (!m!.salida && a.salida && E.asistencias.some((x) => x.usuarioId === a.usuarioId && x.id !== a.id && x.fecha === a.fecha && x.entrada && !x.salida)) throw new ErrorApi(409, "JORNADA_ABIERTA", "Esa persona ya tiene una jornada abierta", "Ponle hora de salida a esta.");
   const estado = a.justificada && a.estado !== "TARDE" ? a.estado : R.estadoDeEntrada(m!.entrada, E.fichasRrhh[a.usuarioId]?.horario);
   Object.assign(a, { entrada: m!.entrada, salida: m!.salida, horas: m!.horas, estado, manual: true, motivoManual: m!.motivo });
   return asistenciaVistaMock(a);

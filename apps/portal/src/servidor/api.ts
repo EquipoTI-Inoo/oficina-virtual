@@ -3124,7 +3124,8 @@ ruta("POST", "/rrhh/asistencia/entrada", async (ctx, _p, _q, cuerpo) => {
     ? { lat: b.ubicacion.lat, lng: b.ubicacion.lng } : null;
   const ahora = new Date();
   const hoy = HOY_LIMA();
-  const ya = (await ctx.c.query("SELECT 1 FROM asistencia WHERE usuario_id = $1 AND entrada IS NOT NULL AND salida IS NULL AND origen_id IS NULL", [ctx.u.usuarioId])).rows[0];
+  // 11 dic: solo cuenta la jornada abierta de HOY; quien no marcó salida otro día (mucha gente no la marca) puede entrar igual.
+  const ya = (await ctx.c.query("SELECT 1 FROM asistencia WHERE usuario_id = $1 AND fecha = $2 AND entrada IS NOT NULL AND salida IS NULL AND origen_id IS NULL", [ctx.u.usuarioId, hoy])).rows[0];
   if (ya) throw new ErrorApi(409, "JORNADA_ABIERTA", "Ya marcaste tu entrada", "Marca la salida antes de volver a entrar.");
   const autorizados = Number((await ctx.c.query<{ m: string | null }>(
     "SELECT sum(horas_ausencia) * 60 AS m FROM solicitud_rrhh WHERE usuario_id = $1 AND tipo = 'TARDANZA' AND estado = 'APROBADA' AND fecha = $2", [ctx.u.usuarioId, hoy])).rows[0]?.m ?? 0);
@@ -3152,7 +3153,7 @@ ruta("POST", "/rrhh/asistencia/salida", async (ctx) => {
   soloEquipo(ctx);
   if (ctx.esServicio || ctx.enNombreDe) throw new ErrorApi(403, "SIN_PERMISO", "Cada persona marca su asistencia");
   const a = (await ctx.c.query<FilaAsistencia>(
-    `SELECT ${COLUMNAS_ASISTENCIA} FROM asistencia WHERE usuario_id = $1 AND entrada IS NOT NULL AND salida IS NULL AND origen_id IS NULL FOR UPDATE`, [ctx.u.usuarioId])).rows[0];
+    `SELECT ${COLUMNAS_ASISTENCIA} FROM asistencia WHERE usuario_id = $1 AND fecha = $2 AND entrada IS NOT NULL AND salida IS NULL AND origen_id IS NULL FOR UPDATE`, [ctx.u.usuarioId, HOY_LIMA()])).rows[0];
   if (!a) throw new ErrorApi(409, "SIN_JORNADA", "No tienes una entrada marcada");
   const ahora = new Date();
   await ctx.c.query("UPDATE asistencia SET salida = $2, horas = $3 WHERE id = $1", [a.id, ahora, R.horasEntre(a.entrada!, ahora)]);
@@ -3247,7 +3248,7 @@ ruta("POST", "/rrhh/asistencia/manual", async (ctx, _p, _q, cuerpo) => {
   if (!m) validacion(errores);
   const u = (await ctx.c.query("SELECT 1 FROM usuario WHERE id = $1 AND tipo = 'EQUIPO'", [m!.usuarioId])).rows[0];
   if (!u) validacion([{ campo: "usuarioId", mensaje: "Elige a alguien del equipo" }]);
-  if (!m!.salida && (await ctx.c.query("SELECT 1 FROM asistencia WHERE usuario_id = $1 AND entrada IS NOT NULL AND salida IS NULL AND origen_id IS NULL", [m!.usuarioId])).rows[0]) {
+  if (!m!.salida && (await ctx.c.query("SELECT 1 FROM asistencia WHERE usuario_id = $1 AND fecha = $2 AND entrada IS NOT NULL AND salida IS NULL AND origen_id IS NULL", [m!.usuarioId, m!.fecha])).rows[0]) {
     throw new ErrorApi(409, "JORNADA_ABIERTA", "Esa persona ya tiene una jornada abierta", "Ponle hora de salida, o corrige la que está abierta.");
   }
   const estado = R.estadoDeEntrada(m!.entrada, await horarioRrhhDe(ctx, m!.usuarioId!));
@@ -3263,7 +3264,7 @@ ruta("PATCH", "/rrhh/asistencia/:id", async (ctx, p, _q, cuerpo) => {
   if (!a?.usuario_id) throw new ErrorApi(404, "NO_ENCONTRADO", "No encontramos esa jornada");
   const { errores, marca: m } = R.validarAsistenciaManual({ ...((await cuerpo()) as Record<string, unknown>), fecha: a.fecha }, false);
   if (!m) validacion(errores);
-  if (!m!.salida && a.salida && (await ctx.c.query("SELECT 1 FROM asistencia WHERE usuario_id = $1 AND id <> $2 AND entrada IS NOT NULL AND salida IS NULL AND origen_id IS NULL", [a.usuario_id, a.id])).rows[0]) {
+  if (!m!.salida && a.salida && (await ctx.c.query("SELECT 1 FROM asistencia WHERE usuario_id = $1 AND id <> $2 AND fecha = $3 AND entrada IS NOT NULL AND salida IS NULL AND origen_id IS NULL", [a.usuario_id, a.id, a.fecha])).rows[0]) {
     throw new ErrorApi(409, "JORNADA_ABIERTA", "Esa persona ya tiene una jornada abierta", "Ponle hora de salida a esta.");
   }
   const estado = a.justificada && a.estado !== "TARDE" ? a.estado : R.estadoDeEntrada(m!.entrada, await horarioRrhhDe(ctx, a.usuario_id));

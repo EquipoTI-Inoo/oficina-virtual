@@ -166,6 +166,18 @@ export function pruebasRrhh(nombre: string, manejar: Manejador, reiniciar: () =>
       assert.equal((await llamar("GET", "/rrhh/asistencia/mia", DIEGO)).json.abierta, null);
     });
 
+    test("11 dic: una jornada sin salida de otro día no impide marcar la entrada de hoy", async () => {
+      await reiniciar();
+      const ayer = new Date(Date.parse(`${hoy()}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+      const vieja = await llamar("POST", "/rrhh/asistencia/manual", ADMIN, { usuarioId: DIEGO_ID, fecha: ayer, entrada: "08:58", motivo: "No marcó salida" });
+      assert.equal(vieja.status, 201);
+      assert.equal((await llamar("GET", "/rrhh/asistencia/mia", DIEGO)).json.abierta, null, "la de ayer no cuenta como abierta hoy");
+      assert.equal((await llamar("POST", "/rrhh/asistencia/salida", DIEGO)).status, 409, "la salida no cierra la de ayer");
+      const e = await llamar("POST", "/rrhh/asistencia/entrada", DIEGO, { foto: FOTO });
+      assert.equal(e.status, 201, "entra igual");
+      assert.equal((await llamar("POST", "/rrhh/asistencia/entrada", DIEGO, { foto: FOTO })).status, 409, "dos abiertas el mismo día, no");
+    });
+
     test("fotos de perfil: cada uno cambia la suya y Administración la de cualquiera; el resto solo las ve", async () => {
       await reiniciar();
       const foto = `data:image/png;base64,${Buffer.from("png de prueba").toString("base64")}`;
