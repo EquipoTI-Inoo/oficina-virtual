@@ -303,7 +303,6 @@ function MiAsistencia() {
       <section className="tarjeta asistencia-reloj" aria-label="Registrar asistencia">
         <span className="texto-xs texto-muted" style={{ textTransform: "uppercase", letterSpacing: ".08em" }}>{fCorta(d.hoy)} · tu horario {d.horario.inicio} a {d.horario.fin}</span>
         <strong className="asistencia-hora" aria-live="off">{reloj}</strong>
-        <span className="texto-xs texto-muted">{d.toleranciaMinutos} minutos de tolerancia</span>
         <div className="asistencia-camara">
           <LuCamera size={28} aria-hidden="true" />
           <span className="texto-sm">{abierta ? "Ya registraste tu ingreso" : "Al registrar tu ingreso te pedimos una foto en tiempo real y la ubicación"}</span>
