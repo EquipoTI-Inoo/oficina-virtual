@@ -10,7 +10,7 @@ import {
   LuChevronDown,
   LuHeartHandshake,
 } from "react-icons/lu";
-import { Avatar } from "./fotos";
+import { Avatar, LogoCliente } from "./fotos";
 import { pideAccion } from "./dominio/por-revisar";
 import { fDiaHora, api, cambiarClienteActivo, cerrarSesion, clienteActivo, entrarComoCliente, salirDeVistaCliente, Enlace, fCorta, fHoyLargo, leerSesion, useConsulta, useNavegacion, type S, ProblemaApi, comoCliente, rolCliente, cuentaActiva } from "./base";
 
@@ -538,7 +538,7 @@ function CuentaEquipo({ alNavegar }: { alNavegar?: () => void }) {
   return (
     <div style={{ position: "relative" }}>
       <button className="cuenta" type="button" aria-label="Cambiar de cuenta" aria-expanded={abierto} onClick={() => setAbierto((x) => !x)}>
-        <span className="avatar avatar--cuadrado">{actual ? actual.nombre.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase() : "IN"}</span>
+        {actual ? <LogoCliente id={actual.id} nombre={actual.nombre} /> : <span className="avatar avatar--cuadrado">IN</span>}
         <span>
           <span className="cuenta-nombre" style={{ display: "block" }}>{actual?.nombre ?? "Inoo · Agencia"}</span>
           <span className="cuenta-tipo">{actual ? "Cuenta de cliente" : todas ? "Todas las cuentas" : "Mis cuentas"}</span>
@@ -590,14 +590,15 @@ function BarraVistaCliente({ cliente, persona }: { cliente: string; persona: str
   );
 }
 
-function CuentaCliente({ clientes }: { clientes: S<"Sesion">["clientes"] }) {
+function CuentaCliente({ clientes, esEquipo }: { clientes: S<"Sesion">["clientes"]; esEquipo: boolean }) {
   const [abierto, setAbierto] = useState(false);
   const activo = clientes.find((c) => c.clienteId === clienteActivo()) ?? clientes[0];
   if (!activo) return null;
   const iniciales = activo.nombre.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
   const contenido = (
     <>
-      <span className="avatar avatar--cuadrado avatar--cliente">{iniciales}</span>
+      {/* 11 dic: el equipo (viendo como cliente) ve el logo; el cliente no lo pide (la API no se lo da). */}
+      {esEquipo ? <LogoCliente id={activo.clienteId} nombre={activo.nombre} /> : <span className="avatar avatar--cuadrado avatar--cliente">{iniciales}</span>}
       <span>
         <span className="cuenta-nombre" style={{ display: "block" }}>{activo.nombre}</span>
         <span className="cuenta-tipo">Cuenta de cliente</span>
@@ -695,7 +696,7 @@ function Lateral({ espacio, contadores, sesion, aviso, cosmiq, alNavegar, plegad
       </Enlace>
       {/* 2 nov: el bloque era de adorno. El equipo lo usa para saltar a la cuenta de un cliente; el cliente ve la
           suya y solo puede cambiar si pertenece a más de una. */}
-      {espacio === "cliente" ? <CuentaCliente clientes={sesion?.clientes ?? []} /> : <CuentaEquipo alNavegar={alNavegar} />}
+      {espacio === "cliente" ? <CuentaCliente clientes={sesion?.clientes ?? []} esEquipo={sesion?.usuario.tipo === "EQUIPO"} /> : <CuentaEquipo alNavegar={alNavegar} />}
       <nav className="nav" onClick={alNavegar}>
         {nav.map((n, i) => {
           const activo = ruta === n.a || ruta.startsWith(`${n.a}/`) || (n.a === "/equipo/clientes" && ruta.startsWith("/equipo/clientes"));

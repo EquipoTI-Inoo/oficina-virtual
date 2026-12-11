@@ -1438,14 +1438,20 @@ function VistaCalendario({ t, items, abrir }: { t: Tablero; items: Item[]; abrir
           <span className="calendario-cuenta">{delMes === 0 ? "Nada este mes" : `${delMes} ${delMes === 1 ? "fila" : "filas"}`}</span>
         </div>
         <div className="calendario-opciones">
-          <label className="calendario-opcion">
-            <span>Ubicar por</span>
-            <select className="input" aria-label="Qué fecha usa el calendario" value={fuente} onChange={(e) => setFuente(e.target.value)} disabled={!columnasFecha.length}
-              title={columnasFecha.length ? undefined : "Agrega una columna de fecha o de cronograma para elegir otra"}>
-              <option value="">Fecha límite</option>
-              {columnasFecha.map((c) => <option key={c.id} value={c.id}>{c.nombre}{c.tipo === "timeline" ? " (cronograma)" : ""}</option>)}
-            </select>
-          </label>
+          {/* 11 dic: con una sola fecha posible no hay nada que elegir; antes era una lista apagada que parecía rota. */}
+          {columnasFecha.length ? (
+            <label className="calendario-opcion">
+              <span>Ubicar por</span>
+              <select className="input" aria-label="Qué fecha usa el calendario" value={fuente} onChange={(e) => setFuente(e.target.value)}>
+                <option value="">Fecha límite</option>
+                {columnasFecha.map((c) => <option key={c.id} value={c.id}>{c.nombre}{c.tipo === "timeline" ? " (cronograma)" : ""}</option>)}
+              </select>
+            </label>
+          ) : (
+            <span className="calendario-opcion" title="Para ubicar por otra fecha, agrega al tablero una columna de fecha o de cronograma">
+              Ubicado por <strong style={{ color: "var(--c-tinta)" }}>fecha límite</strong>
+            </span>
+          )}
           <div className="calendario-opcion">
             <span id="calendario-color">Color por</span>
             <div className="segmentado segmentado--chico" role="radiogroup" aria-labelledby="calendario-color">

@@ -9,6 +9,7 @@ import { Enlace, useConsulta, useNavegacion, type S } from "../base";
 import { Cabecera, Cargando, ErrorCarga, Estructura, Etiqueta } from "../componentes";
 import { NOMBRE_AREA, type Area } from "../dominio/ia-equipo";
 import { NOMBRE_NIVEL, type Nivel } from "../dominio/accesos";
+import { LogoCliente } from "../fotos";
 
 export function PantallaEmpresas() {
   return (
@@ -52,7 +53,7 @@ function ListaEmpresas() {
         {xs.map((e) => (
           <Enlace key={e.id} a={`/equipo/empresas/${e.id}`} className="tarjeta" style={{ padding: 18, display: "grid", gap: 10, color: "inherit", textDecoration: "none" }}>
             <span className="fila" style={{ gap: 10 }}>
-              <span className={`avatar avatar--cuadrado${e.tipo === "CLIENTE" ? " avatar--cliente" : ""}`} aria-hidden>{iniciales(e.nombre)}</span>
+              {e.tipo === "CLIENTE" ? <LogoCliente id={e.id} nombre={e.nombre} /> : <span className="avatar avatar--cuadrado" aria-hidden>{iniciales(e.nombre)}</span>}
               <span style={{ flex: 1, minWidth: 0 }}>
                 <strong style={{ display: "block" }}>{e.nombre}</strong>
                 <span className="texto-xs texto-muted">{e.tipo === "AGENCIA" ? "La agencia" : "Cliente"}</span>
