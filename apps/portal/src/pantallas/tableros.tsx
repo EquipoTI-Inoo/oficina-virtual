@@ -1375,6 +1375,8 @@ function VistaKanban({ t, items, cambiar, editable, abrir, conteo, nuevos }: Ctx
  * por fecha límite»): rediseño. La fecha que usa se elige arriba y a la vista; una columna de cronograma ocupa todos
  * sus días; cada día muestra 3 y «+N más»; lo que no tiene fecha queda en una lista abajo. Tocar una fila abre su panel.
  */
+/** «Ubicar por» la fecha en que se creó la fila (valor reservado, no choca con ids de columnas). */
+const CREADO = "__creado";
 function VistaCalendario({ t, items, abrir }: { t: Tablero; items: Item[]; abrir: (i: Item) => void }) {
   const hoy = new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10);
   const [mes, setMes] = useState(hoy.slice(0, 7));
@@ -1384,9 +1386,10 @@ function VistaCalendario({ t, items, abrir }: { t: Tablero; items: Item[]; abrir
   const [verSinFecha, setVerSinFecha] = useState(false);
   const columnasFecha = t.columnas.filter((c) => c.tipo === "date" || c.tipo === "timeline");
   /** El tramo de fechas de una fila según la fuente: [desde, hasta] (iguales si es un solo día). */
-  const tramoDe = (fuente: string, x: { fecha?: string | null; valores?: Record<string, unknown>; datos?: Record<string, unknown> }): [string, string] | null => {
+  const tramoDe = (fuente: string, x: { fecha?: string | null; creadoEn?: string | null; valores?: Record<string, unknown>; datos?: Record<string, unknown> }): [string, string] | null => {
     const dia = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
     if (fuente === "") { const f = dia(x.fecha); return f ? [f, f] : null; }
+    if (fuente === CREADO) { const f = dia(x.creadoEn); return f ? [f, f] : null; }
     const col = columnasFecha.find((c) => c.id === fuente);
     if (col?.tipo === "timeline") {
       const d = x.datos?.[fuente] as { desde?: unknown; hasta?: unknown } | undefined;
@@ -1407,7 +1410,7 @@ function VistaCalendario({ t, items, abrir }: { t: Tablero; items: Item[]; abrir
   const visibles = items;
   type Entrada = { id: string; desde: string; hasta: string; nombre: string; estado: string; grupoId: string; fila: Item; subitem: boolean; vencido: boolean };
   const entrada = (x: { id: string; nombre: string; estado: string; vencido?: boolean }, fila: Item, subitem: boolean, tramo: [string, string] | null): Entrada[] =>
-    tramo ? [{ id: x.id, desde: tramo[0], hasta: tramo[1], nombre: x.nombre, estado: x.estado, grupoId: fila.grupoId, fila, subitem, vencido: fuente === "" ? !!x.vencido : tramo[1] < hoy && !terminado(x.estado) }] : [];
+    tramo ? [{ id: x.id, desde: tramo[0], hasta: tramo[1], nombre: x.nombre, estado: x.estado, grupoId: fila.grupoId, fila, subitem, vencido: fuente === "" ? !!x.vencido : fuente !== CREADO && tramo[1] < hoy && !terminado(x.estado) }] : [];
   const entradas: Entrada[] = [
     ...visibles.flatMap((i) => entrada(i, i, false, tramoDe(fuente, i))),
     ...(conSubitems ? visibles.flatMap((i) => i.subitems.flatMap((s) => entrada(s, i, true, tramoDe(fuente, s as Parameters<typeof tramoDe>[1])))) : []),
@@ -1438,20 +1441,15 @@ function VistaCalendario({ t, items, abrir }: { t: Tablero; items: Item[]; abrir
           <span className="calendario-cuenta">{delMes === 0 ? "Nada este mes" : `${delMes} ${delMes === 1 ? "fila" : "filas"}`}</span>
         </div>
         <div className="calendario-opciones">
-          {/* 11 dic: con una sola fecha posible no hay nada que elegir; antes era una lista apagada que parecía rota. */}
-          {columnasFecha.length ? (
-            <label className="calendario-opcion">
-              <span>Ubicar por</span>
-              <select className="input" aria-label="Qué fecha usa el calendario" value={fuente} onChange={(e) => setFuente(e.target.value)}>
-                <option value="">Fecha límite</option>
-                {columnasFecha.map((c) => <option key={c.id} value={c.id}>{c.nombre}{c.tipo === "timeline" ? " (cronograma)" : ""}</option>)}
-              </select>
-            </label>
-          ) : (
-            <span className="calendario-opcion" title="Para ubicar por otra fecha, agrega al tablero una columna de fecha o de cronograma">
-              Ubicado por <strong style={{ color: "var(--c-tinta)" }}>fecha límite</strong>
-            </span>
-          )}
+          {/* 11 dic: siempre hay al menos dos fechas para elegir (antes, sin columnas de fecha, la lista quedaba apagada). */}
+          <label className="calendario-opcion">
+            <span>Ubicar por</span>
+            <select className="input" aria-label="Qué fecha usa el calendario" value={fuente} onChange={(e) => setFuente(e.target.value)}>
+              <option value="">Fecha límite</option>
+              <option value={CREADO}>Fecha de creación</option>
+              {columnasFecha.map((c) => <option key={c.id} value={c.id}>{c.nombre}{c.tipo === "timeline" ? " (cronograma)" : ""}</option>)}
+            </select>
+          </label>
           <div className="calendario-opcion">
             <span id="calendario-color">Color por</span>
             <div className="segmentado segmentado--chico" role="radiogroup" aria-labelledby="calendario-color">
