@@ -1185,7 +1185,7 @@ export function NuevoServicio({ clienteId, clientes, cabecera, abierto, alCerrar
       )}
       {plantilla && !personalizado && (
         <p className="texto-xs texto-muted">
-          {plantilla.etapas.length} etapas · {plantilla.reunionesOptimas} reuniones clave
+          {plantilla.etapas?.length ? <>{plantilla.etapas.length} etapas · {plantilla.reunionesOptimas} reuniones clave</> : "Sin etapas: se mide por consumo cada mes"}
           {aPedir.length > 0 && !sinPedidos && <> · Se le pedirá al cliente: {aPedir.join(", ")}</>}
         </p>
       )}

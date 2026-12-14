@@ -6769,9 +6769,9 @@ ruta("GET", "/plantillas", async (ctx, _p, q) => {
   soloEquipo(ctx);
   const { rows } = await ctx.c.query<S<"PlantillaProyecto">>(
     `SELECT pp.id, s.codigo AS "servicioCodigo", pp.variante, pp.nombre, pp.metricas,
-            (SELECT json_agg(json_build_object('orden', e.orden, 'nombre', e.nombre, 'descripcion', e.descripcion, 'avancePct', e.avance_pct,
-                                               'diasHabiles', e.dias_habiles, 'esperaCliente', e.espera_cliente, 'reunionClave', e.reunion_clave) ORDER BY e.orden)
-             FROM etapa_plantilla e WHERE e.plantilla_id = pp.id) AS etapas,
+            (SELECT coalesce(json_agg(json_build_object('orden', e.orden, 'nombre', e.nombre, 'descripcion', e.descripcion, 'avancePct', e.avance_pct,
+                                               'diasHabiles', e.dias_habiles, 'esperaCliente', e.espera_cliente, 'reunionClave', e.reunion_clave) ORDER BY e.orden), '[]'::json)
+             FROM etapa_plantilla e WHERE e.plantilla_id = pp.id) AS etapas, -- 14 dic: sin etapas (soporte continuo) es [], no null
             pp.requerimientos,
             (SELECT count(*)::int FROM etapa_plantilla e WHERE e.plantilla_id = pp.id AND e.reunion_clave IS NOT NULL) AS "reunionesOptimas"
      FROM plantilla_proyecto pp JOIN servicio s ON s.id = pp.servicio_id

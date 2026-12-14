@@ -61,6 +61,10 @@ export function pruebasServicios(nombre: string, manejar: Manejador, reiniciar: 
       assert.deepEqual(crm[0].etapas.map((e: any) => e.avancePct), [20, 60, 80, 100]);
       const web = (await llamar("GET", "/plantillas?servicio=WEB", DIEGO)).json.datos;
       assert.deepEqual(web.map((p: any) => p.variante).sort(), ["APLICATIVO", "CATALOGO", "ECOMMERCE", "INFORMATIVA", "LANDING"]);
+      // 14 dic: el soporte continuo no tiene etapas y debe llegar [] (con null se caía «Compartir con el cliente»).
+      const soporte = (await llamar("GET", "/plantillas?servicio=SOPORTE_CONTINUO", DIEGO)).json.datos;
+      assert.ok(soporte.length >= 1);
+      for (const p of soporte) assert.deepEqual(p.etapas, []);
     });
 
     test("el equipo mueve etapas en orden y el % del cliente cambia", async () => {
