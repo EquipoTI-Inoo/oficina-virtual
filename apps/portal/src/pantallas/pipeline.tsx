@@ -9,7 +9,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { LuArchive, LuStar, LuClipboardList, LuFolderTree, LuListTodo, LuLock, LuPlus, LuSearch, LuSquareKanban, LuTag, LuColumns3, LuChartGantt, LuPanelLeftClose, LuPanelLeftOpen } from "react-icons/lu";
 import { api, Enlace, fMesAnio, ProblemaApi, useConsulta, useNavegacion, type S } from "../base";
 import { COLORES_GRUPO, columnaDeTablero } from "../dominio/tableros";
-import { esClienteInterno } from "../dominio/clientes-tablero";
+import { clienteExistente, esClienteInterno } from "../dominio/clientes-tablero";
 import { Barra, Cabecera, Cargando, ErrorCarga, Estructura, ICONO_SERVICIO, Modal, useAviso, usePortal, confirmar } from "../componentes";
 import { NuevoServicio } from "./proyecto-equipo";
 import { ArbolProyectos, BarraFiltros, construirArbol, destinoDe, estaEn, ModalNombre, pasaFiltros, RAIZ, SIN_FILTROS, ubicar, useVistaProyectos, VistaCarpetas, VistaLineaProyectos, type Carpeta, type Filtros, type Lugar } from "./carpetas-proyectos";
@@ -280,7 +280,7 @@ function PipelineProyectos() {
 /** Servicios que se pueden anotar en un proyecto personalizado (quedan como etiqueta del tablero). */
 const SERVICIOS_TABLERO = ["Desarrollo web", "Branding", "Social Media", "CRM", "SEO", "Marketing", "Audiovisual"] as const;
 
-export function NuevoTablero({ equipo, clientes, cabecera, alCerrar, destino, clienteFijo }: { equipo: { id: string; nombre: string; area: string | null }[]; clientes: string[]; cabecera: ReactNode; alCerrar: () => void; destino?: { cliente: string; marcaId: string | null; carpetaId: string | null } | null; clienteFijo?: string }) {
+export function NuevoTablero({ equipo, clientes, cabecera, alCerrar, destino, clienteFijo, clienteId }: { equipo: { id: string; nombre: string; area: string | null }[]; clientes: string[]; cabecera: ReactNode; alCerrar: () => void; destino?: { cliente: string; marcaId: string | null; carpetaId: string | null } | null; clienteFijo?: string; clienteId?: string }) {
   const { ir } = useNavegacion();
   const avisar = useAviso();
   const yo = usePortal().sesion?.usuario.id;
@@ -304,6 +304,16 @@ export function NuevoTablero({ equipo, clientes, cabecera, alCerrar, destino, cl
   const elegida = (plantillas.datos?.datos ?? []).find((x) => x.id === plantilla);
   const [compartir, setCompartir] = useState(false);
   const esInterno = !cliente.trim() || esClienteInterno(cliente) || cliente === INOO_INTERNO;
+  // 14 dic: al compartir, el servicio del catálogo se elige aquí mismo (antes era un segundo paso en el tablero).
+  // «Lo elijo después» deja el paso de siempre, con todas las opciones (responsable, alcance, tamaño…).
+  const conCliente = compartir && !esInterno;
+  const catalogo = useConsulta<{ datos: S<"ServicioCatalogo">[] }>(conCliente ? "/servicios" : null);
+  const fichas = useConsulta<{ datos: S<"ClienteResumen">[] }>(conCliente && !clienteId ? "/clientes?limite=100" : null);
+  const fichaId = clienteId ?? (fichas.datos ? clienteExistente(cliente, fichas.datos.datos)?.id : undefined);
+  const [servicioCat, setServicioCat] = useState("");
+  const [varianteCat, setVarianteCat] = useState("");
+  const [sinPedidos, setSinPedidos] = useState(false);
+  const cat = catalogo.datos?.datos.find((c) => c.codigo === servicioCat);
   const [err, setErr] = useState<Record<string, string>>({});
   const [enviando, setEnviando] = useState(false);
   const companeros = equipo.filter((p) => p.id !== yo);
@@ -313,7 +323,7 @@ export function NuevoTablero({ equipo, clientes, cabecera, alCerrar, destino, cl
     setErr(xs);
     const primero = ["nombre", "cliente"].find((c) => xs[c]) ?? Object.keys(xs)[0];
     avisar({ titulo: "Falta un dato para crear el proyecto", texto: xs[primero] });
-    const el = document.getElementById(primero === "cliente" ? "tab-cliente" : primero === "nombre" ? "tab-nombre" : "");
+    const el = document.getElementById(primero === "cliente" || primero === "nombre" || primero === "variante" ? `tab-${primero}` : "");
     if (el) { el.scrollIntoView({ block: "center" }); el.focus(); }
   };
   const crear = async (e: FormEvent) => {
@@ -322,6 +332,8 @@ export function NuevoTablero({ equipo, clientes, cabecera, alCerrar, destino, cl
     const faltan: Record<string, string> = {};
     if (!nombre.trim()) faltan.nombre = "Ponle un nombre al proyecto";
     if (!cliente.trim()) faltan.cliente = otro ? "Escribe el nombre del cliente" : "Elige el cliente (si todavía no está en el portal, elige «Otro…» y escribe su nombre)";
+    const compartirYa = conCliente && !!fichaId && !!cat;
+    if (compartirYa && cat.variantes.length && !varianteCat) faltan.variante = `Elige el tipo de ${cat.nombre}`;
     if (Object.keys(faltan).length) return marcarErrores(faltan);
     setEnviando(true);
     try {
@@ -333,8 +345,35 @@ export function NuevoTablero({ equipo, clientes, cabecera, alCerrar, destino, cl
       if (recurrente && !plantilla && t.grupos[0]) {
         await api(`/tableros/${t.id}/grupos/${t.grupos[0].id}`, { metodo: "PATCH", cuerpo: { nombre: fMesAnio(new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 7)) } }).catch(() => undefined);
       }
-      avisar({ titulo: "Proyecto creado", texto: compartir && !esInterno ? "Ahora elige qué servicio ve el cliente." : "Ya está también en InooWork." });
-      ir(compartir && !esInterno ? `/equipo/proyectos/tableros/${t.id}?parte=cliente&compartir=1` : `/equipo/proyectos/tableros/${t.id}`);
+      if (compartirYa) {
+        // Mismo camino que «Compartir con el cliente»: se crea el servicio del cliente y se vincula al tablero.
+        // Si algo falla, el proyecto ya existe: se abre ese paso con el formulario completo para terminarlo.
+        let s: S<"ServicioCliente"> | null = null;
+        try {
+          s = await api<S<"ServicioCliente">>(`/clientes/${fichaId}/servicios`, {
+            metodo: "POST",
+            cuerpo: {
+              servicioCodigo: cat.codigo, variante: varianteCat || null, fechaInicio: new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10),
+              detalle: cat.modalidad === "PROYECTO" ? { tamano: "MEDIANO" } : {}, inooworkProyectoId: t.id, ...(sinPedidos ? { sinPedidos: true } : {}),
+            },
+          });
+          if (s.servicioContratadoId) await api(`/tableros/${t.id}`, { metodo: "PATCH", cuerpo: { servicioId: s.servicioContratadoId } });
+          avisar({ titulo: "Proyecto creado y compartido", texto: `${cliente} ya lo ve en su portal como ${cat.nombre}.` });
+          ir(`/equipo/proyectos/tableros/${t.id}?parte=cliente`);
+        } catch (x) {
+          if (s) {
+            avisar({ titulo: "Se creó el servicio, pero no se pudo vincular", texto: "Vincúlalo en «Datos del proyecto → Servicio del cliente». No lo crees de nuevo." });
+            ir(`/equipo/proyectos/tableros/${t.id}`);
+            return;
+          }
+          const motivo = x instanceof ProblemaApi ? (x.errores[0]?.mensaje ?? x.detalle ?? x.titulo) : undefined;
+          avisar({ titulo: "Proyecto creado, pero falta compartirlo", texto: motivo ? `${motivo}. Termínalo en «Compartir con el cliente».` : "Termínalo en «Compartir con el cliente»." });
+          ir(`/equipo/proyectos/tableros/${t.id}?parte=cliente&compartir=1`);
+        }
+        return;
+      }
+      avisar({ titulo: "Proyecto creado", texto: conCliente ? "Ahora elige qué servicio ve el cliente." : "Ya está en Proyectos." });
+      ir(conCliente ? `/equipo/proyectos/tableros/${t.id}?parte=cliente&compartir=1` : `/equipo/proyectos/tableros/${t.id}`);
     } catch (x) {
       if (x instanceof ProblemaApi && x.errores.length) marcarErrores(Object.fromEntries(x.errores.map((y) => [y.campo, y.mensaje])));
       else avisar({ titulo: "No pudimos crear el proyecto", texto: x instanceof ProblemaApi ? x.detalle ?? x.titulo : undefined });
@@ -412,8 +451,39 @@ export function NuevoTablero({ equipo, clientes, cabecera, alCerrar, destino, cl
         {!esInterno && (
           <label className="fila texto-sm" style={{ gap: 8, alignItems: "flex-start" }}>
             <input type="checkbox" checked={compartir} onChange={(e) => setCompartir(e.target.checked)} style={{ marginTop: 3 }} />
-            <span><strong>El cliente lo sigue en su portal.</strong> Después de crearlo eliges el servicio (etapas, formularios y entregables). Si no, el cliente no ve nada del proyecto.</span>
+            <span><strong>El cliente lo sigue en su portal.</strong> Ve las etapas, los entregables y lo que le pedimos. Si no, el cliente no ve nada del proyecto.</span>
           </label>
+        )}
+        {conCliente && fichas.datos && !fichaId && (
+          <p className="texto-xs texto-muted">«{cliente}» no tiene ficha de cliente en el portal: el proyecto se crea igual y lo compartes cuando tenga ficha (Clientes).</p>
+        )}
+        {conCliente && fichaId && (
+          <div className="pila" style={{ gap: 10, paddingLeft: 24 }}>
+            <div className="campo">
+              <label htmlFor="tab-servicio-cliente">Servicio que ve el cliente</label>
+              <select id="tab-servicio-cliente" className="input" value={servicioCat} onChange={(e) => { setServicioCat(e.target.value); setVarianteCat(""); }}>
+                <option value="">Lo elijo después (con más opciones)</option>
+                {catalogo.datos?.datos.map((c) => <option key={c.codigo} value={c.codigo}>{c.nombre}</option>)}
+              </select>
+              <p className="texto-xs texto-muted">{cat ? "Empieza hoy, con el responsable de la cuenta y tamaño mediano; se ajusta en su parte «Para el cliente»." : "Después de crearlo se abre el paso para elegirlo con responsable, alcance y tamaño."}</p>
+            </div>
+            {!!cat?.variantes.length && (
+              <div className="campo">
+                <label htmlFor="tab-variante">Tipo de {cat.nombre}</label>
+                <select id="tab-variante" className="input" value={varianteCat} onChange={(e) => setVarianteCat(e.target.value)}>
+                  <option value="">Elige el tipo</option>
+                  {cat.variantes.map((v) => <option key={v.codigo} value={v.codigo}>{v.nombre}</option>)}
+                </select>
+                {error("variante")}
+              </div>
+            )}
+            {cat && (
+              <label className="fila texto-sm" style={{ gap: 8, alignItems: "flex-start" }}>
+                <input type="checkbox" checked={sinPedidos} onChange={(e) => setSinPedidos(e.target.checked)} style={{ marginTop: 3 }} />
+                <span>No pedirle nada al cliente ahora <span className="texto-muted">(ya está en marcha: sin formularios ni aviso)</span></span>
+              </label>
+            )}
+          </div>
         )}
         <div className="campo">
           <label htmlFor="tab-servicio">Tipo de trabajo <span className="texto-muted">(opcional, queda como etiqueta)</span></label>
@@ -472,7 +542,7 @@ export function NuevoProyectoDeCliente({ clienteId, clienteNombre, abierto, alCe
   // 25 nov (fusión): el proyecto es el tablero. Solo si InooWork no responde se crea el servicio del catálogo directo.
   if (r.error) return <NuevoServicio clienteId={clienteId} abierto cabecera={<TituloNuevoProyecto />} alCerrar={alCerrar} alCrear={() => alCrear()} />;
   if (!r.datos) return null;
-  return <NuevoTablero equipo={r.datos.equipo} clientes={[]} clienteFijo={clienteNombre} cabecera={<TituloNuevoProyecto />} alCerrar={alCerrar} />;
+  return <NuevoTablero equipo={r.datos.equipo} clientes={[]} clienteFijo={clienteNombre} clienteId={clienteId} cabecera={<TituloNuevoProyecto />} alCerrar={alCerrar} />;
 }
 
 function TarjetaTablero({ t, marca }: { t: S<"TableroResumen">; marca?: string }) {

@@ -220,6 +220,19 @@ test("equipo: gestiona un proyecto (etapa, reunión) y crea uno nuevo que el cli
   await expect(page.getByText(/Se le pedirá al cliente: Brief de diseño y desarrollo web/)).toBeVisible();
   await page.getByRole("button", { name: "Compartir con el cliente" }).last().click();
   await expect(page.getByText("Compartido con el cliente")).toBeVisible();
+  // 14 dic: también en un solo paso, eligiendo el servicio en el mismo formulario.
+  await page.goto("/equipo/clientes/00000000-0000-4000-8002-000000000001");
+  await page.getByRole("button", { name: "Nuevo proyecto" }).click({ timeout: 30_000 });
+  await page.fill("#tab-nombre", "Sesión de fotos de verano");
+  await page.getByRole("checkbox", { name: /El cliente lo sigue/ }).check();
+  await page.selectOption("#tab-servicio-cliente", "AUDIOVISUAL");
+  await page.getByRole("button", { name: "Crear proyecto" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: /Elige el tipo de Producción audiovisual/ })).toBeVisible();
+  await page.selectOption("#tab-variante", "FOTOGRAFIA");
+  await page.getByRole("button", { name: "Crear proyecto" }).click();
+  await expect(page.getByText("Proyecto creado y compartido")).toBeVisible({ timeout: 30_000 });
+  await expect(page).toHaveURL(/parte=cliente/);
+  await expect(page).not.toHaveURL(/compartir=1/);
 });
 
 test("equipo: nueva pieza, revisión interna y liberación al cliente", async ({ page }) => {
