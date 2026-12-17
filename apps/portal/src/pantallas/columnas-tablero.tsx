@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { LuCheck, LuExternalLink, LuMail, LuMapPin, LuMessageCircle, LuPause, LuPhone, LuPlay, LuPlus, LuSearch, LuStar, LuThumbsUp, LuTrash2, LuX,
   LuCircleDot, LuType, LuUsers, LuCalendar, LuHash, LuList, LuSquareCheck, LuAlignLeft, LuTag, LuCalendarRange, LuCalendarDays, LuClock, LuTimer,
   LuGlobe, LuLink, LuFlag, LuPalette, LuPaperclip, LuFileText, LuMousePointerClick, LuGitBranch, LuNetwork, LuCopy, LuSigma, LuChartBar, LuHistory,
-  LuRefreshCw, LuFingerprint, LuListOrdered, LuFileVideo, LuFileAudio, LuFileImage, LuPencil } from "react-icons/lu";
+  LuRefreshCw, LuFingerprint, LuListOrdered, LuFileVideo, LuFileAudio, LuFileImage, LuPencil, LuChevronLeft, LuChevronRight } from "react-icons/lu";
 import type { IconType } from "react-icons";
 import { api, bajarConProgreso, ProblemaApi, useConsulta, type S, fCorta } from "../base";
 import { TextoConEnlaces, Modal, useAviso, usePortal, confirmar } from "../componentes";
@@ -259,7 +259,8 @@ export function CeldaColumna({ t, col, item, cambiar, editable, rutaValores }: {
             </label>
           )}
           {!xs.length && !editable && vacio}
-          {visor && <VisorArchivo t={t} col={col} item={item} archivoId={visor} editable={editable} cambiar={cambiar} cerrar={() => setVisor(null)} />}
+          {/* 17 dic (Ernesto): con flechas se pasa a los otros archivos de la casilla sin cerrar el visor. La key reinicia el visor en cada archivo. */}
+          {visor && <VisorArchivo key={visor} t={t} col={col} item={item} archivoId={visor} archivos={xs} abrir={setVisor} editable={editable} cambiar={cambiar} cerrar={() => setVisor(null)} />}
         </span>
       );
     }
@@ -538,8 +539,13 @@ type Comentarios = S<"ComentariosArchivo">;
 const pesoArchivo = (b: number) => (b > 1_048_576 ? `${(b / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 const fechaCorta = (f: string) => (f ? fCorta(f) : "");
 
-function VisorArchivo({ t, col, item, archivoId, editable, cambiar, cerrar }: { t: Tablero; col: Columna; item: Item; archivoId: string; editable: boolean; cambiar: Cambiar; cerrar: () => void }) {
+function VisorArchivo({ t, col, item, archivoId, archivos, abrir, editable, cambiar, cerrar }: {
+  t: Tablero; col: Columna; item: Item; archivoId: string; archivos: ArchivoCelda[]; abrir: (id: string) => void; editable: boolean; cambiar: Cambiar; cerrar: () => void;
+}) {
   const avisar = useAviso();
+  const pos = archivos.findIndex((x) => x.id === archivoId);
+  const anterior = pos > 0 ? archivos[pos - 1] : null;
+  const siguiente = pos >= 0 && pos < archivos.length - 1 ? archivos[pos + 1] : null;
   const r = useConsulta<Comentarios>(`/tableros/${t.id}/archivos/${archivoId}/comentarios`);
   const [verId, setVerId] = useState<string | null>(null);
   const [pestana, setPestana] = useState<"VERSIONES" | "COMENTARIOS">("COMENTARIOS");
@@ -589,6 +595,23 @@ function VisorArchivo({ t, col, item, archivoId, editable, cambiar, cerrar }: { 
   };
   const texto = nota.texto;
   const [subiendo, setSubiendo] = useState(false);
+  const pasarA = async (x: ArchivoCelda | null) => {
+    if (!x) return;
+    if ((texto.trim() || editando) && !(await confirmar("Tienes un comentario sin guardar. ¿Pasar al otro archivo y descartarlo?", { accion: "Descartar" }))) return;
+    abrir(x.id);
+  };
+  // Las flechas del teclado pasan de archivo, salvo mientras se escribe o se maneja un video.
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => {
+      if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const el = e.target as HTMLElement | null;
+      if (el?.closest("input, textarea, select, video, audio, [contenteditable='true'], [role='slider']")) return;
+      e.preventDefault();
+      void pasarA(e.key === "ArrowLeft" ? anterior : siguiente);
+    };
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  });
   const a = r.datos?.archivo;
   const v = a?.versiones.find((x) => x.id === verId) ?? a?.versiones[a.versiones.length - 1];
   const tipo = v?.mime ?? "";
@@ -679,11 +702,14 @@ function VisorArchivo({ t, col, item, archivoId, editable, cambiar, cerrar }: { 
                 <span className="texto-xs texto-muted">{item.nombre} · {col.nombre}</span>
               </div>
               <span className="fila" style={{ gap: 6 }}>
+                {archivos.length > 1 && pos >= 0 && <span className="texto-xs texto-muted" aria-live="polite">{pos + 1} de {archivos.length}</span>}
                 <span className="etiqueta-version">V{v.version}{v.version === a.version ? " · actual" : ""}</span>
                 <button className="boton boton--chico" onClick={() => void descargar(v)}>Descargar</button>
               </span>
             </div>
             <div className="visor-archivo-lienzo">
+              {anterior && <button type="button" className="visor-flecha visor-flecha--izq" aria-label={`Archivo anterior: ${anterior.nombre}`} title={anterior.nombre} onClick={() => void pasarA(anterior)}><LuChevronLeft size={22} /></button>}
+              {siguiente && <button type="button" className="visor-flecha visor-flecha--der" aria-label={`Archivo siguiente: ${siguiente.nombre}`} title={siguiente.nombre} onClick={() => void pasarA(siguiente)}><LuChevronRight size={22} /></button>}
               {!vista ? (
                 <div className="pila" style={{ gap: 8, alignItems: "center", color: "var(--c-sobre-oscuro)" }}>
                   <span className="texto-sm">Este tipo de archivo no tiene vista previa.</span>

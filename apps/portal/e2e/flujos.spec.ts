@@ -886,6 +886,41 @@ test("tableros (16 nov, tanda 5): comentar en un punto de una imagen deja un pin
   await expect(visor.getByText("Todavía no hay comentarios.")).toBeVisible({ timeout: 20_000 });
 });
 
+test("tableros (17 dic, Ernesto): en el visor se pasa con flechas a los otros archivos de la casilla", async ({ page, request }) => {
+  test.setTimeout(150_000);
+  await reiniciar(request);
+  const h = { authorization: "Bearer demo.00000000-0000-4000-8001-000000000003" };
+  const col = await (await request.post("/api/v1/tableros/PROJ-MKT01/columnas", { headers: h, data: { nombre: "Piezas", tipo: "file" } })).json();
+  const colId = col.columnas.find((c: any) => c.nombre === "Piezas").id;
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAEklEQVR42mNk+M9Qz0AEYBxVSFIAAPNbB/3E14+zAAAAAElFTkSuQmCC";
+  for (const n of ["pieza-1.png", "pieza-2.png", "pieza-3.png"]) {
+    const r = await request.post(`/api/v1/tableros/PROJ-MKT01/items/item-mkt-1/columnas/${colId}/archivos`, { headers: h, data: { nombre: n, mime: "image/png", base64: png } });
+    expect(r.ok()).toBe(true);
+  }
+  await entrarComo(page, "equipo");
+  await page.goto("/equipo/proyectos/tableros/PROJ-MKT01");
+  await page.getByRole("button", { name: "pieza-1.png", exact: true }).click({ timeout: 30_000 });
+  const visor = page.getByRole("dialog");
+  await expect(visor.getByText("1 de 3")).toBeVisible({ timeout: 20_000 });
+  await expect(visor.getByRole("button", { name: /^Archivo anterior/ })).toHaveCount(0);
+  await visor.getByRole("button", { name: "Archivo siguiente: pieza-2.png" }).click();
+  await expect(visor.getByRole("heading", { name: "pieza-2.png" })).toBeVisible({ timeout: 20_000 });
+  await expect(visor.getByText("2 de 3")).toBeVisible();
+  // Con el teclado también; y no pierde un comentario a medio escribir sin preguntar.
+  await page.keyboard.press("ArrowRight");
+  await expect(visor.getByRole("heading", { name: "pieza-3.png" })).toBeVisible({ timeout: 20_000 });
+  await expect(visor.getByRole("button", { name: /^Archivo siguiente/ })).toHaveCount(0);
+  await visor.getByLabel("Comentario").fill("Más contraste");
+  await visor.getByRole("button", { name: "Archivo anterior: pieza-2.png" }).click();
+  const pregunta = page.getByRole("dialog", { name: "Confirmar" });
+  await pregunta.getByRole("button", { name: "Cancelar" }).click();
+  await expect(visor.getByRole("heading", { name: "pieza-3.png" })).toBeVisible();
+  await expect(visor.getByLabel("Comentario")).toHaveValue("Más contraste");
+  await visor.getByRole("button", { name: "Archivo anterior: pieza-2.png" }).click();
+  await pregunta.getByRole("button", { name: "Descartar" }).click();
+  await expect(visor.getByRole("heading", { name: "pieza-2.png" })).toBeVisible({ timeout: 20_000 });
+});
+
 test("menú lateral (18 nov, Ernesto): se contrae a íconos y se recuerda al volver", async ({ page }) => {
   test.setTimeout(90_000);
   await entrarComo(page, "equipo");

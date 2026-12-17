@@ -2569,7 +2569,7 @@ body.arrastrando-grupo { user-select: none; cursor: grabbing; }
 
 /* Visor de archivos de los tableros (11 nov): vista previa, versiones y comentarios, como en Monday. */
 .visor-archivo { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; min-height: 480px; }
-.visor-archivo-lienzo { display: grid; place-items: center; background: var(--c-lienzo-oscuro); border-radius: var(--r-sm); min-height: 440px; overflow: hidden; }
+.visor-archivo-lienzo { position: relative; display: grid; place-items: center; background: var(--c-lienzo-oscuro); border-radius: var(--r-sm); min-height: 440px; overflow: hidden; }
 .visor-archivo-lienzo img, .visor-archivo-lienzo video { max-width: 100%; max-height: 70vh; display: block; }
 .visor-archivo-lienzo iframe { width: 100%; height: 70vh; border: 0; background: var(--c-blanco); }
 .visor-archivo-lado { border-left: 1px solid var(--c-borde); padding-left: 16px; min-width: 0; }
@@ -2578,6 +2578,12 @@ body.arrastrando-grupo { user-select: none; cursor: grabbing; }
 .etiqueta-version { display: inline-block; border: 1px solid var(--c-borde); border-radius: var(--r-xs); padding: 0 5px; font-size: var(--t-xs); font-weight: 600; background: none; cursor: default; color: inherit; }
 button.etiqueta-version { cursor: pointer; }
 .comentario-archivo { border-bottom: 1px solid var(--c-borde); padding-bottom: 6px; }
+/* 17 dic (Ernesto): flechas para pasar entre los archivos de la misma casilla. */
+.visor-flecha { position: absolute; top: 50%; transform: translateY(-50%); z-index: 4; width: 44px; height: 44px; border-radius: 50%; border: 0; display: grid; place-items: center;
+  background: rgba(255, 255, 255, .92); color: #000; cursor: pointer; box-shadow: 0 2px 10px rgba(0, 0, 0, .35); transition: background .15s, transform .15s; }
+.visor-flecha:hover { background: #fff; transform: translateY(-50%) scale(1.06); }
+.visor-flecha--izq { left: 10px; }
+.visor-flecha--der { right: 10px; }
 @media (max-width: 860px) { .visor-archivo { grid-template-columns: 1fr; } .visor-archivo-lado { border-left: 0; padding-left: 0; } .visor-archivo-lienzo { min-height: 260px; } }
 
 /* ───────── Revisión UX/UI (11 nov 2026, skill ui-ux-pro-max) ───────── */
