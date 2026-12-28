@@ -9,7 +9,7 @@ import { manejarSolicitud, reiniciarMock } from "../../src/mock/api";
 import { crearLlamar, DIEGO, VALERIA } from "./flujo-piezas";
 import { uid } from "../../src/mock/datos";
 import { aprobar, canjearCodigo, emitirRenovacion, leerRenovacion, metadatos, registrarCliente, revisarAutorizacion } from "../../src/servidor/oauth-mcp";
-import { atenderMcp, type Llamar } from "../../src/servidor/mcp-remoto";
+import { atenderMcp, type CtxMcp, type Llamar, type MiembroMcp } from "../../src/servidor/mcp-remoto";
 
 process.env.SESION_SECRETO ??= "s".repeat(40);
 const manejar = (req: Request) => manejarSolicitud(req, "/api/v1", 0);
@@ -41,17 +41,21 @@ test("OAuth del MCP: registro, aprobación con PKCE, canje y renovación", async
   assert.deepEqual(canjearCodigo({ code, code_verifier: "otro".repeat(12), client_id: clientId }), { ok: false, error: "invalid_grant" }, "PKCE");
   assert.deepEqual(canjearCodigo({ code, code_verifier: verifier, client_id: clientId, redirect_uri: "https://otro.com" }), { ok: false, error: "invalid_grant" });
   const c = canjearCodigo({ code, code_verifier: verifier, client_id: clientId, redirect_uri: pedido.redirect_uri });
-  assert.ok(c.ok && c.usuarioId === DIEGO.slice(5));
+  assert.ok(c.ok && typeof c.conexionId === "string");
+  // La conexión quedó creada con DIEGO como dueño aprobado.
+  const mias = (await llamar("GET", "/me/conexiones-ia", DIEGO)).json.datos as { id: string; app: string; soyDueno: boolean; miEstado: string }[];
+  const mia = mias.find((x) => x.id === (c as { conexionId: string }).conexionId);
+  assert.ok(mia && mia.soyDueno && mia.app === "Claude" && mia.miEstado === "APROBADO");
 
-  const ren = emitirRenovacion("u-1");
-  assert.equal(leerRenovacion(ren)?.u, "u-1");
+  const ren = emitirRenovacion("cx-1");
+  assert.equal(leerRenovacion(ren)?.cx, "cx-1");
   assert.equal(leerRenovacion(`${ren}x`), null);
   assert.equal(leerRenovacion(code), null, "un código no sirve como renovación");
 
   const m = metadatos("https://portal.inoo.pe");
   assert.equal(m.recurso.resource, "https://portal.inoo.pe/api/mcp");
   assert.equal(m.servidor.authorization_endpoint, "https://portal.inoo.pe/conectar-ia");
-  assert.ok(aprobar({ ...pedido, response_type: "token" }, "u").ok === false);
+  assert.ok(aprobar({ ...pedido, response_type: "token" }, "cx").ok === false);
 });
 
 test("MCP: herramientas con la sesión de la persona", async () => {
@@ -60,16 +64,18 @@ test("MCP: herramientas con la sesión de la persona", async () => {
     const x = await llamar(metodo, ruta, DIEGO, cuerpo);
     return { status: x.status, json: x.json };
   };
-  const init = (await atenderMcp({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } }, como)) as any;
+  const ctx: CtxMcp = { modo: "legacy", llamar: como };
+  const init = (await atenderMcp({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } }, ctx)) as any;
   assert.equal(init.result.serverInfo.name, "portal-inoo");
-  assert.equal(await atenderMcp({ jsonrpc: "2.0", method: "notifications/initialized" }, como), null, "las notificaciones no llevan respuesta");
-  const lista = (await atenderMcp({ jsonrpc: "2.0", id: 2, method: "tools/list" }, como)) as any;
+  assert.equal(await atenderMcp({ jsonrpc: "2.0", method: "notifications/initialized" }, ctx), null, "las notificaciones no llevan respuesta");
+  const lista = (await atenderMcp({ jsonrpc: "2.0", id: 2, method: "tools/list" }, ctx)) as any;
   const nombres = lista.result.tools.map((t: any) => t.name);
   for (const n of ["mi_panel", "mi_trabajo", "proyectos", "proyecto", "crear_fila", "cambiar_fila", "comentar_fila", "clientes", "cliente", "buscar"]) assert.ok(nombres.includes(n), n);
+  assert.ok(!nombres.includes("entrar_como"), "en modo legacy no hay herramientas de identidad");
   assert.ok(lista.result.tools.every((t: any) => !("run" in t)));
 
   const usar = async (name: string, args: Record<string, unknown> = {}) => {
-    const r = (await atenderMcp({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name, arguments: args } }, como)) as any;
+    const r = (await atenderMcp({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name, arguments: args } }, ctx)) as any;
     return { error: !!r.result.isError, datos: r.result.isError ? r.result.content[0].text : JSON.parse(r.result.content[0].text) };
   };
   const proyectos = (await usar("proyectos")).datos;
@@ -100,5 +106,61 @@ test("MCP: herramientas con la sesión de la persona", async () => {
   assert.ok(JSON.stringify(coms).includes("Subir el logo"));
   const sinPermiso = await usar("proyecto", { proyectoId: "PROJ-DIS01" });
   assert.equal(sinPermiso.error, true, "un proyecto que no ve, tampoco por la IA");
-  assert.ok(((await atenderMcp({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "no_existe" } }, como)) as any).error);
+  assert.ok(((await atenderMcp({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "no_existe" } }, ctx)) as any).error);
+});
+
+test("MCP compartido: identidades, entrar_como y escrituras que exigen elegir", async () => {
+  reiniciarMock();
+  // Una conexión que puede ser DIEGO (dueño, aprobado) y un compañero inscrito pero aún PENDIENTE.
+  const DUENO = DIEGO.slice(5);
+  const PENDIENTE_ID = uid(1, 9);
+  const llamadas: string[] = [];
+  const miembros: MiembroMcp[] = [
+    { id: DUENO, nombre: "Diego", estado: "APROBADO", esDueno: true },
+    { id: PENDIENTE_ID, nombre: "Pendy", estado: "PENDIENTE", esDueno: false },
+  ];
+  let activa: string | null = null;
+  const base: Omit<Extract<CtxMcp, { modo: "compartida" }>, "activa"> = {
+    modo: "compartida",
+    dueno: DUENO,
+    miembros,
+    setActiva: (u) => { activa = u; },
+    llamarPara: (u) => async (metodo, ruta, cuerpo) => {
+      llamadas.push(u);
+      const x = await llamar(metodo, ruta, `demo.${u}`, cuerpo);
+      return { status: x.status, json: x.json };
+    },
+  };
+  const ctx = (): CtxMcp => ({ ...base, activa });
+  const call = async (name: string, args: Record<string, unknown> = {}) => {
+    const r = (await atenderMcp({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }, ctx())) as any;
+    return { error: !!r.result.isError, texto: r.result.content[0].text };
+  };
+
+  // tools/list incluye las herramientas de identidad.
+  const lista = (await atenderMcp({ jsonrpc: "2.0", id: 2, method: "tools/list" }, ctx())) as any;
+  const nombres = lista.result.tools.map((t: any) => t.name);
+  assert.ok(nombres.includes("identidades") && nombres.includes("entrar_como"));
+
+  // Sin elegir identidad, una escritura falla.
+  const escrituraSinElegir = await call("crear_fila", { proyectoId: "PROJ-OPS01", nombre: "X" });
+  assert.ok(escrituraSinElegir.error && /entrar_como/.test(escrituraSinElegir.texto));
+
+  // Una lectura sin elegir usa al dueño.
+  const lectura = await call("proyectos");
+  assert.equal(lectura.error, false);
+  assert.equal(llamadas.at(-1), DUENO, "la lectura cayó al dueño");
+
+  // entrar_como a alguien que no aprobó → error.
+  const malPendiente = (await atenderMcp({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "entrar_como", arguments: { usuario: PENDIENTE_ID } } }, ctx())) as any;
+  assert.ok(malPendiente.result.isError && /todavía no aprueba/.test(malPendiente.result.content[0].text));
+  assert.equal(activa, null);
+
+  // entrar_como al dueño (aprobado) → ahora las escrituras pasan y van con esa identidad.
+  const ok = (await atenderMcp({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "entrar_como", arguments: { usuario: "Diego" } } }, ctx())) as any;
+  assert.ok(!ok.result.isError);
+  assert.equal(activa, DUENO);
+  const escritura = await call("crear_fila", { proyectoId: "PROJ-OPS01", nombre: "Hecho por la IA" });
+  assert.equal(escritura.error, false);
+  assert.equal(llamadas.at(-1), DUENO);
 });

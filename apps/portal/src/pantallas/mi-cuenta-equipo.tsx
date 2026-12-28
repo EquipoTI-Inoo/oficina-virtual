@@ -9,7 +9,7 @@ import { CambiarClave } from "./cuenta";
 import { MiPerfilRrhh } from "./rrhh-inoowork";
 import { Bienvenida } from "./rrhh";
 import { useEffect, useState, type ReactNode } from "react";
-import { LuBell, LuBot, LuBuilding2, LuClapperboard, LuExternalLink, LuKeyRound, LuLogOut, LuPlug, LuUserRound } from "react-icons/lu";
+import { LuBell, LuBot, LuBuilding2, LuClapperboard, LuExternalLink, LuKeyRound, LuLogOut, LuPlug, LuUserRound, LuUsers } from "react-icons/lu";
 import { actualizarSesion, api, Enlace, fDiaHora, type ProblemaApi, useConsulta, type S } from "../base";
 import { Cabecera, Cargando, ErrorCarga, Estructura, Etiqueta, useAviso, usePortal, confirmar } from "../componentes";
 import { Avatar, CambiarFoto } from "../fotos";
@@ -153,6 +153,7 @@ function MiCuenta() {
 
               <JarvisDesdeChrome />
               <ConectarUnaIa />
+              <ConexionesIaCompartidas />
               <Conexiones />
             </>
           )}
@@ -411,6 +412,82 @@ export function Conexiones() {
       )}
     </Tarjeta>
   );
+}
+
+type MiembroConexionIa = { id: string; nombre: string; estado: "PENDIENTE" | "APROBADO"; esDueno: boolean };
+type ConexionIaVista = { id: string; app: string; dueno: string; soyDueno: boolean; creadaEn: string; miEstado: "PENDIENTE" | "APROBADO" | null; miembros: MiembroConexionIa[] };
+
+/**
+ * 28 dic: conexiones de IA compartidas. Una conexión puede actuar como varias personas inscritas. Aquí cada quien
+ * ve sus invitaciones pendientes (y las acepta) y gestiona las conexiones donde participa o que creó.
+ */
+function ConexionesIaCompartidas() {
+  const { datos, recargar } = useConsulta<{ datos: ConexionIaVista[] }>("/me/conexiones-ia");
+  const avisar = useAviso();
+  const [ocupado, setOcupado] = useState<string | null>(null);
+  const hacer = async (clave: string, fn: () => Promise<unknown>, ok: string) => {
+    setOcupado(clave);
+    try {
+      await fn();
+      avisar({ titulo: ok });
+      void recargar();
+    } catch (x) {
+      avisar({ titulo: "No se pudo", texto: (x as ProblemaApi).titulo });
+    } finally {
+      setOcupado(null);
+    }
+  };
+  const lista = datos?.datos ?? [];
+  const pendientes = lista.filter((c) => c.miEstado === "PENDIENTE");
+  const activas = lista.filter((c) => c.miEstado === "APROBADO");
+  if (datos && !lista.length) return null; // nada que mostrar
+  return (
+    <Tarjeta titulo="Conexiones de IA compartidas" icono={<LuUsers size={18} />}>
+      {!datos ? <Cargando /> : (
+        <>
+          {pendientes.length > 0 && (
+            <div style={{ display: "grid", gap: 10 }}>
+              <p className="texto-sm negrita">Invitaciones</p>
+              {pendientes.map((c) => (
+                <div key={c.id} className="fila entre" style={{ gap: 8, flexWrap: "wrap" }}>
+                  <span className="texto-sm">Te invitaron a <strong>{c.app}</strong> ({nombreDueno(c)}). Si aceptas, esa IA podrá actuar como tú.</span>
+                  <span className="fila" style={{ gap: 6 }}>
+                    <button className="boton boton--chico boton--primario" disabled={ocupado === c.id} onClick={() => void hacer(c.id, () => api(`/me/conexiones-ia/${c.id}/aprobar`, { metodo: "POST", cuerpo: {} }), "Invitación aceptada")}>Aceptar</button>
+                    <button className="boton boton--chico" disabled={ocupado === c.id} onClick={() => void hacer(c.id, () => api(`/me/conexiones-ia/${c.id}/salir`, { metodo: "POST", cuerpo: {} }), "Invitación rechazada")}>Rechazar</button>
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+          {activas.length > 0 && (
+            <ul style={{ display: "grid", gap: 12, listStyle: "none", padding: 0, margin: 0 }}>
+              {activas.map((c) => (
+                <li key={c.id} style={{ display: "grid", gap: 4 }}>
+                  <span className="fila entre" style={{ gap: 8 }}>
+                    <span className="texto-sm negrita">{c.app}{c.soyDueno ? "" : ` · ${nombreDueno(c)}`}</span>
+                    {c.soyDueno ? (
+                      <button className="boton boton--chico" disabled={ocupado === c.id} onClick={() => void desconectarIa(c, (fn, ok) => hacer(c.id, fn, ok))}>Desconectar</button>
+                    ) : (
+                      <button className="boton boton--chico" disabled={ocupado === c.id} onClick={() => void hacer(c.id, () => api(`/me/conexiones-ia/${c.id}/salir`, { metodo: "POST", cuerpo: {} }), "Saliste de la conexión")}>Salir</button>
+                    )}
+                  </span>
+                  <span className="texto-xs texto-muted">
+                    Actúa como: {c.miembros.map((m) => `${m.nombre}${m.estado === "PENDIENTE" ? " (pendiente)" : ""}`).join(", ")}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="texto-xs texto-muted">Quitar a alguien (o desconectar) corta su acceso en menos de un minuto. La IA elige con quién actúa antes de cada cambio.</p>
+        </>
+      )}
+    </Tarjeta>
+  );
+}
+const nombreDueno = (c: ConexionIaVista) => c.miembros.find((m) => m.esDueno)?.nombre ?? "otra persona";
+async function desconectarIa(c: ConexionIaVista, hacer: (fn: () => Promise<unknown>, ok: string) => Promise<void>) {
+  if (!(await confirmar(`¿Desconectar «${c.app}»? Nadie podrá seguir usándola.`))) return;
+  await hacer(() => api(`/me/conexiones-ia/${c.id}`, { metodo: "DELETE" }), "Conexión desconectada");
 }
 
 /**

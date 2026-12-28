@@ -217,13 +217,59 @@ export const HERRAMIENTAS: Herramienta[] = [
   },
 ];
 
+// Herramientas de identidad: solo en conexiones compartidas (una conexión que puede «ser» varias personas).
+const HERRAMIENTAS_IDENTIDAD = [
+  {
+    name: "identidades",
+    description: "Con quién puede actuar esta conexión compartida: las personas inscritas (aprobadas y pendientes) y quién está activa ahora. Úsala antes de escribir.",
+    inputSchema: { type: "object", properties: {} },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: "entrar_como",
+    description: "Elige como quién actúa la IA de aquí en adelante. Debe ser una persona inscrita y aprobada (ver «identidades»). Es obligatorio antes de crear, cambiar o comentar filas.",
+    inputSchema: { type: "object", properties: { usuario: texto("Id (o nombre) de la persona, de «identidades»") }, required: ["usuario"] },
+  },
+];
+
+export interface MiembroMcp { id: string; nombre: string; estado: "PENDIENTE" | "APROBADO"; esDueno: boolean }
+/**
+ * El contexto de identidad de una conexión. `legacy` = token viejo de un solo usuario (un `llamar` fijo, sin
+ * elegir). `compartida` = conexión que puede ser varias personas: lee quién está activa y acuña la llamada por
+ * identidad. Las lecturas caen al dueño; las escrituras exigen `entrar_como`.
+ */
+export type CtxMcp =
+  | { modo: "legacy"; llamar: Llamar }
+  | {
+      modo: "compartida";
+      dueno: string;
+      miembros: MiembroMcp[];
+      activa: string | null;
+      setActiva: (usuarioId: string) => void;
+      llamarPara: (usuarioId: string) => Llamar;
+    };
+
 const respuesta = (id: unknown, result: unknown) => ({ jsonrpc: "2.0", id, result });
 const error = (id: unknown, code: number, message: string) => ({ jsonrpc: "2.0", id, error: { code, message } });
+const errorTool = (id: unknown, texto: string) => respuesta(id, { content: [{ type: "text", text: texto }], isError: true });
+const aprobadosDe = (ctx: Extract<CtxMcp, { modo: "compartida" }>) => ctx.miembros.filter((m) => m.estado === "APROBADO");
+const listaAprobados = (ctx: Extract<CtxMcp, { modo: "compartida" }>) => aprobadosDe(ctx).map((m) => `${m.nombre} (${m.id})`).join(", ") || "(nadie aprobado aún)";
+
+/** El `llamar` para una herramienta, según la identidad activa. Devuelve un error de texto si falta elegir. */
+function llamarDe(ctx: CtxMcp, esEscritura: boolean): { llamar: Llamar } | { error: string } {
+  if (ctx.modo === "legacy") return { llamar: ctx.llamar };
+  const activa = ctx.activa && aprobadosDe(ctx).some((m) => m.id === ctx.activa) ? ctx.activa : null;
+  if (esEscritura && !activa) return { error: `Primero elige con quién actuar: usa «entrar_como». Puedes actuar como: ${listaAprobados(ctx)}` };
+  return { llamar: ctx.llamarPara(activa ?? ctx.dueno) };
+}
+
+const INSTRUCCIONES_LEGACY = "Trabajas en el portal de Inoo como la persona que te conectó: ves y cambias lo mismo que ella. Antes de crear o cambiar filas, revisa el proyecto con «proyecto» para usar los ids correctos.";
+const INSTRUCCIONES_COMPARTIDA = "Esta es una conexión compartida: puede actuar como varias personas del equipo. Llama «identidades» para ver quién, y «entrar_como» para elegir con quién actúas. Las lecturas, si no elegiste, usan al dueño; para crear, cambiar o comentar filas DEBES elegir antes con «entrar_como». Confirma con la persona como quién va cada cambio. Antes de crear o cambiar filas, revisa el proyecto con «proyecto» para usar los ids correctos.";
 
 /** Atiende un mensaje JSON-RPC (o un lote). Las notificaciones no llevan respuesta (null). */
-export async function atenderMcp(mensaje: unknown, llamar: Llamar): Promise<unknown> {
+export async function atenderMcp(mensaje: unknown, ctx: CtxMcp): Promise<unknown> {
   if (Array.isArray(mensaje)) {
-    const xs = (await Promise.all(mensaje.map((m) => atenderMcp(m, llamar)))).filter((x) => x !== null);
+    const xs = (await Promise.all(mensaje.map((m) => atenderMcp(m, ctx)))).filter((x) => x !== null);
     return xs.length ? xs : null;
   }
   const m = (mensaje ?? {}) as { id?: unknown; method?: unknown; params?: { name?: unknown; arguments?: unknown; protocolVersion?: unknown } };
@@ -236,18 +282,41 @@ export async function atenderMcp(mensaje: unknown, llamar: Llamar): Promise<unkn
         protocolVersion: typeof m.params?.protocolVersion === "string" ? m.params.protocolVersion : VERSION_PROTOCOLO,
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "portal-inoo", title: "Portal Inoo", version: "1.0.0" },
-        instructions: "Trabajas en el portal de Inoo como la persona que te conectó: ves y cambias lo mismo que ella. Antes de crear o cambiar filas, revisa el proyecto con «proyecto» para usar los ids correctos.",
+        instructions: ctx.modo === "compartida" ? INSTRUCCIONES_COMPARTIDA : INSTRUCCIONES_LEGACY,
       });
     case "ping":
       return respuesta(id, {});
-    case "tools/list":
-      return respuesta(id, { tools: HERRAMIENTAS.map(({ run: _r, ...h }) => h) });
+    case "tools/list": {
+      const extra = ctx.modo === "compartida" ? HERRAMIENTAS_IDENTIDAD : [];
+      return respuesta(id, { tools: [...extra, ...HERRAMIENTAS.map(({ run: _r, ...h }) => h)] });
+    }
     case "tools/call": {
-      const h = HERRAMIENTAS.find((x) => x.name === m.params?.name);
-      if (!h) return error(id, -32602, `No existe la herramienta «${String(m.params?.name)}»`);
+      const nombre = m.params?.name;
       const args = (m.params?.arguments && typeof m.params.arguments === "object" ? m.params.arguments : {}) as Record<string, unknown>;
+      // Herramientas de identidad (solo conexión compartida).
+      if (nombre === "identidades" || nombre === "entrar_como") {
+        if (ctx.modo !== "compartida") return error(id, -32602, `No existe la herramienta «${String(nombre)}»`);
+        if (nombre === "identidades") {
+          const activa = ctx.activa && aprobadosDe(ctx).some((x) => x.id === ctx.activa) ? ctx.activa : null;
+          const datos = { activa: activa ?? null, porDefecto: ctx.dueno, personas: ctx.miembros.map((x) => ({ id: x.id, nombre: x.nombre, estado: x.estado, esDueno: x.esDueno, aprobada: x.estado === "APROBADO" })) };
+          return respuesta(id, { content: [{ type: "text", text: JSON.stringify(datos) }] });
+        }
+        const arg = String(args.usuario ?? "").trim();
+        const elegido = aprobadosDe(ctx).find((x) => x.id === arg) ?? aprobadosDe(ctx).find((x) => x.nombre.toLowerCase() === arg.toLowerCase());
+        if (!elegido) {
+          const pend = ctx.miembros.find((x) => x.estado === "PENDIENTE" && (x.id === arg || x.nombre.toLowerCase() === arg.toLowerCase()));
+          const porque = pend ? `${pend.nombre} todavía no aprueba esta conexión.` : "Esa persona no está inscrita en esta conexión.";
+          return errorTool(id, `${porque} Puedes actuar como: ${listaAprobados(ctx)}`);
+        }
+        ctx.setActiva(elegido.id);
+        return respuesta(id, { content: [{ type: "text", text: `Listo: ahora actúas como ${elegido.nombre}.` }] });
+      }
+      const h = HERRAMIENTAS.find((x) => x.name === nombre);
+      if (!h) return error(id, -32602, `No existe la herramienta «${String(nombre)}»`);
+      const sel = llamarDe(ctx, h.annotations?.readOnlyHint !== true);
+      if ("error" in sel) return errorTool(id, sel.error);
       try {
-        let t = JSON.stringify(await h.run(args, llamar));
+        let t = JSON.stringify(await h.run(args, sel.llamar));
         if (t.length > MAX_TEXTO) t = `${t.slice(0, MAX_TEXTO)}… (recortado: pide algo más específico)`;
         return respuesta(id, { content: [{ type: "text", text: t }] });
       } catch (e) {
