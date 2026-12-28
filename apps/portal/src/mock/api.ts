@@ -128,6 +128,8 @@ interface Estado {
   requerimientos: D.RequerimientoDemo[];
   /** 25 nov: carpetas de Drive vinculadas a un cliente (por servicio) o a un proyecto. */
   carpetasVinculadas: { id: string; clienteId: string; tableroId: string | null; servicio: string | null; nombre: string; url: string; creadoPor: string; creadoEn: string }[];
+  /** 28 dic: conexiones de IA compartidas (una conexión puede actuar como varias personas inscritas). */
+  conexionesIa: { id: string; app: string; creadaPor: string; creadaEn: string; miembros: { usuarioId: string; estado: "PENDIENTE" | "APROBADO" }[] }[];
   /** 25 nov: plantillas de tableros que guardó el equipo. */
   plantillasTablero: { id: string; nombre: string; descripcion: string | null; estructura: EstructuraTablero; creadoPor: string }[];
   /** 25 nov: comentarios sobre una respuesta puntual de un formulario. */
@@ -294,6 +296,7 @@ function estadoInicial(): Estado {
     comentariosRespuesta: [],
     plantillasTablero: [],
     carpetasVinculadas: [],
+    conexionesIa: [],
     notificacionesLeidas: new Set(),
     idempotencia: new Map(),
     secuencia: 1,
@@ -1924,9 +1927,66 @@ ruta("POST", "/oauth/revisar", async (ctx, _p, _q, req) => {
 });
 ruta("POST", "/oauth/aprobar", async (ctx, _p, _q, req) => {
   soloEquipo(ctx);
-  const r = aprobar((await cuerpo<PedidoAutorizacion>(req)) ?? {}, ctx.usuario.id);
+  const b = ((await cuerpo<PedidoAutorizacion & { invitar?: unknown }>(req)) ?? {}) as PedidoAutorizacion & { invitar?: unknown };
+  const revision = revisarAutorizacion(b);
+  if (!revision.ok) throw new ErrorApi(422, "AUTORIZACION_INVALIDA", revision.error);
+  const invitar = Array.isArray(b.invitar) ? [...new Set(b.invitar.filter((x): x is string => typeof x === "string" && x !== ctx.usuario.id))] : [];
+  const id = D.uid(9, E.conexionesIa.length + 1);
+  E.conexionesIa.push({
+    id, app: revision.aplicacion, creadaPor: ctx.usuario.id, creadaEn: new Date().toISOString(),
+    miembros: [
+      { usuarioId: ctx.usuario.id, estado: "APROBADO" },
+      ...E.usuarios.filter((u) => invitar.includes(u.id) && u.tipo === "EQUIPO").map((u) => ({ usuarioId: u.id, estado: "PENDIENTE" as const })),
+    ],
+  });
+  const r = aprobar(b, id);
   if (!r.ok) throw new ErrorApi(422, "AUTORIZACION_INVALIDA", r.error);
   return { redirect: r.redirect };
+});
+ruta("GET", "/me/companeros", (ctx) => {
+  soloEquipo(ctx);
+  return { datos: E.usuarios.filter((u) => u.tipo === "EQUIPO" && u.id !== ctx.usuario.id).map((u) => ({ id: u.id, nombre: u.nombre, area: u.area ?? null, cargo: u.cargo ?? null })) };
+});
+function conexionesIaMock(ctx: Ctx) {
+  const nombre = (id: string) => E.usuarios.find((u) => u.id === id)?.nombre ?? "—";
+  return E.conexionesIa
+    .filter((cx) => cx.creadaPor === ctx.usuario.id || cx.miembros.some((m) => m.usuarioId === ctx.usuario.id))
+    .map((cx) => ({
+      id: cx.id, app: cx.app, dueno: nombre(cx.creadaPor), soyDueno: cx.creadaPor === ctx.usuario.id, creadaEn: cx.creadaEn,
+      miEstado: cx.miembros.find((m) => m.usuarioId === ctx.usuario.id)?.estado ?? null,
+      miembros: cx.miembros.map((m) => ({ id: m.usuarioId, nombre: nombre(m.usuarioId), estado: m.estado, esDueno: m.usuarioId === cx.creadaPor })),
+    }));
+}
+ruta("GET", "/me/conexiones-ia", (ctx) => {
+  soloEquipo(ctx);
+  return { datos: conexionesIaMock(ctx) };
+});
+ruta("GET", "/me/conexiones-ia/pendientes", (ctx) => {
+  soloEquipo(ctx);
+  return { datos: conexionesIaMock(ctx).filter((cx) => cx.miEstado === "PENDIENTE") };
+});
+ruta("POST", "/me/conexiones-ia/:id/aprobar", (ctx, p) => {
+  soloEquipo(ctx);
+  const m = E.conexionesIa.find((cx) => cx.id === p.id)?.miembros.find((x) => x.usuarioId === ctx.usuario.id && x.estado === "PENDIENTE");
+  if (!m) throw new ErrorApi(404, "NO_ENCONTRADO", "No tienes una invitación pendiente en esa conexión");
+  m.estado = "APROBADO";
+  return { ok: true };
+});
+ruta("POST", "/me/conexiones-ia/:id/salir", (ctx, p) => {
+  soloEquipo(ctx);
+  const cx = E.conexionesIa.find((x) => x.id === p.id);
+  if (cx?.creadaPor === ctx.usuario.id) throw new ErrorApi(409, "ERES_DUENO", "Eres el dueño: desconéctala por completo en su lugar");
+  const antes = cx?.miembros.length ?? 0;
+  if (cx) cx.miembros = cx.miembros.filter((m) => m.usuarioId !== ctx.usuario.id);
+  if (!cx || cx.miembros.length === antes) throw new ErrorApi(404, "NO_ENCONTRADO", "No estás en esa conexión");
+  return { ok: true };
+});
+ruta("DELETE", "/me/conexiones-ia/:id", (ctx, p) => {
+  soloEquipo(ctx);
+  const antes = E.conexionesIa.length;
+  E.conexionesIa = E.conexionesIa.filter((cx) => !(cx.id === p.id && cx.creadaPor === ctx.usuario.id));
+  if (E.conexionesIa.length === antes) throw new ErrorApi(404, "NO_ENCONTRADO", "No encontramos una conexión tuya con ese id");
+  return { ok: true };
 });
 const carpetaVinculadaMock = (x: Estado["carpetasVinculadas"][number]): S<"CarpetaVinculada"> => ({
   id: x.id, tableroId: x.tableroId, servicio: x.servicio, nombre: x.nombre, url: x.url, creadoPor: E.usuarios.find((u) => u.id === x.creadoPor)?.nombre ?? null, creadoEn: x.creadoEn,

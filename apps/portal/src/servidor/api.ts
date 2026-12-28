@@ -7352,9 +7352,88 @@ ruta("POST", "/oauth/revisar", async (ctx, _p, _q, cuerpo) => {
 ruta("POST", "/oauth/aprobar", async (ctx, _p, _q, cuerpo) => {
   soloEquipo(ctx);
   if (ctx.esServicio || ctx.u.esPrueba || ctx.u.jarvis || ctx.u.navegador) throw new ErrorApi(403, "SIN_PERMISO", "Conéctala desde tu cuenta real del portal");
-  const r = aprobar(((await cuerpo()) ?? {}) as PedidoAutorizacion, ctx.u.usuarioId);
+  const b = ((await cuerpo()) ?? {}) as PedidoAutorizacion & { invitar?: unknown };
+  const revision = revisarAutorizacion(b);
+  if (!revision.ok) throw new ErrorApi(422, "AUTORIZACION_INVALIDA", revision.error);
+  // Compañeros que el dueño quiere que esta conexión pueda «ser». Aprueban después, cada uno desde su portal.
+  const invitar = Array.isArray(b.invitar) ? [...new Set(b.invitar.filter((x): x is string => esUuid(x) && x !== ctx.u.usuarioId))] : [];
+  const conexionId = await crearConexionIa(ctx, revision.aplicacion, invitar);
+  const r = aprobar(b, conexionId);
   if (!r.ok) throw new ErrorApi(422, "AUTORIZACION_INVALIDA", r.error);
   return { redirect: r.redirect };
+});
+
+/** Crea la conexión con el dueño ya aprobado e invita a los compañeros válidos (equipo activo) como pendientes. */
+async function crearConexionIa(ctx: Ctx, app: string, invitar: string[]): Promise<string> {
+  const id = (await ctx.c.query<{ id: string }>("INSERT INTO conexion_ia (app, creada_por) VALUES ($1, $2) RETURNING id", [app.slice(0, 80), ctx.u.usuarioId])).rows[0].id;
+  await ctx.c.query("INSERT INTO conexion_ia_miembro (conexion_id, usuario_id, estado, aprobado_en) VALUES ($1, $2, 'APROBADO', now())", [id, ctx.u.usuarioId]);
+  if (invitar.length) {
+    const validos = (await ctx.c.query<{ id: string }>("SELECT id FROM usuario WHERE id = ANY($1) AND tipo = 'EQUIPO' AND activo AND NOT es_prueba", [invitar])).rows.map((x) => x.id);
+    for (const uid of validos) await ctx.c.query("INSERT INTO conexion_ia_miembro (conexion_id, usuario_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [id, uid]);
+  }
+  return id;
+}
+
+// Gestión de conexiones de IA: invitaciones pendientes, aprobar, salir y (el dueño) desconectar.
+type FilaMiembroConexion = { conexion_id: string; usuario_id: string; nombre: string; estado: string; es_dueno: boolean };
+async function conexionesIaDe(ctx: Ctx) {
+  const cabeceras = (await ctx.c.query<{ id: string; app: string; creada_por: string; creada_en: Date; dueno: string }>(
+    `SELECT cx.id, cx.app, cx.creada_por, cx.creada_en, d.nombre AS dueno
+       FROM conexion_ia cx JOIN usuario d ON d.id = cx.creada_por
+      WHERE cx.creada_por = $1 OR cx.id IN (SELECT conexion_id FROM conexion_ia_miembro WHERE usuario_id = $1)
+      ORDER BY cx.creada_en DESC`, [ctx.u.usuarioId])).rows;
+  if (!cabeceras.length) return [];
+  const miembros = (await ctx.c.query<FilaMiembroConexion>(
+    `SELECT m.conexion_id, m.usuario_id, u.nombre, m.estado, (m.usuario_id = cx.creada_por) AS es_dueno
+       FROM conexion_ia_miembro m JOIN usuario u ON u.id = m.usuario_id JOIN conexion_ia cx ON cx.id = m.conexion_id
+      WHERE m.conexion_id = ANY($1) AND u.activo
+      ORDER BY es_dueno DESC, u.nombre`, [cabeceras.map((x) => x.id)])).rows;
+  return cabeceras.map((cx) => {
+    const suyos = miembros.filter((m) => m.conexion_id === cx.id);
+    const mio = suyos.find((m) => m.usuario_id === ctx.u.usuarioId);
+    return {
+      id: cx.id, app: cx.app, dueno: cx.dueno, soyDueno: cx.creada_por === ctx.u.usuarioId,
+      creadaEn: cx.creada_en.toISOString(), miEstado: mio?.estado ?? null,
+      miembros: suyos.map((m) => ({ id: m.usuario_id, nombre: m.nombre, estado: m.estado, esDueno: m.es_dueno })),
+    };
+  });
+}
+ruta("GET", "/me/companeros", async (ctx) => {
+  soloEquipo(ctx);
+  const { rows } = await ctx.c.query<{ id: string; nombre: string; area: string | null; cargo: string | null }>(
+    "SELECT id, nombre, area::text AS area, cargo FROM usuario WHERE tipo = 'EQUIPO' AND activo AND NOT es_prueba AND id <> $1 ORDER BY nombre", [ctx.u.usuarioId]);
+  return { datos: rows };
+});
+ruta("GET", "/me/conexiones-ia", async (ctx) => {
+  soloEquipo(ctx);
+  return { datos: await conexionesIaDe(ctx) };
+});
+ruta("GET", "/me/conexiones-ia/pendientes", async (ctx) => {
+  soloEquipo(ctx);
+  return { datos: (await conexionesIaDe(ctx)).filter((cx) => cx.miEstado === "PENDIENTE") };
+});
+ruta("POST", "/me/conexiones-ia/:id/aprobar", async (ctx, p) => {
+  soloEquipo(ctx);
+  if (!esUuid(p.id)) throw new ErrorApi(404, "NO_ENCONTRADO", "Esa conexión no existe");
+  const r = await ctx.c.query<{ usuario_id: string }>("UPDATE conexion_ia_miembro SET estado = 'APROBADO', aprobado_en = now() WHERE conexion_id = $1 AND usuario_id = $2 AND estado = 'PENDIENTE' RETURNING usuario_id", [p.id, ctx.u.usuarioId]);
+  if (!r.rows.length) throw new ErrorApi(404, "NO_ENCONTRADO", "No tienes una invitación pendiente en esa conexión");
+  return { ok: true };
+});
+ruta("POST", "/me/conexiones-ia/:id/salir", async (ctx, p) => {
+  soloEquipo(ctx);
+  if (!esUuid(p.id)) throw new ErrorApi(404, "NO_ENCONTRADO", "Esa conexión no existe");
+  const dueno = (await ctx.c.query<{ creada_por: string }>("SELECT creada_por FROM conexion_ia WHERE id = $1", [p.id])).rows[0];
+  if (dueno?.creada_por === ctx.u.usuarioId) throw new ErrorApi(409, "ERES_DUENO", "Eres el dueño: desconéctala por completo en su lugar");
+  const r = await ctx.c.query<{ usuario_id: string }>("DELETE FROM conexion_ia_miembro WHERE conexion_id = $1 AND usuario_id = $2 RETURNING usuario_id", [p.id, ctx.u.usuarioId]);
+  if (!r.rows.length) throw new ErrorApi(404, "NO_ENCONTRADO", "No estás en esa conexión");
+  return { ok: true };
+});
+ruta("DELETE", "/me/conexiones-ia/:id", async (ctx, p) => {
+  soloEquipo(ctx);
+  if (!esUuid(p.id)) throw new ErrorApi(404, "NO_ENCONTRADO", "Esa conexión no existe");
+  const r = await ctx.c.query<{ id: string }>("DELETE FROM conexion_ia WHERE id = $1 AND creada_por = $2 RETURNING id", [p.id, ctx.u.usuarioId]);
+  if (!r.rows.length) throw new ErrorApi(404, "NO_ENCONTRADO", "No encontramos una conexión tuya con ese id");
+  return { ok: true };
 });
 
 // ───────────────────────────── carpetas de Drive vinculadas (25 nov)

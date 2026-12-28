@@ -12,6 +12,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 const DIAS = 86_400;
 export const VIGENCIA_RENOVACION = 90 * DIAS;
+export const VIGENCIA_ACCESO = 7 * DIAS;
 const VIGENCIA_CODIGO = 5 * 60;
 
 function secreto() {
@@ -85,31 +86,42 @@ export function revisarAutorizacion(q: PedidoAutorizacion): { ok: true; aplicaci
   return { ok: true, aplicacion: c.n, redirect: q.redirect_uri };
 }
 
-/** La persona aprobó: la dirección a la que vuelve la aplicación, con el código. */
-export function aprobar(q: PedidoAutorizacion, usuarioId: string): { ok: true; redirect: string } | { ok: false; error: string } {
+/**
+ * La persona aprobó: la dirección a la que vuelve la aplicación, con el código. El código apunta a una
+ * «conexión» (conexion_ia), no a un usuario: una conexión puede actuar como varias personas inscritas.
+ */
+export function aprobar(q: PedidoAutorizacion, conexionId: string): { ok: true; redirect: string } | { ok: false; error: string } {
   const r = revisarAutorizacion(q);
   if (!r.ok) return r;
-  const code = firmar("k", { u: usuarioId, c: q.client_id, r: r.redirect, ch: q.code_challenge, exp: Math.floor(Date.now() / 1000) + VIGENCIA_CODIGO });
+  const code = firmar("k", { cx: conexionId, c: q.client_id, r: r.redirect, ch: q.code_challenge, exp: Math.floor(Date.now() / 1000) + VIGENCIA_CODIGO });
   const u = new URL(r.redirect);
   u.searchParams.set("code", code);
   if (typeof q.state === "string") u.searchParams.set("state", q.state);
   return { ok: true, redirect: u.toString() };
 }
 
-/** Canjear el código: devuelve la persona, o el error OAuth. */
-export function canjearCodigo(b: { code?: unknown; code_verifier?: unknown; redirect_uri?: unknown; client_id?: unknown }): { ok: true; usuarioId: string } | { ok: false; error: string } {
-  const k = leer<{ u: string; c: string; r: string; ch: string }>("k", b.code);
-  if (!k) return { ok: false, error: "invalid_grant" };
+/** Canjear el código: devuelve la conexión, o el error OAuth. */
+export function canjearCodigo(b: { code?: unknown; code_verifier?: unknown; redirect_uri?: unknown; client_id?: unknown }): { ok: true; conexionId: string } | { ok: false; error: string } {
+  const k = leer<{ cx: string; c: string; r: string; ch: string }>("k", b.code);
+  if (!k || !k.cx) return { ok: false, error: "invalid_grant" };
   if ((b.client_id !== undefined && b.client_id !== k.c) || (b.redirect_uri !== undefined && b.redirect_uri !== k.r)) return { ok: false, error: "invalid_grant" };
   if (typeof b.code_verifier !== "string" || b64(createHash("sha256").update(b.code_verifier).digest()) !== k.ch) return { ok: false, error: "invalid_grant" };
-  return { ok: true, usuarioId: k.u };
+  return { ok: true, conexionId: k.cx };
 }
+
+// ───────────────────────────── acceso (token Bearer de una conexión compartida)
+
+/** El token Bearer de una conexión compartida: lleva el id de la conexión, no un usuario. 7 días. */
+export const emitirAcceso = (conexionId: string, ahora = Date.now()) =>
+  firmar("a", { cx: conexionId, exp: Math.floor(ahora / 1000) + VIGENCIA_ACCESO });
+export const leerAcceso = (t: unknown) => leer<{ cx: string }>("a", t);
 
 // ───────────────────────────── renovación
 
-export const emitirRenovacion = (usuarioId: string, ahora = Date.now()) =>
-  firmar("r", { u: usuarioId, iat: ahora, exp: Math.floor(ahora / 1000) + VIGENCIA_RENOVACION });
-export const leerRenovacion = (t: unknown) => leer<{ u: string; iat: number }>("r", t);
+export const emitirRenovacion = (conexionId: string, ahora = Date.now()) =>
+  firmar("r", { cx: conexionId, iat: ahora, exp: Math.floor(ahora / 1000) + VIGENCIA_RENOVACION });
+/** Lee la renovación. `cx` = conexión compartida (nuevo); `u` = usuario (tokens viejos de antes de compartir). */
+export const leerRenovacion = (t: unknown) => leer<{ cx?: string; u?: string; iat: number }>("r", t);
 
 /** Lo que publica el portal para que la IA sepa dónde autorizarse (RFC 8414 y RFC 9728). */
 export function metadatos(origen: string) {

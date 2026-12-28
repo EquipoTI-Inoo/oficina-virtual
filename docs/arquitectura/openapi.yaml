@@ -6847,13 +6847,74 @@ paths:
     post:
       tags: [Sesion]
       operationId: aprobarAutorizacionIa
-      summary: 'La persona permite que la IA entre como ella: devuelve la dirección de vuelta con el código (OAuth con PKCE). Solo equipo'
+      summary: 'La persona permite que la IA entre: crea la conexión (puede compartirla invitando a compañeros en «invitar») y devuelve la dirección de vuelta con el código (OAuth con PKCE). Solo equipo'
       x-roles: [EQUIPO]
-      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: { type: string } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: true, properties: { invitar: { type: array, items: { type: string }, description: 'Ids de compañeros que podrán usar la conexión; cada uno aprueba después' } } } } } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: object, required: [redirect], properties: { redirect: { type: string } } } } } }
         '403': { $ref: '#/components/responses/SinPermiso' }
         '422': { $ref: '#/components/responses/Validacion' }
+  /me/companeros:
+    get:
+      tags: [Sesion]
+      operationId: misCompaneros
+      summary: 'Personas del equipo (activas) para invitar a una conexión de IA compartida. Solo equipo'
+      x-roles: [EQUIPO]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, required: [datos], properties: { datos: { type: array, items: { type: object, required: [id, nombre], properties: { id: { type: string }, nombre: { type: string }, area: { type: [string, 'null'] }, cargo: { type: [string, 'null'] } } } } } } } } }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+  /me/conexiones-ia:
+    get:
+      tags: [Sesion]
+      operationId: misConexionesIa
+      summary: 'Conexiones de IA compartidas donde participo o que creé, con sus miembros y estados. Solo equipo'
+      x-roles: [EQUIPO]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, required: [datos], properties: { datos: { type: array, items: { $ref: '#/components/schemas/ConexionIa' } } } } } } }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+  /me/conexiones-ia/pendientes:
+    get:
+      tags: [Sesion]
+      operationId: misInvitacionesIa
+      summary: 'Invitaciones a conexiones de IA que tengo pendientes de aceptar. Solo equipo'
+      x-roles: [EQUIPO]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, required: [datos], properties: { datos: { type: array, items: { $ref: '#/components/schemas/ConexionIa' } } } } } } }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+  /me/conexiones-ia/{id}/aprobar:
+    parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+    post:
+      tags: [Sesion]
+      operationId: aprobarInvitacionIa
+      summary: 'Acepto una invitación: la conexión podrá actuar como yo. Solo equipo'
+      x-roles: [EQUIPO]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+  /me/conexiones-ia/{id}/salir:
+    parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+    post:
+      tags: [Sesion]
+      operationId: salirDeConexionIa
+      summary: 'Me saco de una conexión compartida (o rechazo la invitación). El dueño no: desconecta toda la conexión. Solo equipo'
+      x-roles: [EQUIPO]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+  /me/conexiones-ia/{id}:
+    parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+    delete:
+      tags: [Sesion]
+      operationId: desconectarConexionIa
+      summary: 'El dueño desconecta por completo una conexión de IA: nadie podrá seguir usándola. Solo equipo'
+      x-roles: [EQUIPO]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
   /equipo/calendario:
     get:
       tags: [Agenda]
@@ -9982,6 +10043,28 @@ components:
         nombre: { type: string }
         descripcion: { type: string }
         parametros: { type: object, additionalProperties: true, description: 'JSON Schema de los argumentos' }
+
+    ConexionIa:
+      type: object
+      description: 'Una conexión de IA compartida: puede actuar como varias personas inscritas del equipo.'
+      required: [id, app, dueno, soyDueno, creadaEn, miEstado, miembros]
+      properties:
+        id: { type: string }
+        app: { type: string, description: 'La aplicación de IA conectada (p. ej. Claude)' }
+        dueno: { type: string, description: 'Nombre de quien la creó' }
+        soyDueno: { type: boolean }
+        creadaEn: { type: string, format: date-time }
+        miEstado: { type: [string, 'null'], enum: [PENDIENTE, APROBADO, null], description: 'Mi relación con la conexión, o null si solo soy el dueño que no se incluyó' }
+        miembros:
+          type: array
+          items:
+            type: object
+            required: [id, nombre, estado, esDueno]
+            properties:
+              id: { type: string }
+              nombre: { type: string }
+              estado: { type: string, enum: [PENDIENTE, APROBADO] }
+              esDueno: { type: boolean }
 
     ConexionPersonal:
       type: object
