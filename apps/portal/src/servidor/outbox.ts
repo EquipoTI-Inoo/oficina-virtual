@@ -7,7 +7,7 @@
  * - FOR UPDATE SKIP LOCKED: se pueden correr varios despachadores sin entregar dos veces el mismo lote.
  */
 import { createHmac } from "node:crypto";
-import type { BaseDatos } from "./db";
+import { comoUsuario, type BaseDatos } from "./db";
 
 export interface OpcionesDespacho {
   destino: string;
@@ -28,6 +28,7 @@ export function firmar(secreto: string, ts: string, cuerpo: string) {
 export async function despacharPendientes(db: BaseDatos, o: OpcionesDespacho): Promise<ResultadoDespacho> {
   const enviar = o.fetch ?? fetch;
   return db.transaccion(async (c) => {
+    await comoUsuario(c, { usuarioId: "", tipo: "SERVICIO", clienteIds: [] });
     // Los vencidos (más de 24 h) no bloquean la cola: quedan con su último error para revisión manual.
     const { rows } = await c.query<{ id: string; tipo: string; cliente_id: string | null; payload: unknown; creado_en: Date; intentos: number; toca: boolean }>(
       `SELECT id, tipo, cliente_id, payload, creado_en, intentos,

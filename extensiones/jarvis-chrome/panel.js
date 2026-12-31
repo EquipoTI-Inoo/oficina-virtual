@@ -201,7 +201,72 @@ $("btnPestana").addEventListener("click", async () => {
   anotar(`Jarvis trabaja en: ${tab.title}`);
 });
 
+const cdpActivos = new Set();
+async function cdpSoltar(tabId) {
+  if (!tabId || !cdpActivos.has(tabId)) return;
+  cdpActivos.delete(tabId);
+  try {
+    await chrome.debugger.detach({ tabId });
+  } catch {
+    /* ya estaba desconectado */
+  }
+}
+async function cdpSoltarTodos() {
+  await Promise.all([...cdpActivos].map((id) => cdpSoltar(id)));
+}
+async function cdpAdjuntar(tabId) {
+  if (cdpActivos.has(tabId)) return true;
+  if (!chrome.debugger?.attach) return false;
+  try {
+    await chrome.debugger.attach({ tabId }, "1.3");
+    cdpActivos.add(tabId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+async function cdpActuar(tabId, a) {
+  const ok = await cdpAdjuntar(tabId);
+  if (!ok) return null;
+  try {
+    const geom = await enPestana(tabId, (ref) => {
+      const el = ref ? document.querySelector(`[data-jarvis-ref="${CSS.escape(String(ref))}"]`) : null;
+      if (!el) return null;
+      el.scrollIntoView({ behavior: "instant", block: "center" });
+      const prev = el.style.outline;
+      el.style.outline = "2px solid #7c3aed";
+      setTimeout(() => { el.style.outline = prev; }, 350);
+      const r = el.getBoundingClientRect();
+      return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+    }, [a.ref ?? ""]).catch(() => null);
+    if (a.tipo === "CLIC" && geom) {
+      await chrome.debugger.sendCommand({ tabId }, "Input.dispatchMouseEvent", { type: "mouseMoved", x: geom.x, y: geom.y });
+      await chrome.debugger.sendCommand({ tabId }, "Input.dispatchMouseEvent", { type: "mousePressed", x: geom.x, y: geom.y, button: "left", clickCount: 1 });
+      await chrome.debugger.sendCommand({ tabId }, "Input.dispatchMouseEvent", { type: "mouseReleased", x: geom.x, y: geom.y, button: "left", clickCount: 1 });
+      return { hecho: true, via: "cdp" };
+    }
+    if (a.tipo === "ESCRIBIR" && geom) {
+      await chrome.debugger.sendCommand({ tabId }, "Input.dispatchMouseEvent", { type: "mousePressed", x: geom.x, y: geom.y, button: "left", clickCount: 1 });
+      await chrome.debugger.sendCommand({ tabId }, "Input.dispatchMouseEvent", { type: "mouseReleased", x: geom.x, y: geom.y, button: "left", clickCount: 1 });
+      await chrome.debugger.sendCommand({ tabId }, "Input.insertText", { text: String(a.texto ?? "") });
+      return { hecho: true, via: "cdp" };
+    }
+    if (a.tipo === "TECLA" && a.tecla) {
+      const k = String(a.tecla);
+      await chrome.debugger.sendCommand({ tabId }, "Input.dispatchKeyEvent", { type: "keyDown", key: k });
+      await chrome.debugger.sendCommand({ tabId }, "Input.dispatchKeyEvent", { type: "keyUp", key: k });
+      return { hecho: true, via: "cdp" };
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    await cdpSoltar(tabId);
+  }
+}
+
 chrome.tabs.onRemoved.addListener((id) => {
+  void cdpSoltar(id);
   if (id === estado.pestana) void fijarPestana(null);
 });
 chrome.tabs.onUpdated.addListener((id, cambio, tab) => {
@@ -214,6 +279,7 @@ async function pausar(si) {
   $("btnPausa").textContent = si ? "Reanudar a Jarvis" : "Detener a Jarvis";
   $("btnPausa").classList.toggle("activo", si);
   mostrar(true);
+  if (si) await cdpSoltarTodos();
   if (si && pestanaConAviso) await bannerEn(pestanaConAviso, false);
   if (si) cerrarPermiso("no");
   anotar(si ? "Detuviste a Jarvis" : "Jarvis puede seguir");
@@ -421,6 +487,9 @@ function pedirPermiso(texto, motivo, sitio, puedeSiempre) {
   $("permiso").hidden = false;
   $("permiso").scrollIntoView({ block: "nearest" });
   $("permitirUna").focus();
+  if (document.hidden) {
+    chrome.runtime.sendMessage({ tipo: "notificar_permiso", texto: $("permisoTexto").textContent || "" }).catch(() => {});
+  }
   return new Promise((r) => (resolverPermiso = r));
 }
 
@@ -556,11 +625,15 @@ async function hacer(a) {
     if (a.tipo === "CLIC" || a.tipo === "ESCRIBIR" || a.tipo === "TECLA") {
       const hayCaptcha = await enPestana(tab.id, enPaginaDetectarBloqueo).catch(() => false);
       if (hayCaptcha) {
+        await cdpSoltar(tab.id);
         anotar("Pausado: verificación humana (CAPTCHA)");
         return { estado: "RECHAZADA", resultado: { motivo: "Hay una verificación humana (CAPTCHA) en la página. Pídele a la persona que la complete directamente y te avise." } };
       }
     }
-    const res = await enPestana(tab.id, enPaginaActuar, [{ tipo: a.tipo, ...a.datos }]);
+    const resCdp = ["CLIC", "ESCRIBIR", "TECLA"].includes(a.tipo)
+      ? await cdpActuar(tab.id, { tipo: a.tipo, ...a.datos })
+      : null;
+    const res = resCdp ?? await enPestana(tab.id, enPaginaActuar, [{ tipo: a.tipo, ...a.datos }]);
     if (res?.error) return { estado: "FALLIDA", resultado: res };
     if (a.tipo !== "BAJAR") anotar(describirAccion(a, el));
     const t = await cargaLista(tab.id, 4000);
@@ -570,23 +643,42 @@ async function hacer(a) {
   }
 }
 
+const INTERVALOS_ESPERA = [1500, 3000, 5000, 8000];
+let nivelEspera = 0;
+let timerVuelta = null;
+function programarVuelta(inmediato = false) {
+  if (timerVuelta) clearTimeout(timerVuelta);
+  if (inmediato) nivelEspera = 0;
+  const ms = INTERVALOS_ESPERA[Math.min(nivelEspera, INTERVALOS_ESPERA.length - 1)];
+  timerVuelta = setTimeout(() => void vuelta(), inmediato ? 200 : ms);
+}
 async function vuelta() {
-  if (!estado.llave || estado.pausado || estado.ocupado) return;
+  if (!estado.llave || estado.pausado || estado.ocupado) return programarVuelta();
   estado.ocupado = true;
+  let huboAccion = false;
   try {
     const { accion } = await api("GET", "/navegador/pendiente");
     $("estado").classList.add("on");
     if (accion) {
+      huboAccion = true;
+      nivelEspera = 0;
       const r = await hacer(accion);
       await api("POST", `/navegador/acciones/${accion.id}/resultado`, r).catch(() => {});
+    } else {
+      nivelEspera = Math.min(nivelEspera + 1, INTERVALOS_ESPERA.length - 1);
     }
   } catch {
     $("estado").classList.remove("on");
+    nivelEspera = INTERVALOS_ESPERA.length - 1;
   } finally {
     estado.ocupado = false;
+    programarVuelta(huboAccion);
   }
 }
-setInterval(vuelta, 1500);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) programarVuelta(true);
+});
+programarVuelta(true);
 
 // ───────────── chat con los bots
 
@@ -652,6 +744,7 @@ $("btnPagina").addEventListener("click", async () => {
 
 $("formulario").addEventListener("submit", async (ev) => {
   ev.preventDefault();
+  programarVuelta(true);
   const mensaje = $("texto").value.trim();
   const bot = $("bot").value;
   if (!mensaje || !bot) return;

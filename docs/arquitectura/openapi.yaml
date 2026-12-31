@@ -4130,6 +4130,15 @@ paths:
         '403': { $ref: '#/components/responses/SinPermiso' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
 
+  /panel/soporte-accesos:
+    get:
+      tags: [Panel interno]
+      operationId: listarSoporteAccesos
+      summary: Últimos 50 accesos auditados de soporte (x-en-nombre-de) hacia cuentas de clientes
+      x-roles: [ADMIN]
+      responses:
+        '200':
+          description: OK
   /panel/ia-equipo:
     get:
       tags: [Jarvis del equipo]

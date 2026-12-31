@@ -1,6 +1,5 @@
-// Jarvis de Inoo para Chrome. Desde el 18 nov 2026 (2.0.0) vive en el panel lateral: ahí se chatea con los bots y
-// Jarvis usa la pestaña que la persona le presta, con los permisos que elija (como Claude in Chrome). Este archivo
-// solo abre el panel y mantiene el menú del clic derecho («Enviar a Jarvis»), que deja la página en el chat.
+// Jarvis de Inoo para Chrome (v2.3.0). Abre el panel lateral, mantiene el menú de clic derecho, recibe
+// transcripciones de Meet/Zoom y dispara notificaciones cuando Jarvis espera permiso con el panel oculto.
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -9,12 +8,47 @@ chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.create({ id: "enlace", title: "Enviar este enlace a Jarvis", contexts: ["link"] });
 });
 
-// Clic derecho: abre el panel y le deja la página (o lo seleccionado) para el próximo mensaje.
 chrome.contextMenus.onClicked.addListener((info, tab) => {
-  // Primero abrir el panel: Chrome solo lo deja abrir en respuesta directa al clic.
   if (tab?.windowId !== undefined) chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => {});
   const contexto = info.menuItemId === "enlace"
     ? { t: info.linkUrl, u: info.linkUrl, s: "" }
     : { t: (tab?.title || "").slice(0, 300), u: tab?.url || "", s: (info.menuItemId === "seleccion" ? info.selectionText || "" : "").slice(0, 6000) };
   chrome.storage.session.set({ contexto }).then(() => chrome.runtime.sendMessage({ tipo: "contexto" })).catch(() => {});
+});
+
+chrome.runtime.onMessage.addListener((m, sender, responder) => {
+  if (m?.tipo === "transcripcion_reunion") {
+    const contexto = {
+      t: `Reunión: ${(m.titulo || "Sin título").slice(0, 200)}`,
+      u: m.url || "",
+      s: String(m.texto || "").slice(0, 12000),
+    };
+    chrome.storage.session
+      .set({ contexto })
+      .then(() => {
+        chrome.runtime.sendMessage({ tipo: "contexto" }).catch(() => {});
+        chrome.notifications?.create({
+          type: "basic",
+          iconUrl: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64'><rect width='64' height='64' rx='14' fill='%237c3aed'/><text x='32' y='42' font-size='32' text-anchor='middle' fill='white'>J</text></svg>",
+          title: "Jarvis de Inoo",
+          message: "Transcripción lista en el panel lateral.",
+        }).catch?.(() => {});
+        if (sender?.tab?.windowId !== undefined) chrome.sidePanel.open({ windowId: sender.tab.windowId }).catch(() => {});
+        responder({ ok: true });
+      })
+      .catch(() => responder({ ok: false }));
+    return true;
+  }
+  if (m?.tipo === "notificar_permiso") {
+    try {
+      chrome.notifications?.create({
+        type: "basic",
+        iconUrl: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64'><rect width='64' height='64' rx='14' fill='%237c3aed'/><text x='32' y='42' font-size='32' text-anchor='middle' fill='white'>J</text></svg>",
+        title: "Jarvis espera tu aprobación",
+        message: String(m.texto || "Abre el panel lateral para aprobar o rechazar la acción.").slice(0, 180),
+      });
+    } catch {
+      /* notificaciones no disponibles */
+    }
+  }
 });

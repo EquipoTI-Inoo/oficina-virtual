@@ -2833,7 +2833,7 @@ async function consumoAreaDb(c: Consultor, area: Area, ahora = new Date()) {
   const g = (await c.query<{ dia: string; mes: string }>(
     `SELECT coalesce(sum(costo_usd) FILTER (WHERE (creado_en AT TIME ZONE 'America/Lima')::date = $2::date), 0) AS dia,
             coalesce(sum(costo_usd), 0) AS mes
-     FROM consumo_jarvis WHERE area = $1 AND to_char(creado_en AT TIME ZONE 'America/Lima', 'YYYY-MM') = $3`,
+     FROM consumo_jarvis WHERE area = $1 AND NOT es_prueba AND to_char(creado_en AT TIME ZONE 'America/Lima', 'YYYY-MM') = $3`,
     [area, dia, mes],
   )).rows[0];
   return { topes: { diarioUsd: Number(t.diario), mensualUsd: Number(t.mensual) }, gastoDiaUsd: Number(g.dia), gastoMesUsd: Number(g.mes) };
@@ -2866,8 +2866,8 @@ const almacenDb: AlmacenPasarela = {
   situacion: (area, ahora) => comoSistema((c) => consumoAreaDb(c, area, ahora)),
   registrar: (x) => comoSistema(async (c) => {
     await c.query(
-      `INSERT INTO consumo_jarvis (usuario_id, area, modelo, tokens_entrada, tokens_cache, tokens_salida, costo_usd, hora_pico, creado_en)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      `INSERT INTO consumo_jarvis (usuario_id, area, modelo, tokens_entrada, tokens_cache, tokens_salida, costo_usd, hora_pico, creado_en, es_prueba)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, coalesce((SELECT es_prueba FROM usuario WHERE id = $1), false))`,
       [x.usuarioId, x.area, x.modelo, x.entrada, x.cache, x.salida, x.costoUsd, x.horaPico, x.creadoEn],
     );
   }),
@@ -2883,8 +2883,8 @@ const almacenDeSolicitud = (ctx: Ctx): AlmacenPasarela => ({
   situacion: (area, ahora) => consumoAreaDb(ctx.c, area, ahora),
   registrar: async (x) => {
     await ctx.c.query(
-      `INSERT INTO consumo_jarvis (usuario_id, area, modelo, tokens_entrada, tokens_cache, tokens_salida, costo_usd, hora_pico, creado_en)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      `INSERT INTO consumo_jarvis (usuario_id, area, modelo, tokens_entrada, tokens_cache, tokens_salida, costo_usd, hora_pico, creado_en, es_prueba)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, coalesce((SELECT es_prueba FROM usuario WHERE id = $1), false))`,
       [x.usuarioId, x.area, x.modelo, x.entrada, x.cache, x.salida, x.costoUsd, x.horaPico, x.creadoEn],
     );
   },
@@ -2943,7 +2943,7 @@ ruta("GET", "/panel/ia-equipo", async (ctx) => {
   const { dia, mes } = diaYMesLima(new Date());
   const equipo = (await ctx.c.query<FilaPersonaEquipo>(`${SELECT_PERSONA_EQUIPO} WHERE tipo = 'EQUIPO' AND activo ORDER BY nombre`)).rows;
   const porPersona = new Map((await ctx.c.query<{ usuario_id: string; gasto: string }>(
-    "SELECT usuario_id, sum(costo_usd) AS gasto FROM consumo_jarvis WHERE to_char(creado_en AT TIME ZONE 'America/Lima', 'YYYY-MM') = $1 GROUP BY usuario_id",
+    "SELECT usuario_id, sum(costo_usd) AS gasto FROM consumo_jarvis WHERE NOT es_prueba AND to_char(creado_en AT TIME ZONE 'America/Lima', 'YYYY-MM') = $1 GROUP BY usuario_id",
     [mes],
   )).rows.map((r) => [r.usuario_id, Number(r.gasto)]));
   const conLlave = new Set((await ctx.c.query<{ usuario_id: string }>("SELECT usuario_id FROM llave_jarvis")).rows.map((r) => r.usuario_id));
@@ -2955,6 +2955,42 @@ ruta("GET", "/panel/ia-equipo", async (ctx) => {
     });
   }
   return { dia, mes, totalMesUsd: Math.round(areas.reduce((t, a) => t + a.gastoMesUsd, 0) * 100) / 100, areas, sinArea: equipo.filter((u) => !u.area).map(personaEquipoVista) } satisfies S<"ReporteJarvis">;
+});
+
+ruta("GET", "/panel/soporte-accesos", async (ctx) => {
+  exigirPermiso(ctx, "GESTIONAR_EQUIPO");
+  const { rows } = await ctx.c.query<{
+    id: string;
+    usuario_id: string;
+    usuario_nombre: string;
+    cliente_id: string;
+    cliente_nombre: string;
+    solo_lectura: boolean;
+    motivo: string | null;
+    ruta: string | null;
+    creado_en: Date;
+  }>(
+    `SELECT s.id, s.usuario_id, u.nombre AS usuario_nombre, s.cliente_id, c.nombre AS cliente_nombre,
+            s.solo_lectura, s.motivo, s.ruta, s.creado_en
+     FROM soporte_acceso s
+     JOIN usuario u ON u.id = s.usuario_id
+     JOIN cliente c ON c.id = s.cliente_id
+     ORDER BY s.creado_en DESC
+     LIMIT 50`,
+  );
+  return {
+    datos: rows.map((r) => ({
+      id: r.id,
+      usuarioId: r.usuario_id,
+      usuarioNombre: r.usuario_nombre,
+      clienteId: r.cliente_id,
+      clienteNombre: r.cliente_nombre,
+      soloLectura: r.solo_lectura,
+      motivo: r.motivo,
+      ruta: r.ruta,
+      creadoEn: iso(r.creado_en)!,
+    })),
+  };
 });
 
 ruta("PUT", "/panel/ia-equipo/areas/:area", async (ctx, p, _q, cuerpo) => {
@@ -4975,6 +5011,7 @@ async function vincularNavegador(req: Request): Promise<Response> {
     const nombre = typeof b.nombre === "string" && b.nombre.trim() ? b.nombre.trim().slice(0, 80) : "Chrome";
     if (!/^[A-Z0-9]{4}-?[A-Z0-9]{4}$/.test(codigo)) throw new ErrorApi(422, "VALIDACION", "Revisa el código", undefined, [{ campo: "codigo", mensaje: "Son 8 letras y números, como ABCD-2345" }]);
     revisarIntentos(`navegador:${codigo}`);
+    await revisarIntentosDb(`navegador:${codigo}`);
     const normal = codigo.includes("-") ? codigo : `${codigo.slice(0, 4)}-${codigo.slice(4)}`;
     const llave = `nv_${randomBytes(24).toString("base64url")}`;
     const r = await comoSistema(async (c) => {
@@ -4983,7 +5020,12 @@ async function vincularNavegador(req: Request): Promise<Response> {
       await c.query("INSERT INTO navegador_vinculo (usuario_id, token_hash, nombre) VALUES ($1, $2, $3)", [x.usuario_id, hashTexto(llave), nombre]);
       return (await c.query<{ nombre: string }>("SELECT nombre FROM usuario WHERE id = $1", [x.usuario_id])).rows[0];
     });
-    if (!r) { anotarFallido(`navegador:${codigo}`); throw new ErrorApi(422, "VALIDACION", "Ese código no sirve", undefined, [{ campo: "codigo", mensaje: "Venció o ya se usó: genera uno nuevo en Jarvis → Conectores" }]); }
+    if (!r) {
+      anotarFallido(`navegador:${codigo}`);
+      await anotarFallidoDb(`navegador:${codigo}`);
+      throw new ErrorApi(422, "VALIDACION", "Ese código no sirve", undefined, [{ campo: "codigo", mensaje: "Venció o ya se usó: genera uno nuevo en Jarvis → Conectores" }]);
+    }
+    await olvidarFallidosDb(`navegador:${codigo}`);
     return Response.json({ llave, persona: r.nombre });
   } catch (e) {
     if (e instanceof ErrorApi) return problema(e);
@@ -9979,20 +10021,23 @@ export async function despacharCorreos(enviar: EnviarCorreo, o: { lote?: number;
     await db.transaccion((c) => c.query("UPDATE outbox_evento SET correos_procesados_en = now(), correos_error = 'correos pausados' WHERE correos_procesados_en IS NULL"));
     return { eventos: 0, enviados: 0, fallidos: 0, enEspera: 0 };
   }
-  const { ids, noLaborables } = await db.transaccion(async (c) => ({
+  const { ids, noLaborables } = await db.transaccion(async (c) => {
+    await comoUsuario(c, { usuarioId: "", tipo: "SERVICIO", clienteIds: [] });
     // Entorno de pruebas (6 nov): lo de los clientes de prueba no manda correos (sus direcciones son inventadas).
-    descartados: await c.query("UPDATE outbox_evento SET correos_procesados_en = now(), correos_error = 'entorno de pruebas' WHERE correos_procesados_en IS NULL AND cliente_id IN (SELECT id FROM cliente WHERE es_prueba)"),
-    ids: (await c.query<{ id: string }>(
-      `SELECT id FROM outbox_evento
-       WHERE correos_procesados_en IS NULL
-         AND (creado_en > $2::timestamptz - interval '24 hours' OR correos_programado_para IS NOT NULL)
-         AND (correos_programado_para IS NULL OR correos_programado_para <= $2::timestamptz)
-         AND (correos_intentos = 0 OR coalesce(correos_programado_para, creado_en) + interval '30 seconds' * power(2, correos_intentos - 1) <= $2::timestamptz)
-       ORDER BY id LIMIT $1`,
-      [o.lote ?? 50, ahora.toISOString()],
-    )).rows.map((r) => r.id),
-    noLaborables: await noHabilesDb({ c } as Ctx),
-  }));
+    await c.query("UPDATE outbox_evento SET correos_procesados_en = now(), correos_error = 'entorno de pruebas' WHERE correos_procesados_en IS NULL AND cliente_id IN (SELECT id FROM cliente WHERE es_prueba)");
+    return {
+      ids: (await c.query<{ id: string }>(
+        `SELECT id FROM outbox_evento
+         WHERE correos_procesados_en IS NULL
+           AND (creado_en > $2::timestamptz - interval '24 hours' OR correos_programado_para IS NOT NULL)
+           AND (correos_programado_para IS NULL OR correos_programado_para <= $2::timestamptz)
+           AND (correos_intentos = 0 OR coalesce(correos_programado_para, creado_en) + interval '30 seconds' * power(2, correos_intentos - 1) <= $2::timestamptz)
+         ORDER BY id LIMIT $1`,
+        [o.lote ?? 50, ahora.toISOString()],
+      )).rows.map((r) => r.id),
+      noLaborables: await noHabilesDb({ c } as Ctx),
+    };
+  });
   const abierto = enHorarioDeAtencion(ahora, noLaborables);
   const total = { eventos: 0, enviados: 0, fallidos: 0, enEspera: 0 };
   for (const id of ids) {
@@ -10091,11 +10136,47 @@ export const RUTAS_DB = RUTAS.map(([m, p]) => `${m} ${p.replace(/:(\w+)/g, "{$1}
 
 const RUTAS_SESION = ["/sesion/enlace-invitado", "/sesion/invitado", "/sesion/verificar-2fa", "/sesion/desde-inoowork", "/sesion/ingresar", "/sesion/nueva-clave", "/sesion/olvide-clave", "/sesion/restablecer", "/sesion/renovar", "/sesion/crear-clave"];
 
+async function revisarIntentosDb(llave: string) {
+  const k = llave.toLowerCase();
+  const r = await comoSistema(async (c) =>
+    (await c.query<{ bloqueado_hasta: Date | null }>(
+      "SELECT bloqueado_hasta FROM limite_intento WHERE llave = $1 AND bloqueado_hasta > now()",
+      [k],
+    )).rows[0],
+  );
+  if (r) throw new ErrorApi(429, "DEMASIADOS_INTENTOS", "Demasiados intentos", "Espera unos minutos antes de volver a intentar.");
+}
+
+async function anotarFallidoDb(llave: string) {
+  const k = llave.toLowerCase();
+  await comoSistema((c) =>
+    c.query(
+      `INSERT INTO limite_intento (llave, intentos, bloqueado_hasta, actualizado_en)
+       VALUES ($1, 1, NULL, now())
+       ON CONFLICT (llave) DO UPDATE SET
+         intentos = CASE WHEN limite_intento.actualizado_en < now() - interval '15 minutes' THEN 1 ELSE limite_intento.intentos + 1 END,
+         bloqueado_hasta = CASE
+           WHEN (CASE WHEN limite_intento.actualizado_en < now() - interval '15 minutes' THEN 1 ELSE limite_intento.intentos + 1 END) >= 5
+           THEN now() + interval '15 minutes'
+           ELSE limite_intento.bloqueado_hasta
+         END,
+         actualizado_en = now()`,
+      [k],
+    ),
+  );
+}
+
+async function olvidarFallidosDb(llave: string) {
+  await comoSistema((c) => c.query("DELETE FROM limite_intento WHERE llave = $1", [llave.toLowerCase()]));
+}
+
 /** Con los tokens de Cognito, quién es en la base: tipo y primer cliente (para la sesión del portal). */
 async function sesionDeTokens(t: Tokens): Promise<Response> {
   const db = await baseDatos();
   return db.transaccion(async (c) => {
+    await comoUsuario(c, { usuarioId: "", tipo: "SERVICIO", clienteIds: [] });
     const u = await autenticar(new Request("http://interno/", { headers: { authorization: `Bearer ${t.idToken}` } }), c);
+    await comoUsuario(c, u);
     if (u.tipo === "SERVICIO") throw new ErrorApi(401, "CREDENCIALES_INVALIDAS", "Correo o contraseña incorrectos");
     if (u.tipo === "CLIENTE" && u.clienteIds.length) await c.query("SELECT registrar_actividad_cliente($1::uuid[])", [u.clienteIds]);
     return Response.json({
@@ -10128,12 +10209,15 @@ async function ingresarConInooWork(req: Request): Promise<Response | null> {
   if (quien.includes("@") && porCorreo?.tipo !== "EQUIPO") return null;
   const usuarioIW = porCorreo?.inoowork_usuario || quien;
   revisarIntentos(usuarioIW);
+  await revisarIntentosDb(usuarioIW);
   const r = await validarEnInooWork(usuarioIW, clave);
   if (!r) {
     anotarFallido(usuarioIW);
+    await anotarFallidoDb(usuarioIW);
     throw new ErrorApi(401, "CREDENCIALES_INVALIDAS", "Usuario o contraseña incorrectos");
   }
   olvidarFallidos(usuarioIW);
+  await olvidarFallidosDb(usuarioIW);
   // InooWork valida la contraseña aunque la ficha esté desactivada: eso se revisa aquí.
   if (await fichaDesactivadaEnInooWork(r.empleadoId, r.usuario)) throw new ErrorApi(403, "CUENTA_DESACTIVADA", "Tu cuenta está desactivada", "Si es un error, escríbele a RRHH.");
   const id = await db.transaccion(async (c) => {
@@ -10177,6 +10261,7 @@ async function ingresarEquipoPortal(req: Request): Promise<Response | null> {
   if (!u) return null;
   const llave = `equipo:${u.id}`;
   revisarIntentos(llave);
+  await revisarIntentosDb(llave);
   let ok = await verificarClave(clave, u.clave_hash);
   let guardar = ok && esBcrypt(u.clave_hash);
   if (!ok && inooworkConectado()) {
@@ -10186,9 +10271,11 @@ async function ingresarEquipoPortal(req: Request): Promise<Response | null> {
   }
   if (!ok) {
     anotarFallido(llave);
+    await anotarFallidoDb(llave);
     throw new ErrorApi(401, "CREDENCIALES_INVALIDAS", "Usuario o contraseña incorrectos");
   }
   olvidarFallidos(llave);
+  await olvidarFallidosDb(llave);
   if (guardar) {
     const hash = await hashClave(clave);
     await db.transaccion((c) => c.query("UPDATE usuario SET clave_hash = $2 WHERE id = $1", [u.id, hash]));
@@ -10248,6 +10335,7 @@ async function verificarDosPasos(req: Request): Promise<Response> {
   if (!id) throw new ErrorApi(401, "DESAFIO_VENCIDO", "Pasó mucho tiempo", "Vuelve a ingresar tu contraseña.");
   const llave = `2fa:${id}`;
   revisarIntentos(llave);
+  await revisarIntentosDb(llave);
   const codigo = typeof b.codigo === "string" ? b.codigo.trim() : "";
   const db = await baseDatos();
   const r = await db.transaccion(async (c) => {
@@ -10271,9 +10359,11 @@ async function verificarDosPasos(req: Request): Promise<Response> {
   });
   if (!r) {
     anotarFallido(llave);
+    await anotarFallidoDb(llave);
     throw new ErrorApi(401, "CODIGO_INVALIDO", "El código no es correcto", "Revisa la hora del celular, o usa un código de respaldo.");
   }
   olvidarFallidos(llave);
+  await olvidarFallidosDb(llave);
   return r;
 }
 
@@ -10350,12 +10440,15 @@ async function sesionPortal(camino: string, req: Request): Promise<Response> {
       const clave = typeof b.clave === "string" ? b.clave : "";
       if (!email || !clave) throw new ErrorApi(401, "CREDENCIALES_INVALIDAS", "Correo o contraseña incorrectos");
       revisarIntentos(email);
+      await revisarIntentosDb(email);
       const u = (await db.transaccion(cliente)).rows[0];
       if (!(await verificarClave(clave, u?.clave_hash))) {
         anotarFallido(email);
+        await anotarFallidoDb(email);
         throw new ErrorApi(401, "CREDENCIALES_INVALIDAS", "Correo o contraseña incorrectos");
       }
       olvidarFallidos(email);
+      await olvidarFallidosDb(email);
       return conDosPasos(u.id, req, () => db.transaccion((c) => iniciarSesionCliente(c, u.id)));
     }
     case "/sesion/olvide-clave": {
@@ -10604,6 +10697,8 @@ export async function manejarSolicitudDb(req: Request, base = "/api/v1"): Promis
   try {
     const db = await baseDatos();
     return await db.transaccion(async (c) => {
+      // Autenticar en contexto SERVICIO (para leer navegador_vinculo/sesion_jarvis con RLS bajo rol no-superusuario).
+      await comoUsuario(c, { usuarioId: "", tipo: "SERVICIO", clienteIds: [] });
       const u = await autenticar(req, c);
       // 18 nov: la llave de la extensión de Chrome sirve solo para Jarvis y las rutas del navegador.
       if (u.navegador && !(camino.startsWith("/navegador/") || camino.startsWith("/jarvis/") || camino.startsWith("/me/jarvis/") || camino === "/me")) {
@@ -10625,6 +10720,17 @@ export async function manejarSolicitudDb(req: Request, base = "/api/v1"): Promis
       if (enNombreDe && u.tipo === "EQUIPO") {
         // Solo las cuentas que la persona ve completas o donde tiene proyectos.
         if (!esUuid(enNombreDe) || !(await veClienteDb(ctx, enNombreDe))) throw new ErrorApi(404, "NO_ENCONTRADO", "No encontramos lo que buscas");
+        const soloLectura = req.headers.get("x-solo-lectura") === "1" || req.headers.get("x-solo-lectura") === "true";
+        if (soloLectura && !["GET", "HEAD"].includes(req.method)) {
+          throw new ErrorApi(403, "SOLO_LECTURA", "Modo soporte en solo lectura", "Desactiva solo lectura o pide permiso para modificar datos del cliente.");
+        }
+        if (camino.endsWith("/inicio") || !["GET", "HEAD"].includes(req.method)) {
+          const motivo = (req.headers.get("x-motivo-soporte") ?? "").trim().slice(0, 200) || null;
+          await c.query(
+            "INSERT INTO soporte_acceso (usuario_id, cliente_id, solo_lectura, motivo, ruta) VALUES ($1, $2, $3, $4, $5)",
+            [u.usuarioId, enNombreDe, soloLectura, motivo, `${req.method} ${camino}`],
+          );
+        }
         ctx = { ...ctx, u: { ...u, clienteIds: [enNombreDe], roles: { [enNombreDe]: "ADMIN_CLIENTE" } }, esEquipo: false, enNombreDe };
       }
       ctx.feriados = await noHabilesDb(ctx);

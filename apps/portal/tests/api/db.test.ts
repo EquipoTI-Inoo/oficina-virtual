@@ -172,6 +172,7 @@ before(async () => {
   await db.exec(sql("migraciones/0086_logo_cliente.sql"));
   await db.exec(sql("migraciones/0087_conexion_ia.sql"));
   await db.exec(sql("migraciones/0088_feriados_2027_y_auditoria_boveda.sql"));
+  await db.exec(sql("migraciones/0089_ola3_hardening.sql"));
   // Todo lo que no es catálogo cargado por el esquema se vacía y se vuelve a sembrar en cada prueba.
   const { rows } = await db.query<{ t: string }>(
     "SELECT string_agg(format('%I', tablename), ', ') AS t FROM pg_tables WHERE schemaname = 'public' AND tablename NOT IN ('conector_catalogo', 'servicio', 'transicion_pieza', 'tarifa_modelo', 'plantilla_proyecto', 'etapa_plantilla', 'plantilla_requerimiento')",

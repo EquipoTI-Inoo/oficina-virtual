@@ -461,6 +461,10 @@ function autenticar(req: Request): Ctx {
   if (enNombreDe && usuario.tipo === "EQUIPO") {
     // Solo las cuentas que la persona ve completas o donde tiene proyectos.
     if (!veCliente({ usuario, esEquipo: true }, enNombreDe)) throw new ErrorApi(404, "NO_ENCONTRADO", "No encontramos lo que buscas");
+    const soloLectura = req.headers.get("x-solo-lectura") === "1" || req.headers.get("x-solo-lectura") === "true";
+    if (soloLectura && !["GET", "HEAD"].includes(req.method)) {
+      throw new ErrorApi(403, "SOLO_LECTURA", "Modo soporte en solo lectura", "Desactiva solo lectura o pide permiso para modificar datos del cliente.");
+    }
     return { usuario, esEquipo: false, enNombreDe };
   }
   return { usuario, esEquipo: usuario.tipo === "EQUIPO" };
@@ -5157,6 +5161,11 @@ ruta("PATCH", "/panel/equipo/:id", async (ctx, p, _q, req) => {
   if (["nombre", "correo", "cargo", "area", "rolEquipo", "activo", "reportaAId"].some((k) => b[k as keyof CambioPersona] !== undefined)) enviarAInooWork(u);
   if (antes && u.activo === false) emitir("equipo.persona_desactivada", null, { usuarioId: u.id, email: u.email, origen: "PORTAL" });
   return fichaVista(u);
+});
+
+ruta("GET", "/panel/soporte-accesos", (ctx) => {
+  exigirPermiso(ctx, "GESTIONAR_EQUIPO");
+  return { datos: [] };
 });
 
 ruta("GET", "/panel/ia-equipo", (ctx) => {

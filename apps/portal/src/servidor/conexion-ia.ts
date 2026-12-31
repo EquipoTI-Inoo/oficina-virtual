@@ -3,7 +3,7 @@
  * personas inscritas del equipo. Estas funciones las lee el route del MCP (fuera de RLS, como el canje de
  * tokens) para saber a quién puede «ser» una conexión. La inscripción y la gestión viven en api.ts.
  */
-import { baseDatos } from "./db";
+import { baseDatos, comoUsuario } from "./db";
 
 const enDb = () => (process.env.API_MODO ?? "mock") === "db";
 
@@ -24,6 +24,7 @@ export interface ConexionIa {
 export async function cargarConexionIa(conexionId: string): Promise<ConexionIa | null> {
   if (!enDb()) return null;
   return (await baseDatos()).transaccion(async (c) => {
+    await comoUsuario(c, { usuarioId: "", tipo: "SERVICIO", clienteIds: [] });
     const cx = (await c.query<{ app: string; creada_por: string }>("SELECT app, creada_por FROM conexion_ia WHERE id = $1", [conexionId])).rows[0];
     if (!cx) return null;
     const filas = (await c.query<{ id: string; nombre: string; estado: "PENDIENTE" | "APROBADO"; activo: boolean; tipo: string }>(

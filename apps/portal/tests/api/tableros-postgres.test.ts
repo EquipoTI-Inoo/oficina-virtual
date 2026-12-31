@@ -14,6 +14,15 @@ const datos = { lider: { id: "emp-1", name: "Prueba" } as never, departamento: "
 
 before(async () => {
   await db.exec(readFileSync(new URL("../../../../database/migraciones/0080_proyectos_en_portal.sql", import.meta.url), "utf8"));
+  await db.exec(`
+    CREATE ROLE app_portal NOLOGIN NOBYPASSRLS;
+    GRANT USAGE ON SCHEMA public TO app_portal;
+    GRANT app_portal TO CURRENT_USER;
+    CREATE POLICY solo_servicio ON proyecto_tablero
+      USING (coalesce(current_setting('app.usuario_tipo', true), '') = 'SERVICIO')
+      WITH CHECK (coalesce(current_setting('app.usuario_tipo', true), '') = 'SERVICIO');
+    GRANT SELECT, INSERT, UPDATE, DELETE ON proyecto_tablero TO app_portal;
+  `);
   usarBaseDatos(desdePglite(db as never));
   process.env.TABLEROS_FUENTE = "portal";
   olvidarCopiaPortal();
