@@ -28,57 +28,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
     volumes:
-      - ../../database/migraciones/0001_esquema.sql:/docker-entrypoint-initdb.d/01_esquema.sql:ro
-      - ../../database/migraciones/0002_rol_app.sql:/docker-entrypoint-initdb.d/01b_rol_app.sql:ro
-      - ../../database/migraciones/0003_api_key_usuario.sql:/docker-entrypoint-initdb.d/01c_api_key_usuario.sql:ro
-      - ../../database/migraciones/0004_requerimientos.sql:/docker-entrypoint-initdb.d/01d_requerimientos.sql:ro
-      - ../../database/migraciones/0005_catalogo_servicios.sql:/docker-entrypoint-initdb.d/01e_catalogo_servicios.sql:ro
-      - ../../database/migraciones/0006_pagos.sql:/docker-entrypoint-initdb.d/01f_pagos.sql:ro
-      - ../../database/migraciones/0007_perfil_proyecto.sql:/docker-entrypoint-initdb.d/01g_perfil_proyecto.sql:ro
-      - ../../database/migraciones/0008_requerimientos_agencia.sql:/docker-entrypoint-initdb.d/01h_requerimientos_agencia.sql:ro
-      - ../../database/migraciones/0009_tickets_servicio.sql:/docker-entrypoint-initdb.d/01i_tickets_servicio.sql:ro
-      - ../../database/migraciones/0010_cambio_responsable.sql:/docker-entrypoint-initdb.d/01j_cambio_responsable.sql:ro
-      - ../../database/migraciones/0011_avisos.sql:/docker-entrypoint-initdb.d/01k_avisos.sql:ro
-      - ../../database/migraciones/0012_blogs_internos.sql:/docker-entrypoint-initdb.d/01l_blogs_internos.sql:ro
-      - ../../database/migraciones/0013_estado_pago.sql:/docker-entrypoint-initdb.d/01m_estado_pago.sql:ro
-      - ../../database/migraciones/0014_tareas.sql:/docker-entrypoint-initdb.d/01n_tareas.sql:ro
-      - ../../database/migraciones/0015_ia_solo_crm.sql:/docker-entrypoint-initdb.d/01o_ia_solo_crm.sql:ro
-      - ../../database/migraciones/0016_entregables.sql:/docker-entrypoint-initdb.d/01p_entregables.sql:ro
-      - ../../database/migraciones/0017_estructura_servicios.sql:/docker-entrypoint-initdb.d/01q_estructura_servicios.sql:ro
-      - ../../database/migraciones/0018_kpis_atrasos.sql:/docker-entrypoint-initdb.d/01r_kpis_atrasos.sql:ro
-      - ../../database/migraciones/0019_soporte_consumo.sql:/docker-entrypoint-initdb.d/01s_soporte_consumo.sql:ro
-      - ../../database/migraciones/0020_ia_cliente.sql:/docker-entrypoint-initdb.d/01t_ia_cliente.sql:ro
-      - ../../database/migraciones/0021_taller_web.sql:/docker-entrypoint-initdb.d/01u_taller_web.sql:ro
-      - ../../database/migraciones/0022_invitaciones.sql:/docker-entrypoint-initdb.d/01v_invitaciones.sql:ro
-      - ../../database/migraciones/0023_paid_media_por_tipo.sql:/docker-entrypoint-initdb.d/01w_paid_media_por_tipo.sql:ro
-      - ../../database/migraciones/0024_correos.sql:/docker-entrypoint-initdb.d/01x_correos.sql:ro
-      - ../../database/migraciones/0025_standby.sql:/docker-entrypoint-initdb.d/01y_standby.sql:ro
-      - ../../database/migraciones/0026_correos_entregables.sql:/docker-entrypoint-initdb.d/01z_correos_entregables.sql:ro
-      - ../../database/migraciones/0027_taller_en_s3.sql:/docker-entrypoint-initdb.d/01za_taller_en_s3.sql:ro
-      - ../../database/migraciones/0028_correos_directos.sql:/docker-entrypoint-initdb.d/01zb_correos_directos.sql:ro
-      - ../../database/migraciones/0029_horario_correos.sql:/docker-entrypoint-initdb.d/01zc_horario_correos.sql:ro
-      - ../../database/migraciones/0030_formularios_de_monday.sql:/docker-entrypoint-initdb.d/01zd_formularios_de_monday.sql:ro
-      - ../../database/migraciones/0031_formularios_con_enlace.sql:/docker-entrypoint-initdb.d/01ze_formularios_con_enlace.sql:ro
-      - ../../database/migraciones/0032_sin_ia_cliente.sql:/docker-entrypoint-initdb.d/01zf_sin_ia_cliente.sql:ro
-      - ../../database/migraciones/0033_jarvis_por_area.sql:/docker-entrypoint-initdb.d/01zg_jarvis_por_area.sql:ro
-      - ../../database/migraciones/0034_calendario_colaborador.sql:/docker-entrypoint-initdb.d/01zh_calendario_colaborador.sql:ro
-      - ../../database/migraciones/0035_accesos_por_nivel.sql:/docker-entrypoint-initdb.d/01zi_accesos_por_nivel.sql:ro
-      - ../../database/migraciones/0036_personas_inoowork.sql:/docker-entrypoint-initdb.d/01zj_personas_inoowork.sql:ro
-      - ../../database/migraciones/0037_jarvis_sin_llaves.sql:/docker-entrypoint-initdb.d/01zk_jarvis_sin_llaves.sql:ro
-      - ../../database/migraciones/0038_recordatorios.sql:/docker-entrypoint-initdb.d/01zl_recordatorios.sql:ro
-      - ../../database/migraciones/0039_super_usuario.sql:/docker-entrypoint-initdb.d/01zm_super_usuario.sql:ro
-      - ../../database/migraciones/0040_ingreso_portal.sql:/docker-entrypoint-initdb.d/01zn_ingreso_portal.sql:ro
-      - ../../database/migraciones/0041_clientes_de_prueba.sql:/docker-entrypoint-initdb.d/01zo_clientes_de_prueba.sql:ro
-      - ../../database/migraciones/0042_notificaciones_y_sesiones.sql:/docker-entrypoint-initdb.d/01zp_notificaciones_y_sesiones.sql:ro
-      - ../../database/migraciones/0043_acciones_jarvis.sql:/docker-entrypoint-initdb.d/01zq_acciones_jarvis.sql:ro
-      - ../../database/migraciones/0044_proyectos_culminados.sql:/docker-entrypoint-initdb.d/01zr_proyectos_culminados.sql:ro
-      - ../../database/migraciones/0045_subir_contenido.sql:/docker-entrypoint-initdb.d/01zs_subir_contenido.sql:ro
-      - ../../database/migraciones/0046_entorno_de_pruebas.sql:/docker-entrypoint-initdb.d/01zt_entorno_de_pruebas.sql:ro
-      - ../../database/migraciones/0047_chats_jarvis.sql:/docker-entrypoint-initdb.d/01zu_chats_jarvis.sql:ro
-      - ../../database/migraciones/0048_leads_y_gerencia.sql:/docker-entrypoint-initdb.d/01zv_leads_y_gerencia.sql:ro
-      - ../../database/migraciones/0049_jarvis_avanzado.sql:/docker-entrypoint-initdb.d/01zw_jarvis_avanzado.sql:ro
-      - ../../database/migraciones/0050_conexiones_personales.sql:/docker-entrypoint-initdb.d/01zx_conexiones_personales.sql:ro
-      - ../../database/migraciones/0051_boveda_personal.sql:/docker-entrypoint-initdb.d/01zy_boveda_personal.sql:ro
+      - ../../database/migraciones:/migraciones:ro
+      - ./iniciar-migraciones.sh:/docker-entrypoint-initdb.d/01_migraciones.sh:ro
       # Base de NocoDB y esquema de n8n, en el mismo Postgres.
       - ./iniciar-otros.sql:/docker-entrypoint-initdb.d/09_otros.sql:ro
       - postgres-datos:/var/lib/postgresql/data
@@ -122,6 +73,7 @@ services:
       DRIVE_CLIENT_ID: ${DRIVE_CLIENT_ID:-}
       DRIVE_CLIENT_SECRET: ${DRIVE_CLIENT_SECRET:-}
       DRIVE_REFRESH_TOKEN: ${DRIVE_REFRESH_TOKEN:-}
+      RESPALDO_ALERTA_WEBHOOK_URL: ${RESPALDO_ALERTA_WEBHOOK_URL:-}
       DRIVE_CARPETA_ID: ${DRIVE_CARPETA_ID:-}
       # 26 nov: la cuenta planning@inoo.pe (Drive del equipo, solo lectura, y su calendario). scripts/autorizar-planning.mjs
       PLANNING_REFRESH_TOKEN: ${PLANNING_REFRESH_TOKEN:-}
@@ -218,6 +170,7 @@ services:
       DRIVE_CLIENT_ID: ${DRIVE_CLIENT_ID:-}
       DRIVE_CLIENT_SECRET: ${DRIVE_CLIENT_SECRET:-}
       DRIVE_REFRESH_TOKEN: ${DRIVE_REFRESH_TOKEN:-}
+      RESPALDO_ALERTA_WEBHOOK_URL: ${RESPALDO_ALERTA_WEBHOOK_URL:-}
     entrypoint: ["/bin/sh", "-c", "apk add --no-cache postgresql16-client sqlite >/dev/null && exec node /app/respaldar.mjs"]
     # 23 nov: también la base de InooWork (solo lectura).
     volumes: [./respaldos:/respaldos, ./respaldo/respaldar.mjs:/app/respaldar.mjs:ro, /opt/inoo/inoowork:/inoowork:ro]

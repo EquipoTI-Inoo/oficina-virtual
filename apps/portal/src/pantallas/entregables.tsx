@@ -34,7 +34,7 @@ export function EtiquetaEntregable({ e }: { e: Pick<Entregable, "estado" | "atra
     return <Etiqueta tono="rojo">{esCliente ? `Atrasado · ${diasHabiles(e.diasAtrasoRevision)}` : `Cliente atrasado · ${diasHabiles(e.diasAtrasoRevision)}`}</Etiqueta>;
   }
   const mapa: Record<S<"EstadoEntregable">, [string, Tono]> = esCliente
-    ? { EN_PREPARACION: ["Revisado", "ambar"], LISTO_REVISION: ["Listo para revisar", "violeta"], CAMBIOS_SOLICITADOS: ["Revisado", "ambar"], APROBADO: ["Aprobado", "verde"] }
+    ? { EN_PREPARACION: ["En preparación", "gris"], LISTO_REVISION: ["Listo para revisar", "violeta"], CAMBIOS_SOLICITADOS: ["Revisado", "ambar"], APROBADO: ["Aprobado", "verde"] }
     : { EN_PREPARACION: ["En preparación", "gris"], LISTO_REVISION: ["Esperando al cliente", "violeta"], CAMBIOS_SOLICITADOS: ["Cambios pedidos", "ambar"], APROBADO: ["Aprobado", "verde"] };
   const [texto, tono] = mapa[e.estado];
   return <Etiqueta tono={tono}>{texto}</Etiqueta>;

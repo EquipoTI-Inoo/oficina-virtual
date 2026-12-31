@@ -138,7 +138,7 @@ export const Barra = ({ pct, tono }: { pct: number; tono?: "ambar" }) => (
   </div>
 );
 
-export function Cabecera({ antetitulo, titulo, bajada, accion, ligero }: { antetitulo?: string; titulo: string; bajada?: ReactNode; accion?: ReactNode; ligero?: boolean }) {
+export function Cabecera({ antetitulo, titulo, bajada, accion, ligero }: { antetitulo?: ReactNode; titulo: string; bajada?: ReactNode; accion?: ReactNode; ligero?: boolean }) {
   return (
     <header className="cabecera">
       <div>
@@ -268,7 +268,7 @@ export function ProveedorAvisos({ children }: { children: ReactNode }) {
       <div className="toasts" aria-live="polite">
         {lista.map((t) => (
           <div className={esAvisoDeError(t) ? "toast toast--error" : "toast"} key={t.id} role={esAvisoDeError(t) ? "alert" : undefined}>
-            {esAvisoDeError(t) ? <LuCircleAlert size={18} /> : <LuCircleCheck size={18} />}
+            {esAvisoDeError(t) ? <LuCircleAlert size={18} className="toast-icono" /> : <LuCircleCheck size={18} className="toast-icono" />}
             <div>
               <strong>{t.titulo}</strong>
               {t.texto}
@@ -279,6 +279,7 @@ export function ProveedorAvisos({ children }: { children: ReactNode }) {
             <button aria-label="Cerrar aviso" onClick={() => setLista((l) => l.filter((x) => x.id !== t.id))}>
               <LuX size={14} />
             </button>
+            <span className="toast-tiempo" style={{ animationDuration: `${t.accion ? 10 : 6}s` }} aria-hidden />
           </div>
         ))}
       </div>

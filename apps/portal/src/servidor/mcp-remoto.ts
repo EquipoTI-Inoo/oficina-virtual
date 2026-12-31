@@ -15,7 +15,7 @@ interface Herramienta {
   name: string;
   description: string;
   inputSchema: { type: "object"; properties: Record<string, unknown>; required?: string[] };
-  annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean };
+  annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean };
   run: (a: Record<string, unknown>, llamar: Llamar) => Promise<unknown>;
 }
 
@@ -133,6 +133,7 @@ export const HERRAMIENTAS: Herramienta[] = [
       properties: { proyectoId: texto("Id del proyecto"), nombre: texto("Nombre de la fila"), grupoId: texto("Id del grupo"), estado: { type: "string", enum: ESTADOS }, fecha: texto("Fecha límite AAAA-MM-DD"), responsableId: texto("Id de una persona del proyecto"), notas: texto("Descripción") },
       required: ["proyectoId", "nombre"],
     },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     run: async (a, l) => {
       const { proyectoId, ...b } = a;
       const ruta = `/tableros/${enc(String(proyectoId))}`;
@@ -152,6 +153,7 @@ export const HERRAMIENTAS: Herramienta[] = [
       },
       required: ["proyectoId", "filaId"],
     },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     run: async (a, l) => {
       const { proyectoId, filaId, columnas, ...b } = a;
       const ruta = `/tableros/${enc(String(proyectoId))}`;
@@ -174,6 +176,7 @@ export const HERRAMIENTAS: Herramienta[] = [
     name: "comentar_fila",
     description: "Escribe una actualización (comentario) en una fila. Le llega a quienes siguen la fila.",
     inputSchema: { type: "object", properties: { proyectoId: texto("Id del proyecto"), filaId: texto("Id de la fila"), texto: texto("El comentario") }, required: ["proyectoId", "filaId", "texto"] },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     run: (a, l) => pedir(l, "POST", `/tableros/${enc(String(a.proyectoId))}/items/${enc(String(a.filaId))}/actualizaciones`, { texto: a.texto }),
   },
   {

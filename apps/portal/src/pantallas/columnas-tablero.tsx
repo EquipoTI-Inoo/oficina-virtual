@@ -255,7 +255,7 @@ export function CeldaColumna({ t, col, item, cambiar, editable, rutaValores }: {
           {editable && subiendoVideo === null && (
             <label className="boton-icono" style={{ cursor: "pointer" }} aria-label={`Subir archivo a ${etiqueta}`} title="Subir archivo (los videos van al Drive de Inoo)">
               <LuPlus size={13} />
-              <input type="file" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void subir(f); }} />
+              <input type="file" multiple hidden onChange={(e) => { const fs = Array.from(e.target.files ?? []); e.target.value = ""; void (async () => { for (const f of fs) await subir(f); })(); }} />
             </label>
           )}
           {!xs.length && !editable && vacio}

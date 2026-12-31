@@ -455,10 +455,14 @@ function TableroProyecto() {
   const { params, ir } = useNavegacion();
   const r = useConsulta<Tablero>(`/tableros/${params.id}`);
   const avisar = useAviso();
-  const [vista, setVista] = useState<Vista>("TABLA");
-  const [texto, setTexto] = useState("");
-  const [responsable, setResponsable] = useState("");
-  const [estado, setEstado] = useState("");
+  const [vista, setVista] = useState<Vista>(() => {
+    if (typeof window === "undefined") return "TABLA";
+    const v = new URLSearchParams(window.location.search).get("vista");
+    return v && (v in NOMBRE_VISTA) ? (v as Vista) : "TABLA";
+  });
+  const [texto, setTexto] = useState(() => (typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("q") ?? ""));
+  const [responsable, setResponsable] = useState(() => (typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("responsable") ?? ""));
+  const [estado, setEstado] = useState(() => (typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("estado") ?? ""));
   // 3 dic (Ernesto, «más filtros en el kanban»): prioridad, grupo y solo lo vencido; sirven en todas las vistas.
   const [prioridad, setPrioridad] = useState("");
   const [grupo, setGrupo] = useState("");
@@ -486,6 +490,19 @@ function TableroProyecto() {
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("parte") === "cliente") setParte("CLIENTE");
   }, [params.id]);
+  // Persistir vista, filtros, parte e ítem abierto en la URL para que F5 o compartir el enlace mantenga el estado.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const u = new URL(window.location.href);
+    if (parte === "CLIENTE") u.searchParams.set("parte", "cliente");
+    else { u.searchParams.delete("parte"); u.searchParams.delete("compartir"); u.searchParams.delete("pestana"); }
+    if (vista !== "TABLA") u.searchParams.set("vista", vista); else u.searchParams.delete("vista");
+    if (texto.trim()) u.searchParams.set("q", texto); else u.searchParams.delete("q");
+    if (responsable) u.searchParams.set("responsable", responsable); else u.searchParams.delete("responsable");
+    if (estado) u.searchParams.set("estado", estado); else u.searchParams.delete("estado");
+    if (panel) u.searchParams.set("item", panel); else u.searchParams.delete("item");
+    window.history.replaceState(window.history.state, "", u);
+  }, [parte, vista, texto, responsable, estado, panel]);
   // 26 nov: Ctrl+Z (fuera de un campo de texto) devuelve lo último que se borró en este tablero.
   const deshacer = useRef<(() => void) | null>(null);
   useEffect(() => {
@@ -583,7 +600,17 @@ function TableroProyecto() {
     <>
       <Enlace a={t.soyInvitado ? "/invitado" : "/equipo/proyectos"} className="volver">← {t.soyInvitado ? "Tableros compartidos contigo" : "Proyectos"}</Enlace>
       <Cabecera
-        antetitulo={[t.cliente ?? (t.soyInvitado ? null : "Sin cliente"), t.soyInvitado ? null : t.area, t.lider ? `Líder: ${t.lider.nombre}` : null].filter(Boolean).join(" · ")}
+        antetitulo={
+          <>
+            {t.cliente && !t.soyInvitado ? (
+              <Enlace a={`/equipo/clientes?q=${encodeURIComponent(t.cliente)}`} className="enlace">{t.cliente}</Enlace>
+            ) : (
+              t.cliente ?? (t.soyInvitado ? null : "Sin cliente")
+            )}
+            {!t.soyInvitado && t.area ? ` · ${t.area}` : ""}
+            {t.lider ? ` · Líder: ${t.lider.nombre}` : ""}
+          </>
+        }
         titulo={t.nombre}
         bajada={editandoDatos ? undefined : (t.descripcion || puedeDatos) ? (
           <>

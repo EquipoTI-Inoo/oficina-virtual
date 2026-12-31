@@ -112,7 +112,7 @@ export function PantallaUnirseInvitado() {
             <>
               <h1 style={{ fontSize: "var(--t-2xl)", fontWeight: 600 }}>Te invitaron a «{enlace.tablero}»</h1>
               <p className="texto-sm">Ahora estás con tu cuenta de cliente del portal. Este enlace es para invitados: cierra sesión para crear tu cuenta de invitado.</p>
-              <button className="boton boton--primario" style={{ justifySelf: "start" }} onClick={() => { cerrarSesion(); window.location.reload(); }}>Cerrar sesión</button>
+              <button className="boton boton--primario" style={{ justifySelf: "start" }} onClick={() => { cerrarSesion(); ir(`/ingresar?volver=${encodeURIComponent(`/invitado/unirse/${token}`)}`); }}>Cerrar sesión</button>
             </>
           ) : (
             <Registro token={token} enlace={enlace} alEntrar={() => entrar()} />

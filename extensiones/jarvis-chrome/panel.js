@@ -52,8 +52,10 @@ const dominioDe = (url) => {
     return null;
   }
 };
+const DOMINIOS_SIEMPRE_BLOQUEADOS = ["sunat.gob.pe", "viabcp.com", "bbva.pe", "interbank.pe", "scotiabank.com.pe", "banbif.com.pe", "pichincha.pe", "yape.com.pe"];
 const cubre = (regla, dom) => dom === regla || dom.endsWith(`.${regla}`);
 function dominioPermitido(dom) {
+  if (DOMINIOS_SIEMPRE_BLOQUEADOS.some((r) => cubre(r, dom))) return false;
   if (estado.reglas.some((r) => r.regla === "BLOQUEAR" && cubre(r.dominio, dom))) return false;
   const permitidos = estado.reglas.filter((r) => r.regla === "PERMITIR");
   return !permitidos.length || permitidos.some((r) => cubre(r.dominio, dom));
@@ -268,18 +270,44 @@ function enPaginaDescribir(ref) {
   };
 }
 
-function enPaginaActuar(accion) {
+function enPaginaDetectarBloqueo() {
+  const sel = 'iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="challenges.cloudflare"], .cf-turnstile, .g-recaptcha, .h-captcha';
+  for (const el of document.querySelectorAll(sel)) {
+    const r = el.getBoundingClientRect();
+    const st = getComputedStyle(el);
+    if (r.width > 0 && r.height > 0 && st.visibility !== "hidden" && st.display !== "none") return true;
+  }
+  return false;
+}
+
+async function enPaginaActuar(accion) {
+  const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
+  const resaltar = (nodo) => {
+    if (!nodo) return;
+    const prevOutline = nodo.style.outline;
+    const prevOffset = nodo.style.outlineOffset;
+    nodo.style.outline = "2px solid #ad4dfa";
+    nodo.style.outlineOffset = "2px";
+    setTimeout(() => {
+      nodo.style.outline = prevOutline;
+      nodo.style.outlineOffset = prevOffset;
+    }, 450);
+  };
   const el = accion.ref ? document.querySelector(`[data-jarvis-ref="${CSS.escape(accion.ref)}"]`) : null;
   if (accion.ref && !el) return { error: "Ese elemento ya no está. Mira la página otra vez (navegador_ver)." };
   if (accion.tipo === "CLIC") {
-    el.scrollIntoView({ block: "center", inline: "center" });
+    el.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
+    resaltar(el);
+    await pausa(180);
     el.focus?.({ preventScroll: true });
     for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup"]) el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window }));
     el.click();
     return { hecho: "clic" };
   }
   if (accion.tipo === "ESCRIBIR") {
-    el.scrollIntoView({ block: "center" });
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    resaltar(el);
+    await pausa(180);
     el.focus();
     if (el.isContentEditable) {
       el.textContent = accion.texto;
@@ -524,6 +552,13 @@ async function hacer(a) {
       while (JSON.stringify(v).length > 55000 && v.texto.length > 1000) v.texto = v.texto.slice(0, Math.floor(v.texto.length * 0.7));
       anotar(`Miró ${v.titulo || v.url}`);
       return { estado: "HECHA", resultado: v };
+    }
+    if (a.tipo === "CLIC" || a.tipo === "ESCRIBIR" || a.tipo === "TECLA") {
+      const hayCaptcha = await enPestana(tab.id, enPaginaDetectarBloqueo).catch(() => false);
+      if (hayCaptcha) {
+        anotar("Pausado: verificación humana (CAPTCHA)");
+        return { estado: "RECHAZADA", resultado: { motivo: "Hay una verificación humana (CAPTCHA) en la página. Pídele a la persona que la complete directamente y te avise." } };
+      }
     }
     const res = await enPestana(tab.id, enPaginaActuar, [{ tipo: a.tipo, ...a.datos }]);
     if (res?.error) return { estado: "FALLIDA", resultado: res };

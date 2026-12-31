@@ -30,17 +30,33 @@ export function PantallaSoporte() {
 type Grupo = "" | "ABIERTOS" | "RESUELTOS";
 
 function Soporte() {
-  const [grupo, setGrupo] = useState<Grupo>("");
-  const [q, setQ] = useState("");
+  const [grupo, setGrupo] = useState<Grupo>(() => {
+    if (typeof window === "undefined") return "";
+    const g = new URLSearchParams(window.location.search).get("grupo");
+    return g === "ABIERTOS" || g === "RESUELTOS" ? g : "";
+  });
+  const [q, setQ] = useState(() => (typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("q") ?? ""));
   // 13 nov: ?ticket=<id> abre ese ticket (desde «Lo que necesitamos de ti» en Inicio).
   const [abierto, setAbierto] = useState<string | null>(null);
   // Al montar (la URL puede cambiar después del primer render en la navegación interna).
   useEffect(() => {
-    const leer = () => { const t = new URLSearchParams(window.location.search).get("ticket"); if (t) setAbierto(t); };
+    const leer = () => {
+      const p = new URLSearchParams(window.location.search);
+      const t = p.get("ticket");
+      if (t) setAbierto(t);
+    };
     leer();
     const id = setTimeout(leer, 0);
     return () => clearTimeout(id);
   }, []);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const u = new URL(window.location.href);
+    if (grupo) u.searchParams.set("grupo", grupo); else u.searchParams.delete("grupo");
+    if (q.trim()) u.searchParams.set("q", q); else u.searchParams.delete("q");
+    if (abierto) u.searchParams.set("ticket", abierto); else u.searchParams.delete("ticket");
+    window.history.replaceState(window.history.state, "", u);
+  }, [grupo, q, abierto]);
   const camino = useMemo(() => {
     const p = new URLSearchParams();
     if (grupo) p.set("grupo", grupo);

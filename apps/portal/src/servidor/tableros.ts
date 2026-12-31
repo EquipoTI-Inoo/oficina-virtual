@@ -460,6 +460,21 @@ export function limpiarEtiquetas(x: unknown): string[] | null {
   return xs.length > MAX_ETIQUETAS ? null : xs;
 }
 
+// ───────────────────────────── mutex por proyecto (evita lost updates en PUT de InooWork)
+
+const bloqueosProyecto = new Map<string, Promise<unknown>>();
+async function conBloqueoProyecto<T>(id: string, fn: () => Promise<T>): Promise<T> {
+  const previo = bloqueosProyecto.get(id) ?? Promise.resolve();
+  const siguiente = previo.catch(() => undefined).then(fn);
+  const marcador = siguiente.then(() => undefined, () => undefined);
+  bloqueosProyecto.set(id, marcador);
+  try {
+    return await siguiente;
+  } finally {
+    if (bloqueosProyecto.get(id) === marcador) bloqueosProyecto.delete(id);
+  }
+}
+
 export function crearTableros(fallar: Fallar) {
   const protegido = async <T>(fn: () => Promise<T>): Promise<T> => {
     try {
@@ -475,10 +490,9 @@ export function crearTableros(fallar: Fallar) {
     if (!p || p.deleted || !veProyecto(p, yo.empleadoId, yo.esAdmin)) throw fallar(404, "NO_ENCONTRADO", "No encontramos ese proyecto");
     return p;
   };
-  /** Vuelve a leer, revisa permisos, aplica el cambio y guarda. */
-  /** Si otro guardó el mismo proyecto entretanto (Postgres), se vuelve a leer y a aplicar, hasta 3 veces. */
+  /** Vuelve a leer, revisa permisos, aplica el cambio y guarda (serializado por proyecto; reintenta si otro guardó en Postgres). */
   const cambiar = (id: string, yo: Yo, fn: (p: ProyectoIW, conectados: Conectados) => void | Promise<void>) =>
-    protegido(async () => {
+    protegido(() => conBloqueoProyecto(id, async () => {
       for (let intento = 1; ; intento++) {
         const p = await visible(id, yo, true);
         if (!editaProyecto(p, yo.empleadoId, yo.esAdmin)) throw fallar(403, "SIN_PERMISO", "Solo el líder y los miembros del proyecto lo pueden cambiar");
@@ -493,7 +507,7 @@ export function crearTableros(fallar: Fallar) {
         }
         return tableroVista(p, yo, await conectadosDe(p, yo));
       }
-    });
+    }));
   const validar = (errores: { campo: string; mensaje: string }[]) => {
     if (errores.length) throw fallar(422, "VALIDACION", "Revisa los campos marcados", errores);
   };
@@ -595,16 +609,16 @@ export function crearTableros(fallar: Fallar) {
      * Borrar un proyecto (13 nov): solo el líder o un admin, como en InooWork. Es un borrado suave (deleted), así que
      * se puede recuperar desde InooWork; desaparece del portal.
      */
-    borrar: (id: string, yo: Yo) => protegido(async () => {
+    borrar: (id: string, yo: Yo) => protegido(() => conBloqueoProyecto(id, async () => {
       const p = await visible(id, yo, true);
       if (!(yo.esAdmin || (!!yo.empleadoId && p.leaderId === yo.empleadoId))) throw fallar(403, "SIN_PERMISO", "Solo el líder del proyecto o un admin lo puede borrar");
       p.deleted = true;
       p.deletedAt = new Date().toISOString();
       await guardarIW(p, yo.prueba);
       return null;
-    }),
+    })),
     /** Archivar a mano (25 nov, fusión: «Archivar» en la ficha del cliente). Sale de las listas; se desarchiva igual que uno automático. */
-    archivar: (id: string, yo: Yo) => protegido(async () => {
+    archivar: (id: string, yo: Yo) => protegido(() => conBloqueoProyecto(id, async () => {
       const p = await visible(id, yo, true);
       if (!editaProyecto(p, yo.empleadoId, yo.esAdmin)) throw fallar(403, "SIN_PERMISO", "Solo el líder, los miembros o un admin lo pueden archivar");
       if (p.archived) throw fallar(409, "YA_ARCHIVADO", "Este proyecto ya está archivado");
@@ -612,9 +626,9 @@ export function crearTableros(fallar: Fallar) {
       p.archivedAt = new Date().toISOString();
       await guardarIW(p, yo.prueba);
       return tableroVista(p, yo, await conectadosDe(p, yo));
-    }),
+    })),
     /** Desarchivar (13 nov): vuelve a las listas, en curso (si no, el proceso diario lo archivaría de nuevo). */
-    desarchivar: (id: string, yo: Yo) => protegido(async () => {
+    desarchivar: (id: string, yo: Yo) => protegido(() => conBloqueoProyecto(id, async () => {
       const p = await visible(id, yo, true);
       if (!editaProyecto(p, yo.empleadoId, yo.esAdmin)) throw fallar(403, "SIN_PERMISO", "Solo el líder, los miembros o un admin lo pueden desarchivar");
       if (!p.archived) throw fallar(409, "NO_ARCHIVADO", "Este proyecto no está archivado");
@@ -624,7 +638,7 @@ export function crearTableros(fallar: Fallar) {
       if (p.status === "Completado") p.status = "En Progreso";
       await guardarIW(p, yo.prueba);
       return tableroVista(p, yo, await conectadosDe(p, yo));
-    }),
+    })),
     crear: (yo: Yo, b: TableroNuevo, datos: DatosCreacion) => protegido(async () => {
       if (!yo.empleadoId && !yo.esAdmin) throw fallar(403, "SIN_FICHA_INOOWORK", "Necesitas tu ficha de InooWork para crear proyectos");
       validar(validarTableroNuevo(b));
@@ -971,32 +985,35 @@ export function crearTableros(fallar: Fallar) {
      */
     unirse: (token: unknown, yo: Yo) => protegido(async () => {
       const t = leerToken(token);
-      const p = t ? await obtenerIW(t.proyectoId, yo.prueba, true) : null;
-      const e = p && !p.deleted ? enlacesDe(p).find((x) => x.id === t!.enlaceId) : undefined;
-      if (!p || !e || !e.activo) throw fallar(404, "ENLACE_NO_VALIDO", "Este enlace ya no funciona: pídele uno nuevo a quien te lo mandó");
-      // 17 nov: un invitado de afuera solo entra con el enlace de invitados; queda con el mayor de sus permisos.
-      if (esIdInvitado(yo.empleadoId)) {
-        if (e.audiencia !== "INVITADO") throw fallar(403, "SOLO_EQUIPO", "Este enlace es solo para el equipo de Inoo");
+      if (!t) throw fallar(404, "ENLACE_NO_VALIDO", "Este enlace ya no funciona: pídele uno nuevo a quien te lo mandó");
+      return conBloqueoProyecto(t.proyectoId, async () => {
+        const p = await obtenerIW(t.proyectoId, yo.prueba, true);
+        const e = p && !p.deleted ? enlacesDe(p).find((x) => x.id === t.enlaceId) : undefined;
+        if (!p || !e || !e.activo) throw fallar(404, "ENLACE_NO_VALIDO", "Este enlace ya no funciona: pídele uno nuevo a quien te lo mandó");
+        // 17 nov: un invitado de afuera solo entra con el enlace de invitados; queda con el mayor de sus permisos.
+        if (esIdInvitado(yo.empleadoId)) {
+          if (e.audiencia !== "INVITADO") throw fallar(403, "SOLO_EQUIPO", "Este enlace es solo para el equipo de Inoo");
+          const actual = permisoEn(p, yo.empleadoId, false);
+          if (actual && mayorPermiso(actual, e.permiso) === actual) return { tableroId: p.id, permiso: actual };
+          fijarInvitado(p, yo.usuarioId!, { nombre: yo.nombre ?? "Invitado", email: yo.email ?? "", permiso: e.permiso, desde: invitadosDe(p)[yo.usuarioId!]?.desde ?? new Date().toISOString() });
+          await guardarIW(p, yo.prueba);
+          return { tableroId: p.id, permiso: e.permiso };
+        }
+        // Alguien del equipo que abre el enlace de invitados entra igual, como con el del equipo.
+        if (!yo.empleadoId) {
+          if (yo.esAdmin) return { tableroId: p.id, permiso: "EDITOR" as PermisoTablero };
+          throw fallar(409, "SIN_FICHA_INOOWORK", "Necesitas tu ficha de InooWork para entrar a los proyectos");
+        }
         const actual = permisoEn(p, yo.empleadoId, false);
-        if (actual && mayorPermiso(actual, e.permiso) === actual) return { tableroId: p.id, permiso: actual };
-        fijarInvitado(p, yo.usuarioId!, { nombre: yo.nombre ?? "Invitado", email: yo.email ?? "", permiso: e.permiso, desde: invitadosDe(p)[yo.usuarioId!]?.desde ?? new Date().toISOString() });
+        if (actual && (p.leaderId === yo.empleadoId || mayorPermiso(actual, e.permiso) === actual)) return { tableroId: p.id, permiso: actual };
+        p.members ??= [];
+        const ya = p.members.find((m) => m.employeeId === yo.empleadoId);
+        if (ya) ya.status = "active";
+        else p.members.push({ employeeId: yo.empleadoId, name: yo.nombre ?? yo.empleadoId, avatar: "", addedAt: new Date().toISOString().slice(0, 10), status: "active" });
+        fijarPermiso(p, yo.empleadoId, e.permiso);
         await guardarIW(p, yo.prueba);
         return { tableroId: p.id, permiso: e.permiso };
-      }
-      // Alguien del equipo que abre el enlace de invitados entra igual, como con el del equipo.
-      if (!yo.empleadoId) {
-        if (yo.esAdmin) return { tableroId: p.id, permiso: "EDITOR" as PermisoTablero };
-        throw fallar(409, "SIN_FICHA_INOOWORK", "Necesitas tu ficha de InooWork para entrar a los proyectos");
-      }
-      const actual = permisoEn(p, yo.empleadoId, false);
-      if (actual && (p.leaderId === yo.empleadoId || mayorPermiso(actual, e.permiso) === actual)) return { tableroId: p.id, permiso: actual };
-      p.members ??= [];
-      const ya = p.members.find((m) => m.employeeId === yo.empleadoId);
-      if (ya) ya.status = "active";
-      else p.members.push({ employeeId: yo.empleadoId, name: yo.nombre ?? yo.empleadoId, avatar: "", addedAt: new Date().toISOString().slice(0, 10), status: "active" });
-      fijarPermiso(p, yo.empleadoId, e.permiso);
-      await guardarIW(p, yo.prueba);
-      return { tableroId: p.id, permiso: e.permiso };
+      });
     }),
     /** Quitar a alguien (16 nov): solo el líder o un admin, y nunca al líder. Sale de la lista y deja de ver el proyecto. */
     quitarMiembro: (id: string, empleadoId: string, yo: Yo) => cambiar(id, yo, (p) => {

@@ -4,13 +4,124 @@
  * app autenticadora, confirma con un código y guarda sus 10 códigos de respaldo (se muestran una sola vez). Los
  * navegadores marcados «de confianza» no vuelven a pedir el código por 30 días; aquí se pueden quitar.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { LuCopy, LuShieldCheck, LuSmartphone, LuTrash2 } from "react-icons/lu";
 import { api, fDiaHora, ProblemaApi, useConsulta, type S } from "../base";
 import { useAviso } from "../componentes";
 
 type Paso = { tipo: "QR"; secreto: string; svg: string } | { tipo: "CODIGOS"; codigos: string[] } | null;
+
+/** Entrada TOTP en 6 casillas individuales (con pegado y avance automático) y modo aparte para código de respaldo. */
+export function EntradaCodigo2FA({
+  valor,
+  alCambiar,
+  permitirRespaldo = false,
+  autoFocus = false,
+  id,
+}: {
+  valor: string;
+  alCambiar: (v: string) => void;
+  permitirRespaldo?: boolean;
+  autoFocus?: boolean;
+  id?: string;
+}) {
+  const [esRespaldo, setEsRespaldo] = useState(false);
+  const refs = useRef<(HTMLInputElement | null)[]>([]);
+  const digitos = valor.replace(/\D/g, "").slice(0, 6);
+  const celdas = Array.from({ length: 6 }, (_, i) => digitos[i] ?? "");
+
+  const cambiarCelda = (i: number, crudo: string) => {
+    const limpio = crudo.replace(/\D/g, "");
+    if (!limpio) {
+      const next = celdas.map((c, idx) => (idx === i ? "" : c)).join("");
+      alCambiar(next);
+      return;
+    }
+    const chars = limpio.slice(0, 6 - i).split("");
+    const nextArr = [...celdas];
+    chars.forEach((ch, offset) => { nextArr[i + offset] = ch; });
+    alCambiar(nextArr.join(""));
+    const destino = Math.min(5, i + chars.length);
+    refs.current[destino]?.focus();
+  };
+
+  const pegar = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const texto = e.clipboardData.getData("text").replace(/[\s-]/g, "");
+    const nums = texto.replace(/\D/g, "").slice(0, 6);
+    if (!nums) return;
+    e.preventDefault();
+    alCambiar(nums);
+    refs.current[Math.min(5, Math.max(0, nums.length - 1))]?.focus();
+  };
+
+  const tecla = (i: number, e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Backspace" && !celdas[i] && i > 0) {
+      e.preventDefault();
+      const next = celdas.map((c, idx) => (idx === i - 1 ? "" : c)).join("");
+      alCambiar(next);
+      refs.current[i - 1]?.focus();
+    } else if (e.key === "ArrowLeft" && i > 0) {
+      e.preventDefault();
+      refs.current[i - 1]?.focus();
+    } else if (e.key === "ArrowRight" && i < 5) {
+      e.preventDefault();
+      refs.current[i + 1]?.focus();
+    }
+  };
+
+  const alternar = () => {
+    setEsRespaldo((prev) => !prev);
+    alCambiar("");
+  };
+
+  return (
+    <div className="pila" style={{ gap: 8 }}>
+      {esRespaldo ? (
+        <div className="entrada">
+          <input
+            id={id}
+            autoFocus
+            autoComplete="off"
+            placeholder="ABCD-EFGH"
+            maxLength={12}
+            value={valor}
+            onChange={(e) => alCambiar(e.target.value)}
+            aria-label="Código de respaldo"
+          />
+        </div>
+      ) : (
+        <div className="codigo-2fa-grid" role="group" aria-label="Código de 6 dígitos">
+          {celdas.map((d, i) => (
+            <input
+              key={i}
+              ref={(el) => { refs.current[i] = el; }}
+              id={i === 0 ? id : undefined}
+              className="codigo-2fa-celda"
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              maxLength={1}
+              autoComplete={i === 0 ? "one-time-code" : "off"}
+              autoFocus={autoFocus && i === 0}
+              aria-label={`Dígito ${i + 1} de 6`}
+              value={d}
+              onChange={(e) => cambiarCelda(i, e.target.value)}
+              onKeyDown={(e) => tecla(i, e)}
+              onPaste={pegar}
+              onFocus={(e) => e.target.select()}
+            />
+          ))}
+        </div>
+      )}
+      {permitirRespaldo && (
+        <button type="button" className="boton-texto texto-xs" style={{ justifySelf: "start" }} onClick={alternar}>
+          {esRespaldo ? "Usar código de 6 dígitos de la app" : "¿Sin celular? Usar código de respaldo"}
+        </button>
+      )}
+    </div>
+  );
+}
 
 export function SeccionDosPasos() {
   const avisar = useAviso();
@@ -80,10 +191,10 @@ export function SeccionDosPasos() {
           <p className="texto-sm">1. Escanea este código con tu app autenticadora (Google Authenticator, Microsoft Authenticator, 1Password…).</p>
           <div className="qr-2fa" aria-label="Código QR para la app autenticadora" role="img" dangerouslySetInnerHTML={{ __html: paso.svg }} />
           <p className="texto-xs texto-muted">¿No puedes escanear? Escribe esta clave en la app: <code style={{ wordBreak: "break-all" }}>{paso.secreto}</code></p>
-          <label className="pila texto-sm" style={{ gap: 4 }}>
-            2. Escribe el código de 6 dígitos que muestra la app
-            <input className="input" inputMode="numeric" autoComplete="one-time-code" maxLength={7} style={{ width: 160 }} value={codigo} onChange={(e) => setCodigo(e.target.value)} />
-          </label>
+          <div className="pila texto-sm" style={{ gap: 6 }}>
+            <label htmlFor="activar-codigo-2fa">2. Escribe el código de 6 dígitos que muestra la app</label>
+            <EntradaCodigo2FA id="activar-codigo-2fa" valor={codigo} alCambiar={setCodigo} />
+          </div>
           <span className="fila" style={{ gap: 8 }}>
             <button className="boton boton--chico" onClick={() => setPaso(null)}>Cancelar</button>
             <button className="boton boton--chico boton--primario" disabled={ocupado || codigo.replace(/\s/g, "").length !== 6} onClick={() => void activar()}>Activar</button>
@@ -93,12 +204,14 @@ export function SeccionDosPasos() {
         <div className="pila" style={{ gap: 12 }}>
           <p className="texto-sm">Activa desde {d.desde ? fDiaHora(d.desde) : "hace poco"}. Te quedan {d.respaldosRestantes} códigos de respaldo.</p>
           {pidiendo ? (
-            <div className="fila" style={{ gap: 8, flexWrap: "wrap" }}>
-              <input className="input" aria-label="Código de la app o de respaldo" placeholder="Código de la app" maxLength={12} style={{ width: 170 }} value={codigo} onChange={(e) => setCodigo(e.target.value)} />
-              <button className="boton boton--chico" onClick={() => setPidiendo(null)}>Cancelar</button>
-              <button className={`boton boton--chico${pidiendo === "DESACTIVAR" ? " boton--peligro" : " boton--primario"}`} disabled={ocupado || !codigo.trim()} onClick={() => void conCodigo()}>
-                {pidiendo === "DESACTIVAR" ? "Desactivar" : "Generar códigos nuevos"}
-              </button>
+            <div className="pila" style={{ gap: 10 }}>
+              <EntradaCodigo2FA id="confirmar-codigo-2fa" valor={codigo} alCambiar={setCodigo} permitirRespaldo autoFocus />
+              <span className="fila" style={{ gap: 8, flexWrap: "wrap" }}>
+                <button className="boton boton--chico" onClick={() => setPidiendo(null)}>Cancelar</button>
+                <button className={`boton boton--chico${pidiendo === "DESACTIVAR" ? " boton--peligro" : " boton--primario"}`} disabled={ocupado || !codigo.trim()} onClick={() => void conCodigo()}>
+                  {pidiendo === "DESACTIVAR" ? "Desactivar" : "Generar códigos nuevos"}
+                </button>
+              </span>
             </div>
           ) : (
             <span className="fila" style={{ gap: 8, flexWrap: "wrap" }}>

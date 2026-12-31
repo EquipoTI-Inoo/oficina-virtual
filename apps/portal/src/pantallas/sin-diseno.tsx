@@ -64,26 +64,35 @@ function Biblioteca() {
   const { datos: d, error: errorCarga, recargar } = useConsulta<{ datos: S<"ItemBiblioteca">[] }>(camino);
   const puedeSubir = rolCliente(sesion) !== "LECTOR";
 
-  const subir = async (f: File | undefined) => {
-    if (!f) return;
+  const subir = async (lista: FileList | null) => {
+    const archivos = Array.from(lista ?? []);
+    if (!archivos.length) return;
     if (!derechos) {
       setError("Marca la declaración de derechos antes de subir.");
       return;
     }
     setError(null);
     setSubiendo(true);
+    let subidos = 0;
     try {
-      const r = await api<{ archivo: { id: string }; subida: { url: string; headers: Record<string, string> } }>(`/clientes/${id}/archivos`, {
-        metodo: "POST",
-        cuerpo: { nombre: f.name, mime: f.type, bytes: f.size, uso: "BIBLIOTECA", declaraDerechos: true },
-        idempotente: true,
+      for (const f of archivos) {
+        const r = await api<{ archivo: { id: string }; subida: { url: string; headers: Record<string, string> } }>(`/clientes/${id}/archivos`, {
+          metodo: "POST",
+          cuerpo: { nombre: f.name, mime: f.type, bytes: f.size, uso: "BIBLIOTECA", declaraDerechos: true },
+          idempotente: true,
+        });
+        await fetch(r.subida.url, { method: "PUT", headers: r.subida.headers, body: f });
+        await api(`/archivos/${r.archivo.id}/confirmar`, { metodo: "POST", cuerpo: {} });
+        subidos++;
+      }
+      avisar({
+        titulo: subidos === 1 ? "Archivo agregado" : `${subidos} archivos agregados`,
+        texto: subidos === 1 ? `${archivos[0].name} ya está en tu biblioteca.` : "Ya están en tu biblioteca.",
       });
-      await fetch(r.subida.url, { method: "PUT", headers: r.subida.headers, body: f });
-      await api(`/archivos/${r.archivo.id}/confirmar`, { metodo: "POST", cuerpo: {} });
-      avisar({ titulo: "Archivo agregado", texto: `${f.name} ya está en tu biblioteca.` });
       void recargar();
     } catch (e) {
       setError((e as ProblemaApi).titulo);
+      if (subidos > 0) void recargar();
     } finally {
       setSubiendo(false);
       if (archivo.current) archivo.current.value = "";
@@ -142,7 +151,7 @@ function Biblioteca() {
                   <LuUpload size={18} />
                   <strong className="texto-primario" style={{ fontSize: "var(--t-xs)" }}>{subiendo ? "Subiendo…" : "Selecciona una foto o video"}</strong>
                   <span style={{ fontSize: "var(--t-xs)" }}>JPG, PNG o MP4 · Máximo 100 MB</span>
-                  <input ref={archivo} type="file" hidden accept=".jpg,.jpeg,.png,.mp4" onChange={(e) => void subir(e.target.files?.[0])} />
+                  <input ref={archivo} type="file" multiple hidden accept=".jpg,.jpeg,.png,.mp4" onChange={(e) => void subir(e.target.files)} />
                 </div>
                 <Ayuda error={error ?? undefined} />
               </>

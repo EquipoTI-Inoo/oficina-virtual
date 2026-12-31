@@ -18,6 +18,7 @@ import {
 import { AvisosInicio } from "./avisos";
 import { DocumentosPorRevisar, FilaEntregable, rutaDetalle } from "./entregables";
 import { AvanceOConsumo } from "./consumo";
+import { EntradaCodigo2FA } from "./dos-pasos";
 import { esPorConsumo } from "../dominio/consumo";
 import { ETIQUETA_ESTADO_SERVICIO } from "../dominio/equipo";
 
@@ -176,9 +177,7 @@ export function PantallaIngreso() {
             </div>
             <div className="campo">
               <label htmlFor="codigo-2fa">Código</label>
-              <div className="entrada">
-                <input id="codigo-2fa" inputMode="numeric" autoComplete="one-time-code" autoFocus placeholder="123 456" maxLength={12} value={codigo} onChange={(e) => setCodigo(e.target.value)} required />
-              </div>
+              <EntradaCodigo2FA id="codigo-2fa" valor={codigo} alCambiar={setCodigo} permitirRespaldo autoFocus />
             </div>
             <label className="casilla">
               <input type="checkbox" checked={confiar} onChange={(e) => setConfiar(e.target.checked)} /> Confiar en este dispositivo por 30 días

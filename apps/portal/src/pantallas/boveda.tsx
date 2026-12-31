@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { LuCopy, LuEye, LuEyeOff, LuLock, LuLockOpen, LuPencil, LuPlus, LuSearch, LuShieldAlert, LuTrash2, LuVault } from "react-icons/lu";
-import { api, ProblemaApi, useConsulta, type S } from "../base";
+import { api, Enlace, ProblemaApi, useConsulta, type S } from "../base";
 import { Cabecera, Cargando, ErrorCarga, Estructura, Modal, useAviso, usePortal, confirmar } from "../componentes";
 import {
   abrirBoveda, cambiarClaveBoveda, cifrarSecreto, crearBoveda, descifrarSecreto, fuerzaClave, llaveCruda, MIN_CLAVE_BOVEDA,
@@ -83,7 +83,7 @@ function Boveda() {
 
 function Medidor({ clave, personales }: { clave: string; personales: string[] }) {
   const f = fuerzaClave(clave, personales);
-  const colores = ["var(--c-alerta)", "var(--c-alerta)", "#d98b1f", "#3d8b5f", "#1f7a4d"];
+  const colores = ["var(--c-alerta)", "var(--c-alerta)", "var(--c-alerta)", "var(--c-exito)", "var(--c-exito)"];
   const textos = ["Muy débil", "Débil", "Mejorable", "Segura", "Muy segura"];
   if (!clave) return null;
   return (
@@ -304,7 +304,7 @@ function TarjetaAcceso({ a, llave, alEditar, alBorrar }: { a: S<"AccesoBoveda">;
           <button className="boton-icono" aria-label={`Borrar ${a.nombre}`} onClick={alBorrar}><LuTrash2 size={14} /></button>
         </span>
       </span>
-      {a.cliente && <span className="texto-xs texto-muted">{a.cliente.nombre}</span>}
+      {a.cliente && <Enlace a={`/equipo/clientes/${a.cliente.id}`} className="enlace texto-xs">{a.cliente.nombre}</Enlace>}
       {a.usuario && (
         <span className="fila texto-sm" style={{ gap: 6 }}>Usuario: <code>{a.usuario}</code>
           <button className="boton-icono" aria-label="Copiar usuario" onClick={() => void copiar(a.usuario!, "Usuario")}><LuCopy size={13} /></button>
@@ -320,6 +320,8 @@ function TarjetaAcceso({ a, llave, alEditar, alBorrar }: { a: S<"AccesoBoveda">;
     </article>
   );
 }
+
+const RE_PROHIBIDO_BOVEDA = /\b(sunat|clave\s*sol|bcp|bbva|interbank|scotiabank|banbif|yape|plin|tarjeta\s+de\s+cr[eé]dito|visa|mastercard)\b/i;
 
 function EditorAcceso({ llave, acceso, alCerrar, alGuardar }: { llave: CryptoKey; acceso: S<"AccesoBoveda"> | null; alCerrar: () => void; alGuardar: () => void }) {
   const clientes = useConsulta<{ datos: S<"ClienteResumen">[] }>("/clientes?limite=100");
@@ -345,6 +347,9 @@ function EditorAcceso({ llave, acceso, alCerrar, alGuardar }: { llave: CryptoKey
   const guardar = async (e: FormEvent) => {
     e.preventDefault();
     setErr({});
+    if (RE_PROHIBIDO_BOVEDA.test(`${nombre} ${url}`)) {
+      return setErr({ nombre: "No guardes cuentas bancarias, billeteras ni clave SOL en la bóveda." });
+    }
     if (!clave) return setErr({ clave: "Escribe la contraseña" });
     usar();
     const cuerpo = { nombre, clienteId: clienteId || null, usuario: usuario || null, url: url || null, secretoCifrado: await cifrarSecreto(llave, { clave, notas }) };
@@ -363,6 +368,7 @@ function EditorAcceso({ llave, acceso, alCerrar, alGuardar }: { llave: CryptoKey
       {!cargado ? <Cargando /> : (
         <form className="pila" style={{ gap: 12 }} onSubmit={(e) => void guardar(e)}>
           <h2 style={{ fontSize: "var(--t-xl)", fontWeight: 600 }}>{acceso ? "Editar acceso" : "Nuevo acceso"}</h2>
+          <p className="texto-xs texto-muted">No guardes cuentas bancarias, billeteras digitales ni clave SOL de SUNAT.</p>
           <div className="campo">
             <label htmlFor="ac-nombre">Nombre</label>
             <div className="entrada"><input id="ac-nombre" value={nombre} maxLength={120} onChange={(e) => setNombre(e.target.value)} placeholder="Ej.: Instagram de Casa Oliva" /></div>

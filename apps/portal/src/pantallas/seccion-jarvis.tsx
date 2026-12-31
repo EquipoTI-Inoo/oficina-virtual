@@ -75,21 +75,71 @@ function tomarContexto(): string {
   }
 }
 
+const CLAVE_ULTIMO_CHAT = "inoo.jarvis.ultimo";
+const CLAVES_VISTA = new Set<string>(VISTAS_JARVIS.map((v) => v.clave));
+
+function leerUltimoChat(): { botId: string; sesion: string } | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = sessionStorage.getItem(CLAVE_ULTIMO_CHAT);
+    if (!raw) return null;
+    const x = JSON.parse(raw) as { botId?: unknown; sesion?: unknown };
+    return typeof x.botId === "string" && typeof x.sesion === "string" && x.botId && x.sesion
+      ? { botId: x.botId, sesion: x.sesion }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function sincronizarUrlJarvis(next: { area?: string | null; vista?: VistaJarvis; botId?: string | null; sesion?: string | null }) {
+  if (typeof window === "undefined") return;
+  const u = new URL(window.location.href);
+  if (next.area !== undefined) {
+    if (next.area) u.searchParams.set("area", next.area);
+    else u.searchParams.delete("area");
+  }
+  if (next.vista !== undefined) {
+    if (next.vista !== "CHATS") u.searchParams.set("vista", next.vista);
+    else u.searchParams.delete("vista");
+  }
+  if (next.botId !== undefined || next.sesion !== undefined) {
+    if (next.botId && next.sesion) {
+      u.searchParams.set("bot", next.botId);
+      u.searchParams.set("chat", next.sesion);
+      try { sessionStorage.setItem(CLAVE_ULTIMO_CHAT, JSON.stringify({ botId: next.botId, sesion: next.sesion })); } catch { /* sin almacenamiento */ }
+    } else {
+      u.searchParams.delete("bot");
+      u.searchParams.delete("chat");
+      try { sessionStorage.removeItem(CLAVE_ULTIMO_CHAT); } catch { /* sin almacenamiento */ }
+    }
+  }
+  window.history.replaceState(window.history.state, "", u);
+}
+
 function SeccionJarvis() {
   // 16 nov: lo que mandó la extensión de Chrome (se toma una vez).
   const [conContexto] = useState(guardarContextoDeLaUrl);
   // 8 nov: los super usuarios ven todas las áreas y Gerencia; los leads, también las áreas que lideran.
-  const [espacio, setEspacio] = useState<string | null>(null);
+  const [espacio, setEspacio] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    return new URLSearchParams(window.location.search).get("area") || null;
+  });
   const r = useConsulta<S<"BotsDelArea">>(espacio ? `/jarvis/bots?area=${espacio}` : "/jarvis/bots");
   // 8 nov: el bot elegido y qué conversación está abierta (su configuración o uno de sus chats).
   const [elegido, setElegido] = useState<{ botId: string; sesion: string } | null>(() => {
     // 9 nov: la notificación de una rutina o automatización abre su chat (?bot=…&chat=…).
     if (typeof window === "undefined") return null;
     const q = new URLSearchParams(window.location.search);
-    return q.get("bot") && q.get("chat") ? { botId: q.get("bot")!, sesion: q.get("chat")! } : null;
+    if (q.get("bot") && q.get("chat")) return { botId: q.get("bot")!, sesion: q.get("chat")! };
+    return leerUltimoChat();
   });
   const [abiertos, setAbiertos] = useState<string[]>(() => (elegido ? [elegido.botId] : []));
-  const [vista, setVista] = useState<VistaJarvis>("CHATS");
+  const [vista, setVista] = useState<VistaJarvis>(() => {
+    if (typeof window === "undefined") return "CHATS";
+    const v = new URLSearchParams(window.location.search).get("vista");
+    return v && CLAVES_VISTA.has(v) ? (v as VistaJarvis) : "CHATS";
+  });
   const [version, setVersion] = useState(0);
   const [editor, setEditor] = useState<Bot | "nuevo" | null>(null);
   const [compartiendo, setCompartiendo] = useState<Bot | null>(null);
@@ -104,6 +154,7 @@ function SeccionJarvis() {
   const abrir = (botId: string, s: string) => {
     setElegido({ botId, sesion: s });
     setAbiertos((xs) => (xs.includes(botId) ? xs : [...xs, botId]));
+    sincronizarUrlJarvis({ botId, sesion: s });
   };
 
   if (!d.area) {
@@ -119,10 +170,13 @@ function SeccionJarvis() {
     setEspacio(e);
     setElegido(null);
     setAbiertos([]);
+    sincronizarUrlJarvis({ area: e, botId: null, sesion: null });
   };
   const abrirChat = (botId: string, s: string) => {
     setVista("CHATS");
-    abrir(botId, s);
+    setElegido({ botId, sesion: s });
+    setAbiertos((xs) => (xs.includes(botId) ? xs : [...xs, botId]));
+    sincronizarUrlJarvis({ vista: "CHATS", botId, sesion: s });
   };
   return (
     <div className="pila" style={{ gap: 12 }}>
@@ -139,7 +193,7 @@ function SeccionJarvis() {
     )}
     <div className="pestanas" role="tablist" aria-label="Secciones de Jarvis">
       {VISTAS_JARVIS.map((v) => (
-        <button key={v.clave} role="tab" type="button" aria-selected={v.clave === vista} className={`pestana${v.clave === vista ? " activa" : ""}`} onClick={() => setVista(v.clave)}>
+        <button key={v.clave} role="tab" type="button" aria-selected={v.clave === vista} className={`pestana${v.clave === vista ? " activa" : ""}`} onClick={() => { setVista(v.clave); sincronizarUrlJarvis({ vista: v.clave }); }}>
           {v.nombre}
         </button>
       ))}
@@ -849,7 +903,7 @@ function ChatBot({ bot, espacio, conectado, sesion, configurar, alCompartir, alE
           {leyendo > 0 && <span className="jarvis-adjunto"><LuLoader size={12} className="girando" /> Leyendo…</span>}
         </div>
       )}
-      <form className="jarvis-escribir" onSubmit={(e) => void enviar(e)}>
+      <form className="jarvis-escribir jarvis-borde-ia" onSubmit={(e) => void enviar(e)}>
         <input
           ref={selector} type="file" multiple hidden accept={ACEPTA_ADJUNTOS}
           onChange={(e) => { void adjuntar(e.target.files); e.target.value = ""; }}

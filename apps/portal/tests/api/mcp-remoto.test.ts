@@ -73,6 +73,7 @@ test("MCP: herramientas con la sesión de la persona", async () => {
   for (const n of ["mi_panel", "mi_trabajo", "proyectos", "proyecto", "crear_fila", "cambiar_fila", "comentar_fila", "clientes", "cliente", "buscar"]) assert.ok(nombres.includes(n), n);
   assert.ok(!nombres.includes("entrar_como"), "en modo legacy no hay herramientas de identidad");
   assert.ok(lista.result.tools.every((t: any) => !("run" in t)));
+  assert.ok(lista.result.tools.every((t: any) => typeof t.annotations?.readOnlyHint === "boolean"), "todas declaran readOnlyHint explícito");
 
   const usar = async (name: string, args: Record<string, unknown> = {}) => {
     const r = (await atenderMcp({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name, arguments: args } }, ctx)) as any;
