@@ -1,7 +1,8 @@
 /**
- * Barrido automático de desborde horizontal, errores de ejecución y accesibilidad básica
- * en rutas clave de Cliente y Equipo (escritorio 1440 px y móvil 390 px).
+ * Barrido automático de desborde horizontal, errores de ejecución y accesibilidad WCAG 2.2 AA
+ * (`@axe-core/playwright`) en rutas clave de Cliente y Equipo (escritorio 1440 px y móvil 390 px).
  */
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { entrarComo, reiniciar } from "./utilidades";
 
@@ -14,7 +15,7 @@ const RUTAS_EQUIPO = [
   "/equipo/jarvis",
 ];
 
-async function auditarRuta(page: Page, ruta: string) {
+async function auditarRuta(page: Page, ruta: string, correrAxe = false) {
   const errores: string[] = [];
   const fallosRed: string[] = [];
   const onError = (e: Error) => errores.push(e.message);
@@ -64,26 +65,37 @@ async function auditarRuta(page: Page, ruta: string) {
     expect(reporte.h1Visible, `${ruta}: falta <h1> visible`).toBe(true);
     expect(reporte.imgsSinAlt, `${ruta}: imágenes sin alt`).toEqual([]);
     expect(reporte.botonesSinNombre, `${ruta}: botones sin nombre accesible`).toEqual([]);
+
+    if (correrAxe) {
+      const axe = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag22aa"])
+        .analyze();
+      const criticas = axe.violations.filter((v) => v.impact === "critical");
+      expect(
+        criticas.map((v) => `${v.id}: ${v.help} (${v.nodes.length})`),
+        `${ruta}: violaciones críticas WCAG 2.2 AA`,
+      ).toEqual([]);
+    }
   } finally {
     page.off("pageerror", onError);
     page.off("response", onResponse);
   }
 }
 
-test("auditoría UI cliente (escritorio y móvil)", async ({ page, request }) => {
+test("auditoría UI cliente (escritorio y móvil + WCAG 2.2 AA)", async ({ page, request }) => {
   await reiniciar(request);
   await entrarComo(page, "cliente");
   await page.setViewportSize({ width: 1440, height: 900 });
-  for (const r of RUTAS_CLIENTE) await auditarRuta(page, r);
+  for (const r of RUTAS_CLIENTE) await auditarRuta(page, r, true);
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const r of RUTAS_CLIENTE) await auditarRuta(page, r);
+  for (const r of RUTAS_CLIENTE) await auditarRuta(page, r, false);
 });
 
-test("auditoría UI equipo (escritorio y móvil)", async ({ page, request }) => {
+test("auditoría UI equipo (escritorio y móvil + WCAG 2.2 AA)", async ({ page, request }) => {
   await reiniciar(request);
   await entrarComo(page, "admin");
   await page.setViewportSize({ width: 1440, height: 900 });
-  for (const r of RUTAS_EQUIPO) await auditarRuta(page, r);
+  for (const r of RUTAS_EQUIPO) await auditarRuta(page, r, true);
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const r of RUTAS_EQUIPO) await auditarRuta(page, r);
+  for (const r of RUTAS_EQUIPO) await auditarRuta(page, r, false);
 });

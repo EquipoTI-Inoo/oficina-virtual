@@ -49,7 +49,7 @@ export function JarvisPorArea() {
         Cada área tiene un tope diario y uno mensual. Al llegar a cualquiera, los Jarvis del área se pausan hasta el día o el mes siguiente; puedes ampliarlo cuando quieras.
       </p>
       <div className="tabla-envoltura">
-        <table className="tabla tabla--tarjetas" style={{ fontSize: "var(--t-xs)" }}>
+        <table className="tabla tabla--tarjetas tabla--apilable" style={{ fontSize: "var(--t-xs)" }}>
           <thead>
             <tr>
               <th>Área</th>
@@ -63,16 +63,16 @@ export function JarvisPorArea() {
           <tbody>
             {d.areas.map((a) => (
               <tr key={a.area} style={{ cursor: "default" }}>
-                <td className="negrita">{a.nombre}</td>
-                <td><GastoContraTope gasto={a.gastoDiaUsd} tope={a.topeDiarioUsd} p={a.pctDia} /></td>
-                <td><GastoContraTope gasto={a.gastoMesUsd} tope={a.topeMensualUsd} p={a.pctMes} /></td>
-                <td><EstadoArea a={a} /></td>
-                <td className="texto-xs">
+                <td data-label="Área" className="negrita">{a.nombre}</td>
+                <td data-label="Hoy"><GastoContraTope gasto={a.gastoDiaUsd} tope={a.topeDiarioUsd} p={a.pctDia} /></td>
+                <td data-label="Este mes"><GastoContraTope gasto={a.gastoMesUsd} tope={a.topeMensualUsd} p={a.pctMes} /></td>
+                <td data-label="Estado"><EstadoArea a={a} /></td>
+                <td data-label="Personas" className="texto-xs">
                   {(a.personas ?? []).length
                     ? a.personas!.map((x) => `${x.persona.nombre} (${usd(x.gastoMesUsd)})`).join(" · ")
                     : <span className="texto-muted">Nadie todavía</span>}
                 </td>
-                <td>
+                <td data-label="Acción">
                   <button className="boton boton--chico" onClick={() => setEditando(a)} aria-label={`Editar topes de ${a.nombre}`}>
                     <LuPencil size={13} /> Topes
                   </button>

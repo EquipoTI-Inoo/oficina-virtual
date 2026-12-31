@@ -60,8 +60,11 @@
       <div id="paso" class="suave chico"></div>
       <form id="formulario" class="enviar">
         <textarea id="texto" rows="3" placeholder="Pídele algo a Jarvis…" aria-label="Mensaje para Jarvis"></textarea>
-        <div class="fila entre">
-          <button type="button" id="btnPagina" class="chico">Sumar esta página</button>
+        <div class="fila entre" style="gap:6px;flex-wrap:wrap">
+          <span class="fila" style="gap:6px">
+            <button type="button" id="btnPagina" class="chico">Sumar esta página</button>
+            <button type="button" id="btnCorreo" class="chico" title="Lee solo el correo abierto en Gmail u Outlook">Leer correo</button>
+          </span>
           <button type="submit" class="primario">Enviar</button>
         </div>
       </form>

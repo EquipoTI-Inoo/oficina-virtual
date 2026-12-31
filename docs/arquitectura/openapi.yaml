@@ -5261,6 +5261,28 @@ paths:
         '403': { $ref: '#/components/responses/SinPermiso' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
 
+  /jarvis/bots/{botId}/delegar:
+    post:
+      tags: [Jarvis del equipo]
+      operationId: delegarABot
+      summary: Delega una consulta desde un bot hacia otro bot accesible por la persona (Ai\Crew)
+      x-roles: [EQUIPO]
+      parameters: [ { name: botId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [destinoBotId, mensaje]
+              properties:
+                destinoBotId: { type: string, format: uuid }
+                mensaje: { type: string, maxLength: 4000 }
+                areaDestino: { type: string }
+      responses:
+        '200': { description: Respuesta del bot destino }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '422': { $ref: '#/components/responses/Validacion' }
   /jarvis/bots/{botId}/chat:
     post:
       tags: [Jarvis del equipo]

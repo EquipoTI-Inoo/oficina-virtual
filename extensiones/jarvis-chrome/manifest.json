@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Jarvis de Inoo",
-  "version": "2.3.0",
-  "description": "Tu Jarvis del portal de Inoo en el panel lateral de Chrome: chatea con tus bots, captura subtítulos de Meet/Zoom y deja que usen tu Chrome vía CDP con tu aprobación.",
-  "permissions": ["contextMenus", "activeTab", "scripting", "storage", "sidePanel", "tabs", "debugger", "notifications"],
+  "version": "2.4.0",
+  "description": "Tu Jarvis del portal de Inoo en el panel lateral de Chrome: chatea con tus bots, captura subtítulos de Meet/Zoom, lee el correo abierto y deja que usen tu Chrome vía CDP con tu aprobación.",
+  "permissions": ["contextMenus", "activeTab", "scripting", "storage", "sidePanel", "tabs", "debugger", "notifications", "alarms"],
   "host_permissions": ["<all_urls>"],
   "background": { "service_worker": "fondo.js" },
   "action": { "default_title": "Abrir Jarvis" },

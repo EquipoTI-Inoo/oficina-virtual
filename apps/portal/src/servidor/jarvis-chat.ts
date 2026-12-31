@@ -17,6 +17,7 @@
  */
 import { timingSafeEqual } from "node:crypto";
 import { AREAS, extraerTrabajo, sinBloqueTrabajo, type Area } from "../dominio/ia-equipo";
+import { seleccionarFragmentos } from "../dominio/rag-fragmentos";
 import { generar, type ImagenIa } from "./ia-modelos";
 
 export interface HermesDelArea {
@@ -111,12 +112,16 @@ export async function leerImagenes(archivos: ArchivoChat[]): Promise<ArchivoChat
   }));
 }
 
-/** Lo que recibe el bot: el mensaje y, debajo, el texto de cada archivo con su nombre. */
+/** Lo que recibe el bot: el mensaje y, debajo, el texto de cada archivo (o fragmentos relevantes si supera 24k). */
 export function contenidoDelMensaje(mensaje: string, archivos: ArchivoChat[]): string {
   if (!archivos.length) return mensaje;
   const pedido = mensaje || "Revisa los archivos adjuntos y dime qué encuentras.";
-  const aviso = "(El contenido de los archivos ya está aquí abajo: no los busques en el disco ni en el portal.)";
-  return `${pedido}\n\n${aviso}\n\n${archivos.map((a) => `--- Archivo adjunto: ${a.nombre} ---\n${a.texto}\n--- Fin de ${a.nombre} ---`).join("\n\n")}`;
+  const filtrados = seleccionarFragmentos(pedido, archivos, { maxCaracteres: 24_000, maxFragmentos: 12 });
+  const huboRecorte = filtrados.some((a) => a.recortado);
+  const aviso = huboRecorte
+    ? "(Los adjuntos eran largos: abajo van los fragmentos más relevantes según tu pregunta.)"
+    : "(El contenido de los archivos ya está aquí abajo: no los busques en el disco ni en el portal.)";
+  return `${pedido}\n\n${aviso}\n\n${filtrados.map((a) => `--- Archivo adjunto: ${a.nombre} ---\n${a.texto}\n--- Fin de ${a.nombre} ---`).join("\n\n")}`;
 }
 
 /** Área cuyo Hermes usa esta clave, o null. */

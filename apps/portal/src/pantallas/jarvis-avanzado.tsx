@@ -736,17 +736,17 @@ function Actividad({ espacio, alAbrirChat }: { espacio: string | null; alAbrirCh
         <h3 className="tarjeta-titulo fila" style={{ gap: 6, marginBottom: 10 }}><LuActivity size={16} /> Rutinas y automatizaciones</h3>
         {!d.ejecuciones.length ? <p className="texto-sm texto-muted">Todavía no corrió nada.</p> : (
           <div style={{ overflowX: "auto" }}>
-            <table className="tabla" style={{ width: "100%" }}>
+            <table className="tabla tabla--apilable" style={{ width: "100%" }}>
               <thead><tr><th>Cuándo</th><th>Qué</th><th>Bot</th><th>Paga</th><th>Estado</th><th /></tr></thead>
               <tbody>
                 {d.ejecuciones.map((e) => (
                   <tr key={e.id}>
-                    <td className="texto-xs">{fDiaHora(e.terminadoEn ?? e.creadoEn)}</td>
-                    <td className="texto-sm">{e.origen === "RUTINA" ? "⏰" : "⚡"} {e.nombre}</td>
-                    <td className="texto-sm">{e.bot.nombre}</td>
-                    <td className="texto-xs">{e.pagadoPor.nombre}</td>
-                    <td><Etiqueta tono={ESTADO_EJECUCION[e.estado][1]}>{ESTADO_EJECUCION[e.estado][0]}</Etiqueta>{e.error && <span className="texto-xs" style={{ color: "var(--c-alerta)", display: "block" }}>{e.error}</span>}</td>
-                    <td>{e.sesionId && e.estado === "HECHA" && <button className="enlace texto-xs" onClick={() => alAbrirChat(e.bot.id, e.sesionId!)}>Ver</button>}</td>
+                    <td data-label="Cuándo" className="texto-xs">{fDiaHora(e.terminadoEn ?? e.creadoEn)}</td>
+                    <td data-label="Qué" className="texto-sm">{e.origen === "RUTINA" ? "⏰" : "⚡"} {e.nombre}</td>
+                    <td data-label="Bot" className="texto-sm">{e.bot.nombre}</td>
+                    <td data-label="Paga" className="texto-xs">{e.pagadoPor.nombre}</td>
+                    <td data-label="Estado"><Etiqueta tono={ESTADO_EJECUCION[e.estado][1]}>{ESTADO_EJECUCION[e.estado][0]}</Etiqueta>{e.error && <span className="texto-xs" style={{ color: "var(--c-alerta)", display: "block" }}>{e.error}</span>}</td>
+                    <td data-label="Chat">{e.sesionId && e.estado === "HECHA" && <button className="enlace texto-xs" onClick={() => alAbrirChat(e.bot.id, e.sesionId!)}>Ver</button>}</td>
                   </tr>
                 ))}
               </tbody>

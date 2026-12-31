@@ -4007,6 +4007,45 @@ const imagenNoLeida = (e: unknown): never => {
   throw e;
 };
 
+ruta("POST", "/jarvis/bots/:id/delegar", async (ctx, p, _q, cuerpo) => {
+  const origen = await botDeMiAreaDb(ctx, p.id);
+  const b = (await cuerpo()) as { destinoBotId?: unknown; mensaje?: unknown; areaDestino?: unknown };
+  const destinoId = typeof b.destinoBotId === "string" ? b.destinoBotId.trim() : "";
+  const mensaje = typeof b.mensaje === "string" ? b.mensaje.trim() : "";
+  if (!esUuid(destinoId) || !mensaje || mensaje.length > 4000) {
+    validacion([{ campo: !esUuid(destinoId) ? "destinoBotId" : "mensaje", mensaje: "Indica un bot destino válido y una consulta (máx. 4000 caracteres)." }]);
+  }
+  const destino = await botDeMiAreaDb(ctx, destinoId);
+  const espacioDest = espacioDeUsoDb(ctx, destino, typeof b.areaDestino === "string" ? b.areaDestino : null)!;
+  const areaDest = areaDelEspacio(espacioDest);
+  const consumo = await vistaConsumoAreaDb(ctx.c, areaDest);
+  if (consumo.pausado) {
+    throw new ErrorApi(429, "TOPE_AREA", `El área ${consumo.nombre} llegó a su tope ${consumo.pausado === "DIARIO" ? "de hoy" : "del mes"}`);
+  }
+  const hermes = hermesDelArea(areaDest);
+  if (!hermes) {
+    throw new ErrorApi(409, "JARVIS_NO_CONECTADO", "El área destino todavía no tiene su Jarvis conectado");
+  }
+  const sesionId = `crew-${randomBytes(8).toString("hex")}`;
+  await ctx.c.query(
+    "INSERT INTO sesion_jarvis (sesion_id, usuario_id, bot_id, area, espacio) VALUES ($1, $2, $3, $4::area_equipo, $5)",
+    [sesionId, ctx.u.usuarioId, destino.id, areaDest, espacioDest === espacioDelBot(destino) ? null : espacioDest],
+  );
+  const respuesta = await pedirAlBot(hermes, {
+    botId: destino.id,
+    sistema: destino.instrucciones || `Eres ${destino.nombre}.`,
+    mensaje: `Consulta delegada desde «${origen.nombre}»:\n\n${mensaje}`,
+    sesionId,
+  });
+  return {
+    botOrigenId: origen.id,
+    botDestinoId: destino.id,
+    botDestinoNombre: destino.nombre,
+    areaDestino: areaDest,
+    respuesta,
+  };
+});
+
 ruta("POST", "/jarvis/bots/:id/chat", async (ctx, p, q, cuerpo) => {
   const bot = await botDeMiAreaDb(ctx, p.id);
   const cuerpoChat = (await cuerpo()) as { mensaje?: unknown; sesionId?: unknown; archivos?: unknown };

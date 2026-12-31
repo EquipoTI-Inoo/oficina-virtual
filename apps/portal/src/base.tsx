@@ -67,6 +67,8 @@ export interface SesionLocal {
   pool?: "CLIENTES" | "EQUIPO";
   /** «Ver como cliente» (2 nov): el cliente cuyo portal está usando alguien del equipo. */
   vistaCliente?: string | null;
+  /** Ola 4: por defecto solo lectura (`x-solo-lectura: 1`) al entrar como cliente. */
+  vistaClienteSoloLectura?: boolean;
   /** Sin «Recordarme» (6 nov): dura mientras el navegador siga abierto, en todas sus pestañas. */
   soloEstaVisita?: boolean;
   /** Entorno de pruebas (6 nov): la sesión de pruebas@inoo.pe, para volver a su menú desde un usuario de prueba. */
@@ -143,11 +145,18 @@ export function actualizarSesion(cambios: Partial<SesionLocal>) {
  * «Ver como cliente» (2 nov): alguien del equipo entra al portal de un cliente. Mientras esté en las pantallas
  * del cliente, la API lo trata como ese cliente y lo que haga queda firmado «en nombre del cliente».
  */
-export function entrarComoCliente(clienteId: string) {
-  actualizarSesion({ clienteId, vistaCliente: clienteId });
+export function entrarComoCliente(clienteId: string, soloLectura = true) {
+  actualizarSesion({ clienteId, vistaCliente: clienteId, vistaClienteSoloLectura: soloLectura });
+}
+export function alternarSoloLecturaVistaCliente(soloLectura: boolean) {
+  actualizarSesion({ vistaClienteSoloLectura: soloLectura });
+}
+export function vistaClienteSoloLecturaActiva(): boolean {
+  const s = leerSesion();
+  return Boolean(s?.vistaCliente && s.vistaClienteSoloLectura !== false);
 }
 export function salirDeVistaCliente() {
-  actualizarSesion({ vistaCliente: null });
+  actualizarSesion({ vistaCliente: null, vistaClienteSoloLectura: undefined });
 }
 /** El cliente que el equipo está viendo, solo mientras está en las pantallas del cliente. */
 export function vistaClienteActiva(): string | null {
@@ -268,7 +277,10 @@ async function pedir<T>(
   const headers: Record<string, string> = { accept: "application/json" };
   if (sesion) headers.authorization = `Bearer ${sesion.token}`;
   const comoCliente = vistaClienteActiva();
-  if (comoCliente) headers["x-en-nombre-de"] = comoCliente;
+  if (comoCliente) {
+    headers["x-en-nombre-de"] = comoCliente;
+    if (vistaClienteSoloLecturaActiva()) headers["x-solo-lectura"] = "1";
+  }
   // 16 nov (2FA): el navegador de confianza se presenta al ingresar para no pedir el código.
   if (camino.startsWith("/sesion/")) {
     try { const d = localStorage.getItem(CLAVE_DISPOSITIVO); if (d) headers["x-dispositivo-inoo"] = d; } catch { /* sin almacenamiento */ }
@@ -304,7 +316,10 @@ export async function bajarConProgreso(camino: string, alProgreso: (bajado: numb
   const headers: Record<string, string> = {};
   if (sesion) headers.authorization = `Bearer ${sesion.token}`;
   const comoCliente = vistaClienteActiva();
-  if (comoCliente) headers["x-en-nombre-de"] = comoCliente;
+  if (comoCliente) {
+    headers["x-en-nombre-de"] = comoCliente;
+    if (vistaClienteSoloLecturaActiva()) headers["x-solo-lectura"] = "1";
+  }
   const res = await fetch(`${BASE}${camino}`, { headers, signal: senal });
   if (!res.ok) throw new ProblemaApi(res.status, "ERROR", "No pudimos bajar el archivo", undefined, []);
   const total = Number(res.headers.get("content-length")) || null;

@@ -15,8 +15,9 @@ const LECTURA = new Set(["VER", "BAJAR", "ESPERAR", "CAPTURA"]);
 const AYUDA_MODO = {
   MANUAL: "Jarvis te pregunta antes de cada clic, escritura o cambio de página. Mirar la pestaña no pregunta.",
   AUTO: "Jarvis te pregunta la primera vez en cada sitio y después actúa solo. Lo delicado igual te lo pregunta.",
-  SIN: "Jarvis actúa sin preguntar. Lo delicado (descargas, datos sensibles, autorizaciones, borrar) igual te lo pregunta.",
+  SIN: "Modo rápido por 15 min: actúa sin preguntar cada clic. Lo delicado (descargas, datos sensibles, autorizaciones, borrar) sigue protegido y vuelve solo a Manual.",
 };
+let timerModoRapido = null;
 
 const RE_PAGO = /\b(comprar|compra ahora|pagar|checkout|finalizar (la )?compra|realizar (el )?pedido|confirmar (el )?pedido|place order|buy now|pay now|purchase|suscribirme|subscribe|a[ñn]adir tarjeta|agregar tarjeta|donar|donate)\b/i;
 const RE_CUENTA = /(crear (una )?cuenta|registrarme|reg[ií]strate|sign ?up|create (an )?account)/i;
@@ -170,10 +171,25 @@ $("btnDesvincular").addEventListener("click", async () => {
 
 $("modo").addEventListener("change", async (ev) => {
   const modo = ev.target.value;
+  if (modo === "SIN" && !window.confirm("¿Activar modo rápido por 15 minutos? Pasado ese tiempo volverá automáticamente a Manual.")) {
+    ev.target.value = estado.modo;
+    return;
+  }
   try {
     await api("PATCH", "/navegador/config", { modo });
     estado.modo = modo;
     estado.sitiosSesion.clear();
+    if (timerModoRapido) { clearTimeout(timerModoRapido); timerModoRapido = null; }
+    if (modo === "SIN") {
+      timerModoRapido = setTimeout(() => {
+        void api("PATCH", "/navegador/config", { modo: "MANUAL" }).finally(() => {
+          estado.modo = "MANUAL";
+          $("modo").value = "MANUAL";
+          $("ayudaModo").textContent = AYUDA_MODO.MANUAL;
+          anotar("Modo rápido venció (15 min): volvió a Manual");
+        });
+      }, 15 * 60_000);
+    }
     $("ayudaModo").textContent = AYUDA_MODO[modo];
     anotar(`Permisos: ${ev.target.selectedOptions[0].text}`);
   } catch (e) {
@@ -740,6 +756,42 @@ $("btnPagina").addEventListener("click", async () => {
   const texto = await enPestana(tab.id, () => (document.body?.innerText || "").slice(0, 6000)).catch(() => "");
   estado.contexto = { t: tab.title || "", u: tab.url, s: texto };
   pintarContexto();
+});
+
+const DOMINIOS_CORREO = ["mail.google.com", "outlook.office.com", "outlook.live.com", "outlook.office365.com"];
+function enPaginaLeerCorreo() {
+  const limpio = (t) => (t || "").replace(/\s+\n/g, "\n").trim();
+  const host = location.hostname.toLowerCase();
+  if (host.includes("mail.google.com")) {
+    const asunto = limpio(document.querySelector("h2.hP")?.textContent);
+    const de = limpio(document.querySelector("span.gD")?.getAttribute("email") || document.querySelector("span.gD")?.textContent);
+    const cuerpos = [...document.querySelectorAll(".a3s.aiL")];
+    const cuerpo = limpio(cuerpos[cuerpos.length - 1]?.innerText).slice(0, 8000);
+    if (!asunto && !cuerpo) return { error: "Abre un correo específico antes de leerlo." };
+    return { asunto, de, cuerpo };
+  }
+  const asunto = limpio(document.querySelector('[role="heading"][aria-level="2"], [data-app-section="MailReadCompose"] h1')?.textContent);
+  const de = limpio(document.querySelector('[data-testid="message-header-from"], span.OZZZK')?.textContent);
+  const cuerpo = limpio(document.querySelector('[aria-label="Cuerpo del mensaje"], [aria-label="Message body"], .rps_b136')?.innerText).slice(0, 8000);
+  if (!asunto && !cuerpo) return { error: "Abre un correo específico antes de leerlo." };
+  return { asunto, de, cuerpo };
+}
+$("btnCorreo")?.addEventListener("click", async () => {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const dom = tab?.url ? dominioDe(tab.url) : null;
+  if (!tab || !dom || !DOMINIOS_CORREO.some((d) => dom === d || dom.endsWith(`.${d}`))) {
+    return anotar("Abre un correo en Gmail u Outlook para leerlo (no lee tu bandeja).");
+  }
+  const res = await enPestana(tab.id, enPaginaLeerCorreo).catch(() => ({ error: "No se pudo leer este correo." }));
+  if (res?.error) return anotar(res.error);
+  estado.contexto = {
+    t: `Correo: ${res.asunto || "Sin asunto"}`,
+    u: tab.url,
+    s: `De: ${res.de || "desconocido"}\n\n${res.cuerpo || ""}`.slice(0, 8000),
+  };
+  await chrome.storage.session.set({ contexto: estado.contexto });
+  pintarContexto();
+  anotar("Correo abierto adjuntado al chat");
 });
 
 $("formulario").addEventListener("submit", async (ev) => {

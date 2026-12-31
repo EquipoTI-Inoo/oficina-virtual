@@ -13,7 +13,7 @@ import {
 import { Avatar, LogoCliente } from "./fotos";
 import { TourGuiado } from "./tour";
 import { pideAccion } from "./dominio/por-revisar";
-import { fDiaHora, api, cambiarClienteActivo, cerrarSesion, clienteActivo, entrarComoCliente, salirDeVistaCliente, Enlace, fCorta, fHoyLargo, leerSesion, useConsulta, useNavegacion, type S, ProblemaApi, comoCliente, rolCliente, cuentaActiva } from "./base";
+import { fDiaHora, api, alternarSoloLecturaVistaCliente, cambiarClienteActivo, cerrarSesion, clienteActivo, entrarComoCliente, salirDeVistaCliente, vistaClienteSoloLecturaActiva, Enlace, fCorta, fHoyLargo, leerSesion, useConsulta, useNavegacion, type S, ProblemaApi, comoCliente, rolCliente, cuentaActiva } from "./base";
 
 // ───────────────────────────── etiquetas de estado (Figma: «Etiquetas de estado»)
 
@@ -579,15 +579,37 @@ function CuentaEquipo({ alNavegar }: { alNavegar?: () => void }) {
 /** «Ver como cliente» (2 nov): recuerda de quién es la vista y que lo que se haga queda firmado. */
 function BarraVistaCliente({ cliente, persona }: { cliente: string; persona: string }) {
   const { ir } = useNavegacion();
+  const [soloLectura, setSoloLectura] = useState(vistaClienteSoloLecturaActiva);
   const firmado = !!leerSesion()?.vistaCliente;
+  const cambiarModo = async () => {
+    if (soloLectura) {
+      if (!(await confirmar(`¿Activar acciones en nombre de ${cliente}? Cada cambio quedará auditado y firmado como «${persona} (Inoo)».`))) return;
+      alternarSoloLecturaVistaCliente(false);
+      setSoloLectura(false);
+    } else {
+      alternarSoloLecturaVistaCliente(true);
+      setSoloLectura(true);
+    }
+  };
   return (
     <div className="barra-vista-cliente" role="status">
       <LuEye size={16} />
       <span>
-        Estás viendo el portal de <strong>{cliente}</strong> como lo ve el cliente.
-        {firmado ? ` Lo que hagas queda firmado como «${persona} (Inoo), en nombre del cliente».` : " Solo puedes mirar: entra desde el selector de cuentas para actuar en su nombre."}
+        Estás viendo el portal de <strong>{cliente}</strong>{" "}
+        {!firmado
+          ? "(solo lectura)."
+          : soloLectura
+            ? "en modo soporte solo lectura (auditado)."
+            : `con acciones habilitadas. Lo que hagas queda firmado como «${persona} (Inoo), en nombre del cliente».`}
       </span>
-      <button className="boton boton--chico" onClick={() => { salirDeVistaCliente(); ir("/equipo/mi-panel"); }}>Volver al equipo</button>
+      <span className="fila" style={{ gap: 8, flexWrap: "wrap" }}>
+        {firmado && (
+          <button className="boton boton--chico" onClick={() => void cambiarModo()}>
+            {soloLectura ? "Habilitar acciones" : "Volver a solo lectura"}
+          </button>
+        )}
+        <button className="boton boton--chico" onClick={() => { salirDeVistaCliente(); ir("/equipo/mi-panel"); }}>Volver al equipo</button>
+      </span>
     </div>
   );
 }

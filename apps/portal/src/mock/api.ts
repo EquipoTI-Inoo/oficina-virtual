@@ -5520,6 +5520,26 @@ const imagenNoLeida = (e: unknown): never => {
   throw e;
 };
 
+ruta("POST", "/jarvis/bots/:id/delegar", async (ctx, p, _q, req) => {
+  const origen = botDeMiArea(ctx, p.id);
+  const b = await cuerpo<{ destinoBotId?: unknown; mensaje?: unknown; areaDestino?: unknown }>(req);
+  const destinoId = typeof b.destinoBotId === "string" ? b.destinoBotId.trim() : "";
+  const mensaje = typeof b.mensaje === "string" ? b.mensaje.trim() : "";
+  if (!destinoId || !mensaje || mensaje.length > 4000) {
+    throw new ErrorApi(422, "VALIDACION", "Indica un bot destino válido y una consulta (máx. 4000 caracteres).");
+  }
+  const destino = botDeMiArea(ctx, destinoId);
+  const espacioDest = espacioDeUso(ctx, destino, typeof b.areaDestino === "string" ? b.areaDestino : null)!;
+  const areaDest = areaDelEspacio(espacioDest);
+  return {
+    botOrigenId: origen.id,
+    botDestinoId: destino.id,
+    botDestinoNombre: destino.nombre,
+    areaDestino: areaDest,
+    respuesta: `[Demo ${destino.nombre}] Respuesta delegada desde ${origen.nombre}: ${mensaje.slice(0, 140)}`,
+  };
+});
+
 ruta("POST", "/jarvis/bots/:id/chat", async (ctx, p, q, req) => {
   const bot = botDeMiArea(ctx, p.id);
   const b = validarChat(await cuerpo<{ mensaje?: unknown; sesionId?: unknown; archivos?: unknown }>(req));

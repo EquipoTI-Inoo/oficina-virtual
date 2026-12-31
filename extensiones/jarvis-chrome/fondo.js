@@ -52,3 +52,37 @@ chrome.runtime.onMessage.addListener((m, sender, responder) => {
     }
   }
 });
+
+// Avisos con el portal cerrado (v2.4.0, patrón erp 2.3): revisa cada 3 min solo si no hay pestaña del portal abierta.
+const ALARMA_AVISOS = "jarvis_notificaciones";
+chrome.alarms?.create?.(ALARMA_AVISOS, { periodInMinutes: 3 });
+chrome.alarms?.onAlarm?.addListener(async (alarm) => {
+  if (alarm?.name !== ALARMA_AVISOS) return;
+  try {
+    const [{ portal }, { llave }, ses] = await Promise.all([
+      chrome.storage.sync.get("portal"),
+      chrome.storage.local.get("llave"),
+      chrome.storage.session.get("ultimoSinLeer"),
+    ]);
+    if (!llave || !portal) return;
+    const base = String(portal).replace(/\/$/, "");
+    const pestanas = await chrome.tabs.query({});
+    if (pestanas.some((t) => (t.url || "").startsWith(base))) return;
+    const r = await fetch(`${base}/api/v1/me`, { headers: { "x-navegador-inoo": llave } });
+    if (!r.ok) return;
+    const j = await r.json().catch(() => ({}));
+    const actual = Number(j.notificacionesSinLeer || 0);
+    const previo = Number(ses.ultimoSinLeer || 0);
+    await chrome.storage.session.set({ ultimoSinLeer: actual });
+    if (actual > previo) {
+      chrome.notifications?.create({
+        type: "basic",
+        iconUrl: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64'><rect width='64' height='64' rx='14' fill='%237c3aed'/><text x='32' y='42' font-size='32' text-anchor='middle' fill='white'>J</text></svg>",
+        title: "Portal de Inoo",
+        message: actual === 1 ? "Tienes 1 notificación sin leer." : `Tienes ${actual} notificaciones sin leer.`,
+      });
+    }
+  } catch {
+    /* silencio ante falta de red */
+  }
+});

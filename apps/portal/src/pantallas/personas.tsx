@@ -233,6 +233,7 @@ function Personas() {
           {verInactivas ? "Ocultar desactivadas" : `Ver desactivadas (${inactivas})`}
         </button>
       )}
+      <AuditoriaSoporte />
       <Modal abierto={!!ficha} alCerrar={() => setFicha(null)} etiqueta="Ficha de RRHH" ancho={640}>
         {ficha && <EditorFichaRrhh usuarioId={ficha} alCerrar={() => setFicha(null)} />}
       </Modal>
@@ -534,5 +535,54 @@ function Rama({ p, hijos, area }: { p: Nodo; hijos: Map<string | null, Nodo[]>; 
         </ul>
       )}
     </li>
+  );
+}
+
+interface RegistroSoporteAcceso {
+  id: string;
+  usuarioId: string;
+  usuarioNombre: string;
+  clienteId: string;
+  clienteNombre: string;
+  soloLectura: boolean;
+  motivo: string | null;
+  ruta: string | null;
+  creadoEn: string;
+}
+
+function AuditoriaSoporte() {
+  const [abierto, setAbierto] = useState(false);
+  const { sesion } = usePortal();
+  const puedeVer = Boolean(sesion?.usuario.esSuperUsuario || sesion?.usuario.permisos?.includes("GESTIONAR_EQUIPO"));
+  const r = useConsulta<{ datos: RegistroSoporteAcceso[] }>(puedeVer && abierto ? "/panel/soporte-accesos" : null);
+  if (!puedeVer) return null;
+  return (
+    <details className="tarjeta" style={{ marginTop: 18, padding: "14px 16px" }} onToggle={(e) => setAbierto((e.target as HTMLDetailsElement).open)}>
+      <summary className="texto-sm negrita" style={{ cursor: "pointer" }}>Auditoría de accesos de soporte (Ver como cliente)</summary>
+      <div style={{ marginTop: 12 }}>
+        {!abierto ? null : r.error ? <ErrorCarga error={r.error} reintentar={r.recargar} /> : !r.datos ? <Cargando /> : !r.datos.datos.length ? (
+          <p className="texto-xs texto-muted">Sin accesos de soporte registrados todavía.</p>
+        ) : (
+          <div className="tabla-envoltura">
+            <table className="tabla tabla--apilable" style={{ width: "100%", fontSize: "var(--t-xs)" }}>
+              <thead>
+                <tr><th>Usuario</th><th>Cliente</th><th>Modo</th><th>Ruta</th><th>Fecha</th></tr>
+              </thead>
+              <tbody>
+                {r.datos.datos.map((x) => (
+                  <tr key={x.id}>
+                    <td data-label="Usuario" className="negrita">{x.usuarioNombre}</td>
+                    <td data-label="Cliente">{x.clienteNombre}</td>
+                    <td data-label="Modo"><Etiqueta tono={x.soloLectura ? "azul" : "ambar"}>{x.soloLectura ? "Solo lectura" : "Con acciones"}</Etiqueta></td>
+                    <td data-label="Ruta" className="texto-muted">{x.ruta ?? "—"}{x.motivo ? ` · ${x.motivo}` : ""}</td>
+                    <td data-label="Fecha" className="texto-muted">{new Date(x.creadoEn).toLocaleString("es-PE")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </details>
   );
 }

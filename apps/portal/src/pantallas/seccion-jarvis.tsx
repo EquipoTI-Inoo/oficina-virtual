@@ -24,19 +24,21 @@ export function PantallaJarvis() {
   );
 }
 
-export function AvatarBot({ bot, tam = 30 }: { bot: Pick<Bot, "nombre" | "color" | "forma"> & { personaje?: Bot["personaje"] }; tam?: number }) {
+export type EstadoAvatarBot = "idle" | "thinking" | "working" | "happy";
+
+export function AvatarBot({ bot, tam = 30, estado = "idle" }: { bot: Pick<Bot, "nombre" | "color" | "forma"> & { personaje?: Bot["personaje"] }; tam?: number; estado?: EstadoAvatarBot }) {
   // 8 nov: con personaje, la mascota sobre un círculo de su color (más amigable que la inicial).
   const mascota = bot.personaje ? PERSONAJES_BOT[bot.personaje as PersonajeBot] : null;
   if (mascota) {
     return (
-      <span className="avatar-bot avatar-bot--personaje" aria-hidden style={{ width: tam, height: tam, background: `${bot.color}26`, boxShadow: `inset 0 0 0 2px ${bot.color}`, borderRadius: "50%", fontSize: Math.round(tam * 0.58) }}>
+      <span className={`avatar-bot avatar-bot--personaje avatar-bot--${estado}`} aria-hidden style={{ width: tam, height: tam, background: `${bot.color}26`, boxShadow: `inset 0 0 0 2px ${bot.color}`, borderRadius: "50%", fontSize: Math.round(tam * 0.58) }}>
         {mascota}
       </span>
     );
   }
   const radio = bot.forma === "CIRCULO" ? "50%" : bot.forma === "CUADRADO" ? "8px" : "4px";
   return (
-    <span className="avatar-bot" aria-hidden style={{ width: tam, height: tam, background: bot.color, borderRadius: radio, transform: bot.forma === "ROMBO" ? "rotate(45deg) scale(0.8)" : undefined }}>
+    <span className={`avatar-bot avatar-bot--${estado}`} aria-hidden style={{ width: tam, height: tam, background: bot.color, borderRadius: radio, transform: bot.forma === "ROMBO" ? "rotate(45deg) scale(0.8)" : undefined }}>
       <span style={{ transform: bot.forma === "ROMBO" ? "rotate(-45deg)" : undefined }}>{bot.nombre.trim()[0]?.toUpperCase()}</span>
     </span>
   );
@@ -649,7 +651,9 @@ function ChatBot({ bot, espacio, conectado, sesion, configurar, alCompartir, alE
   // 16 nov: si llegó una página desde Chrome, el mensaje empieza con ella.
   const [texto, setTexto] = useState(() => (configurar ? "" : tomarContexto()));
   const [enviando, setEnviando] = useState(false);
+  const [feliz, setFeliz] = useState(false);
   const [pasos, setPasos] = useState<Paso[]>([]);
+  const estadoAvatar: EstadoAvatarBot = enviando ? (pasos.length > 0 ? "working" : "thinking") : feliz ? "happy" : "idle";
   const [adjuntos, setAdjuntos] = useState<Adjunto[]>([]);
   const [leyendo, setLeyendo] = useState(0);
   const corte = useRef<AbortController | null>(null);
@@ -762,6 +766,8 @@ function ChatBot({ bot, espacio, conectado, sesion, configurar, alCompartir, alE
       corte.current = null;
       setPasos([]);
       setEnviando(false);
+      setFeliz(true);
+      setTimeout(() => setFeliz(false), 2500);
       setVuelta((n) => n + 1);
       alTerminar();
     }
@@ -787,7 +793,7 @@ function ChatBot({ bot, espacio, conectado, sesion, configurar, alCompartir, alE
       <header className="jarvis-cabecera">
         <div style={{ position: "relative" }}>
           <button className="jarvis-nombre" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
-            <AvatarBot bot={bot} tam={30} />
+            <AvatarBot bot={bot} tam={30} estado={estadoAvatar} />
             <span>{bot.nombre}</span>
             <LuChevronDown size={14} />
           </button>
