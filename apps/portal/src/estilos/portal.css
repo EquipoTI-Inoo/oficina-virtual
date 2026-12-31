@@ -3590,3 +3590,96 @@ h1, h2, h3 { text-wrap: balance; }
 @media (prefers-reduced-motion: reduce) {
   .toast-tiempo { opacity: 0; }
 }
+
+/* ───── Ola 2 (31 dic 2026): wizard de alta, visor redimensionable y recorrido guiado ───── */
+.pasos-wizard {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.paso-wizard {
+  appearance: none;
+  background: var(--c-superficie);
+  border: 1px solid var(--c-borde);
+  border-radius: 10px;
+  color: var(--c-muted);
+  cursor: pointer;
+  font-size: var(--t-xs);
+  font-weight: 500;
+  padding: 8px 10px;
+  text-align: center;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+.paso-wizard:hover { border-color: var(--c-primario); color: var(--c-tinta); }
+.paso-wizard.activo {
+  background: color-mix(in srgb, var(--c-primario) 10%, var(--c-superficie));
+  border-color: var(--c-primario);
+  color: var(--c-primario);
+  font-weight: 600;
+}
+@media (max-width: 560px) {
+  .pasos-wizard { grid-template-columns: 1fr; }
+}
+
+.visor-dividido {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: 1fr;
+}
+.divisor-visor { display: none; }
+@media (min-width: 960px) {
+  .visor-dividido {
+    grid-template-columns: minmax(360px, var(--visor-pct, 64%)) 10px minmax(280px, 1fr);
+    gap: 12px;
+    align-items: start;
+  }
+  .divisor-visor {
+    display: flex;
+    align-self: stretch;
+    align-items: center;
+    justify-content: center;
+    cursor: col-resize;
+    border-radius: 6px;
+    min-height: 180px;
+    touch-action: none;
+  }
+  .divisor-visor::after {
+    content: "";
+    width: 3px;
+    height: 48px;
+    border-radius: 999px;
+    background: var(--c-borde);
+    transition: background 0.15s ease, height 0.15s ease;
+  }
+  .divisor-visor:hover::after,
+  .divisor-visor:focus-visible::after {
+    background: var(--c-primario);
+    height: 72px;
+  }
+  .divisor-visor:focus-visible { outline: 2px solid var(--c-primario); outline-offset: 2px; }
+}
+
+.tour-capa {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(15, 23, 42, 0.45);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  backdrop-filter: blur(2px);
+}
+.tour-tarjeta {
+  width: min(440px, 100%);
+  background: var(--c-superficie);
+  border: 1px solid var(--c-borde);
+  border-radius: 16px;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.22);
+  padding: 20px 22px;
+  display: grid;
+  gap: 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tour-capa { animation: velo-entrar 0.18s ease-out; }
+  .tour-tarjeta { animation: modal-entrar 0.24s cubic-bezier(0.2, 0.9, 0.25, 1); }
+}

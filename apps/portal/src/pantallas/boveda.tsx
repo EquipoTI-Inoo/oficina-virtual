@@ -33,19 +33,37 @@ const errorDe = (x: unknown) => (x instanceof ProblemaApi ? x.detalle ?? x.titul
 function Boveda() {
   const r = useConsulta<S<"BovedaPersonal">>("/me/boveda");
   const [llave, setLlave] = useState<CryptoKey | null>(vigente);
+  const [jarvisActivo, setJarvisActivo] = useState(false);
   const avisar = useAviso();
+  useEffect(() => {
+    if (r.datos) setJarvisActivo(Boolean(r.datos.abierta));
+  }, [r.datos?.abierta]);
   const cerrar = useCallback(async (aviso = true) => {
     llaveAbierta = null;
     setLlave(null);
+    setJarvisActivo(false);
     await api("/me/boveda/sesion", { metodo: "DELETE" }).catch(() => undefined);
     if (aviso) avisar({ titulo: "Bóveda cerrada" });
   }, [avisar]);
-  // Cierre automático y renovación de la llave para Jarvis mientras se usa.
+  const activarJarvis = useCallback(async () => {
+    if (!llave) return;
+    await api("/me/boveda/sesion", { metodo: "POST", cuerpo: { llave: await llaveCruda(llave) } });
+    setJarvisActivo(true);
+    avisar({ titulo: "Compartida con Jarvis (30 min)", texto: "El chat donde lea un acceso pasará a ser privado." });
+    void r.recargar();
+  }, [llave, avisar, r]);
+  const revocarJarvis = useCallback(async () => {
+    await api("/me/boveda/sesion", { metodo: "DELETE" }).catch(() => undefined);
+    setJarvisActivo(false);
+    avisar({ titulo: "Acceso de Jarvis revocado" });
+    void r.recargar();
+  }, [avisar, r]);
+  // Cierre automático local y renovación de la llave para Jarvis SOLO si fue habilitado explícitamente.
   useEffect(() => {
     if (!llave) return;
     const t = setInterval(() => {
       if (!vigente()) void cerrar(false);
-      else void llaveCruda(llave).then((l) => api("/me/boveda/sesion", { metodo: "POST", cuerpo: { llave: l } })).catch(() => undefined);
+      else if (jarvisActivo) void llaveCruda(llave).then((l) => api("/me/boveda/sesion", { metodo: "POST", cuerpo: { llave: l } })).catch(() => undefined);
     }, 10 * 60_000);
     const actividad = () => usar();
     window.addEventListener("pointerdown", actividad);
@@ -55,25 +73,31 @@ function Boveda() {
       window.removeEventListener("pointerdown", actividad);
       window.removeEventListener("keydown", actividad);
     };
-  }, [llave, cerrar]);
+  }, [llave, jarvisActivo, cerrar]);
 
   if (r.error) return <ErrorCarga error={r.error} reintentar={r.recargar} />;
   if (!r.datos) return <Cargando />;
-  const abrir = async (k: CryptoKey) => {
+  const abrir = (k: CryptoKey) => {
     llaveAbierta = { llave: k, usada: Date.now() };
     setLlave(k);
-    await api("/me/boveda/sesion", { metodo: "POST", cuerpo: { llave: await llaveCruda(k) } }).catch(() => undefined);
     void r.recargar();
   };
   return (
     <>
-      <Cabecera titulo="Mi bóveda" bajada="Los accesos de tus clientes (redes, hosting, correos…). Solo los ves tú y tu Jarvis: ni tu jefe, ni tu área, ni los administradores del portal." />
+      <Cabecera titulo="Mi bóveda" bajada="Los accesos de tus clientes (redes, hosting, correos…). Solo los ves tú; compartirlos con tu Jarvis es opcional y dura 30 minutos." />
       {!r.datos.configurada ? (
-        <CrearBoveda alCrear={(k) => void abrir(k).then(() => r.recargar())} />
+        <CrearBoveda alCrear={(k) => { abrir(k); void r.recargar(); }} />
       ) : !llave ? (
-        <AbrirBoveda guardada={r.datos} alAbrir={(k) => void abrir(k)} alBorrar={() => void r.recargar()} />
+        <AbrirBoveda guardada={r.datos} alAbrir={(k) => abrir(k)} alBorrar={() => void r.recargar()} />
       ) : (
-        <BovedaAbierta llave={llave} datos={r.datos} alCerrar={() => void cerrar()} alCambiar={() => void r.recargar()} />
+        <BovedaAbierta
+          llave={llave}
+          jarvisActivo={jarvisActivo}
+          alActivarJarvis={() => void activarJarvis().catch((x) => avisar({ titulo: "No se pudo compartir con Jarvis", texto: errorDe(x) }))}
+          alRevocarJarvis={() => void revocarJarvis()}
+          alCerrar={() => void cerrar()}
+          alCambiar={() => void r.recargar()}
+        />
       )}
     </>
   );
@@ -221,7 +245,62 @@ function BorrarBoveda({ accesos, alCerrar, alBorrar }: { accesos: number; alCerr
 
 // ───────────────────────────── abierta
 
-function BovedaAbierta({ llave, datos, alCerrar, alCambiar }: { llave: CryptoKey; datos: S<"BovedaPersonal">; alCerrar: () => void; alCambiar: () => void }) {
+interface EventoUsoBoveda {
+  id: string;
+  accesoId: string | null;
+  accesoNombre: string | null;
+  accion: string;
+  origen: "PORTAL" | "JARVIS";
+  sesionJarvisId: string | null;
+  creadoEn: string;
+}
+
+const ETIQUETA_USO: Record<string, string> = {
+  CREAR_ACCESO: "Creó acceso",
+  EDITAR_ACCESO: "Editó acceso",
+  BORRAR_ACCESO: "Borró acceso",
+  VER_SECRETO: "Consultó secreto",
+  ABRIR_SESION_JARVIS: "Activó acceso para Jarvis",
+  CERRAR_SESION_JARVIS: "Revocó acceso para Jarvis",
+  JARVIS_LEYO: "Jarvis leyó secreto",
+};
+
+function HistorialBoveda() {
+  const [abierto, setAbierto] = useState(false);
+  const h = useConsulta<{ datos: EventoUsoBoveda[] }>(abierto ? "/me/boveda/historial" : null);
+  return (
+    <details className="tarjeta" style={{ padding: "12px 16px" }} onToggle={(e) => setAbierto((e.target as HTMLDetailsElement).open)}>
+      <summary className="texto-sm negrita" style={{ cursor: "pointer" }}>Historial de accesos recientes</summary>
+      <div style={{ marginTop: 10, display: "grid", gap: 6 }}>
+        {!abierto ? null : h.error ? <ErrorCarga error={h.error} reintentar={h.recargar} /> : !h.datos ? <Cargando /> : !h.datos.datos.length ? (
+          <p className="texto-xs texto-muted">Sin actividad registrada todavía.</p>
+        ) : (
+          h.datos.datos.map((ev) => (
+            <div key={ev.id} className="fila entre texto-xs" style={{ gap: 8, padding: "4px 0", borderBottom: "1px solid var(--c-borde)", flexWrap: "wrap" }}>
+              <span className="fila" style={{ gap: 6 }}>
+                <span className={`chip ${ev.origen === "JARVIS" ? "chip--ambar" : ""}`}>{ev.origen === "JARVIS" ? "Jarvis" : "Portal"}</span>
+                <strong>{ETIQUETA_USO[ev.accion] ?? ev.accion}</strong>
+                {ev.accesoNombre && <span className="texto-muted">· {ev.accesoNombre}</span>}
+              </span>
+              <span className="texto-muted">{new Date(ev.creadoEn).toLocaleString("es-PE")}</span>
+            </div>
+          ))
+        )}
+      </div>
+    </details>
+  );
+}
+
+function BovedaAbierta({
+  llave, jarvisActivo, alActivarJarvis, alRevocarJarvis, alCerrar, alCambiar,
+}: {
+  llave: CryptoKey;
+  jarvisActivo: boolean;
+  alActivarJarvis: () => void;
+  alRevocarJarvis: () => void;
+  alCerrar: () => void;
+  alCambiar: () => void;
+}) {
   const [q, setQ] = useState("");
   const lista = useConsulta<{ datos: S<"AccesoBoveda">[] }>("/me/boveda/accesos");
   const [editor, setEditor] = useState<S<"AccesoBoveda"> | "nuevo" | null>(null);
@@ -237,14 +316,27 @@ function BovedaAbierta({ llave, datos, alCerrar, alCambiar }: { llave: CryptoKey
     <div className="pila" style={{ gap: 14 }}>
       <div className="tarjeta fila entre" style={{ padding: "14px 18px", gap: 12, flexWrap: "wrap" }}>
         <span className="fila texto-sm" style={{ gap: 8 }}>
-          <LuLockOpen size={16} /> Abierta. Se cierra sola a los {MINUTOS} minutos sin uso.{datos.abierta ? " Tu Jarvis puede leerla mientras tanto." : ""}
+          <LuLockOpen size={16} /> Abierta solo en este navegador (cierra tras {MINUTOS} min sin uso).{jarvisActivo ? " Jarvis puede leerla." : " Jarvis no tiene acceso."}
         </span>
-        <span className="fila" style={{ gap: 8 }}>
+        <span className="fila" style={{ gap: 8, flexWrap: "wrap" }}>
+          {jarvisActivo ? (
+            <button className="boton boton--chico" style={{ color: "var(--c-alerta)", borderColor: "var(--c-alerta)" }} onClick={alRevocarJarvis}>
+              Revocar acceso a Jarvis
+            </button>
+          ) : (
+            <button className="boton boton--chico" onClick={alActivarJarvis}>
+              Compartir con Jarvis (30 min)
+            </button>
+          )}
           <button className="boton boton--chico" onClick={() => setCambiarClave(true)}>Cambiar clave</button>
           <button className="boton boton--chico" onClick={alCerrar}><LuLock size={14} /> Cerrar</button>
         </span>
       </div>
-      <p className="texto-xs texto-muted">Lo que lee tu Jarvis pasa por el modelo de IA, y ese chat queda privado: solo tú lo ves. Pídele que no guarde contraseñas en su memoria.</p>
+      <p className="texto-xs texto-muted">
+        {jarvisActivo
+          ? "Atención: al compartir con Jarvis, los secretos que lea pasan por el modelo de IA durante 30 min y ese chat queda privado (solo tú lo ves)."
+          : "Por defecto tu llave no se envía al servidor ni al modelo de IA. Activa «Compartir con Jarvis» solo cuando necesites que lea un acceso."}
+      </p>
       <div className="fila entre" style={{ gap: 12, flexWrap: "wrap" }}>
         <div className="entrada" style={{ maxWidth: 360, flex: 1 }}>
           <span className="icono-inicio"><LuSearch size={17} /></span>
@@ -259,6 +351,7 @@ function BovedaAbierta({ llave, datos, alCerrar, alCambiar }: { llave: CryptoKey
           {xs.map((a) => <TarjetaAcceso key={a.id} a={a} llave={llave} alEditar={() => setEditor(a)} alBorrar={() => void borrar(a)} />)}
         </div>
       )}
+      <HistorialBoveda />
       {editor && <EditorAcceso llave={llave} acceso={editor === "nuevo" ? null : editor} alCerrar={() => setEditor(null)} alGuardar={() => { setEditor(null); void lista.recargar(); alCambiar(); }} />}
       {cambiarClave && <CambiarClave llave={llave} alCerrar={() => setCambiarClave(false)} />}
     </div>

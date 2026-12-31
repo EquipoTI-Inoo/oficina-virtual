@@ -7,8 +7,19 @@
  * 23 nov 2026: también la base de InooWork (users.db, SQLite), desde que se mudó al VPS. Se copia con el respaldo
  * en caliente de SQLite (no se corrompe aunque esté en uso), comprimida, a la carpeta «Respaldos de InooWork».
  */
+import { createCipheriv, randomBytes, scryptSync } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, statSync, unlinkSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+
+const CABECERA_ENC = Buffer.from("INOOENC1", "ascii");
+function cifrarArchivo(origen, destino, clave) {
+  const salt = randomBytes(16);
+  const iv = randomBytes(12);
+  const llave = scryptSync(clave, salt, 32);
+  const cipher = createCipheriv("aes-256-gcm", llave, iv);
+  const cifrado = Buffer.concat([cipher.update(readFileSync(origen)), cipher.final()]);
+  writeFileSync(destino, Buffer.concat([CABECERA_ENC, salt, iv, cipher.getAuthTag(), cifrado]));
+}
 
 const e = process.env;
 const DIR = "/respaldos";
@@ -95,10 +106,22 @@ async function respaldar() {
     if (Date.now() - statSync(`${DIR}/${f}`).mtimeMs > DIAS_LOCAL * 86_400_000) unlinkSync(`${DIR}/${f}`);
   }
   if (!e.DRIVE_CLIENT_ID || !e.DRIVE_CLIENT_SECRET || !e.DRIVE_REFRESH_TOKEN) return log("sin Drive: el respaldo queda solo en el servidor");
+  let rutaSubida = ruta;
+  let nombreSubida = nombre;
+  const claveCifrado = e.RESPALDO_CIFRADO_CLAVE?.trim();
+  if (claveCifrado) {
+    rutaSubida = `${ruta}.enc`;
+    nombreSubida = `${nombre}.enc`;
+    cifrarArchivo(ruta, rutaSubida, claveCifrado);
+  } else {
+    log("AVISO: RESPALDO_CIFRADO_CLAVE no está definida; el respaldo sube sin cifrar a Drive.");
+  }
   try {
-    await subirADrive(ruta, nombre, CARPETA);
+    await subirADrive(rutaSubida, nombreSubida, CARPETA);
   } catch (x) {
     await notificarFallo("No se pudo subir respaldo Postgres a Drive (queda en el servidor)", x.message);
+  } finally {
+    if (claveCifrado && existsSync(rutaSubida)) unlinkSync(rutaSubida);
   }
 }
 
@@ -135,17 +158,82 @@ async function respaldarInoowork() {
     if (Date.now() - statSync(`${DIR}/${f}`).mtimeMs > DIAS_LOCAL * 86_400_000) unlinkSync(`${DIR}/${f}`);
   }
   if (!e.DRIVE_CLIENT_ID || !e.DRIVE_CLIENT_SECRET || !e.DRIVE_REFRESH_TOKEN) return;
+  let rutaSubida = `${ruta}.gz`;
+  let nombreSubida = `${nombre}.gz`;
+  const claveCifrado = e.RESPALDO_CIFRADO_CLAVE?.trim();
+  if (claveCifrado) {
+    rutaSubida = `${ruta}.gz.enc`;
+    nombreSubida = `${nombre}.gz.enc`;
+    cifrarArchivo(`${ruta}.gz`, rutaSubida, claveCifrado);
+  } else {
+    log("AVISO: RESPALDO_CIFRADO_CLAVE no está definida; el respaldo de InooWork sube sin cifrar a Drive.");
+  }
   try {
-    await subirADrive(`${ruta}.gz`, `${nombre}.gz`, CARPETA_INOOWORK);
+    await subirADrive(rutaSubida, nombreSubida, CARPETA_INOOWORK);
   } catch (x) {
     await notificarFallo("No se pudo subir respaldo de InooWork a Drive (queda en el servidor)", x.message);
+  } finally {
+    if (claveCifrado && existsSync(rutaSubida)) unlinkSync(rutaSubida);
   }
 }
 
-// Una vez al día los dos completos (y a Drive); cada hora, InooWork en el servidor.
+async function verificarRespaldos() {
+  const envPg = { ...e, PGPASSWORD: e.POSTGRES_PASSWORD };
+  const dumps = readdirSync(DIR).filter((x) => x.startsWith("oficina_") && x.endsWith(".dump")).sort();
+  if (dumps.length) {
+    const ultimo = `${DIR}/${dumps[dumps.length - 1]}`;
+    const tmpDb = "oficina_verificacion_tmp";
+    try {
+      spawnSync("psql", ["-h", "postgres", "-U", e.POSTGRES_USER, "-d", "postgres", "-c", `DROP DATABASE IF EXISTS ${tmpDb};`], { encoding: "utf8", env: envPg });
+      const cr = spawnSync("psql", ["-h", "postgres", "-U", e.POSTGRES_USER, "-d", "postgres", "-c", `CREATE DATABASE ${tmpDb};`], { encoding: "utf8", env: envPg });
+      if (cr.status !== 0) throw new Error(`No se pudo crear ${tmpDb}: ${(cr.stderr ?? "").trim()}`);
+      const rs = spawnSync("pg_restore", ["-h", "postgres", "-U", e.POSTGRES_USER, "--no-owner", "--no-privileges", "-d", tmpDb, ultimo], { encoding: "utf8", env: envPg });
+      if (rs.status !== 0) throw new Error(`pg_restore salió ${rs.status}: ${(rs.stderr ?? "").trim().slice(0, 400)}`);
+      const q = spawnSync("psql", ["-h", "postgres", "-U", e.POSTGRES_USER, "-d", tmpDb, "-tAc", "SELECT 'usuarios=' || (SELECT count(*) FROM usuario) || ', clientes=' || (SELECT count(*) FROM cliente);"], { encoding: "utf8", env: envPg });
+      if (q.status !== 0) throw new Error(`No se pudo consultar ${tmpDb}: ${(q.stderr ?? "").trim()}`);
+      log("verificación Postgres OK:", dumps[dumps.length - 1], (q.stdout ?? "").trim());
+    } catch (err) {
+      await notificarFallo("Verificación de restauración Postgres falló", err?.message ?? String(err));
+    } finally {
+      spawnSync("psql", ["-h", "postgres", "-U", e.POSTGRES_USER, "-d", "postgres", "-c", `DROP DATABASE IF EXISTS ${tmpDb};`], { encoding: "utf8", env: envPg });
+    }
+  } else {
+    log("verificación Postgres omitida: no hay archivos .dump en", DIR);
+  }
+
+  const iw = readdirSync(DIR).filter((x) => x.startsWith("inoowork_") && x.endsWith(".db.gz")).sort();
+  if (iw.length) {
+    const ultimoIw = `${DIR}/${iw[iw.length - 1]}`;
+    const tmpIw = "/tmp/inoowork_check.db";
+    try {
+      const gt = spawnSync("gzip", ["-t", ultimoIw], { encoding: "utf8" });
+      if (gt.status !== 0) throw new Error(`gzip -t falló: ${(gt.stderr ?? "").trim()}`);
+      const gd = spawnSync("sh", ["-c", `gzip -dc '${ultimoIw}' > '${tmpIw}'`], { encoding: "utf8" });
+      if (gd.status !== 0) throw new Error(`descompresión falló: ${(gd.stderr ?? "").trim()}`);
+      const ic = spawnSync("sqlite3", [tmpIw, "PRAGMA integrity_check;"], { encoding: "utf8" });
+      const res = (ic.stdout ?? "").trim();
+      if (ic.status !== 0 || res !== "ok") throw new Error(`integrity_check devolvió: ${res || (ic.stderr ?? "").trim()}`);
+      log("verificación InooWork OK:", iw[iw.length - 1]);
+    } catch (err) {
+      await notificarFallo("Verificación de respaldo InooWork falló", err?.message ?? String(err));
+    } finally {
+      if (existsSync(tmpIw)) unlinkSync(tmpIw);
+    }
+  }
+}
+
+if (process.argv.includes("--verificar")) {
+  await verificarRespaldos();
+  process.exit(0);
+}
+
+// Una vez al día los dos completos (y a Drive); cada 7 días verificación real de restauración; cada hora, InooWork local.
+let ciclo = 0;
 for (;;) {
   await respaldar();
   await respaldarInoowork();
+  ciclo++;
+  if (ciclo % 7 === 0) await verificarRespaldos();
   for (let h = 0; h < 24; h++) {
     await new Promise((r) => setTimeout(r, 3_600_000));
     if (h < 23) await respaldarInooworkHora().catch((x) => log("respaldo de InooWork (hora) falló:", x.message));

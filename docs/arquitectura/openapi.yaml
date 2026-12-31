@@ -5045,6 +5045,14 @@ paths:
       x-roles: [EQUIPO]
       responses:
         '204': { description: Cerrada }
+  /me/boveda/historial:
+    get:
+      tags: [Jarvis del equipo]
+      operationId: listarHistorialBoveda
+      summary: 'Últimos 50 eventos auditados de la bóveda personal (portal y Jarvis). Solo la dueña'
+      x-roles: [EQUIPO]
+      responses:
+        '200': { description: Lista de eventos de uso_boveda }
 
   /me/boveda/accesos:
     get:

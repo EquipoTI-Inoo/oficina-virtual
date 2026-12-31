@@ -4,7 +4,7 @@
 - **Aislamiento RLS en Postgres:** toda consulta de usuario en `src/servidor/api.ts` corre dentro de `transaccion()` pasando por `comoUsuario(c, s)` (`SET LOCAL ROLE app_portal` + variables de sesión). Objetivo pendiente (Ola 2): conectar `DATABASE_URL` con rol `NOSUPERUSER NOBYPASSRLS`.
 - **Escrituras a InooWork serializadas:** InooWork guarda cada proyecto como JSON completo (`PUT /api/projects/:id`). Toda mutación de lectura-modificación-escritura pasa por `conBloqueoProyecto(id, ...)` en `apps/portal/src/servidor/tableros.ts` para evitar *lost updates*.
 - **Cero menciones de IA al cliente:** lo que genera Jarvis lo revisa y envía el equipo. Al cliente nunca llegan nombres internos de bots, prompts, costos de IA ni notas internas.
-- **Migraciones numeradas:** en `database/migraciones/0001_...`..`0078_...`. Nunca editar una migración ya aplicada en producción; crear una nueva. En Hostinger, `infra/hostinger/iniciar-migraciones.sh` (LF) las aplica en orden al inicializar Postgres.
+- **Migraciones numeradas:** en `database/migraciones/0001_...`..`0088_...`. Nunca editar una migración ya aplicada en producción; crear una nueva. En Hostinger, `infra/hostinger/iniciar-migraciones.sh` (LF) las aplica en orden al inicializar Postgres.
 - **Bóveda y 2FA:** nunca guardar cuentas bancarias, billeteras ni Clave SOL en `Mi bóveda` (`RE_PROHIBIDO_BOVEDA`). El código TOTP usa `EntradaCodigo2FA` (6 casillas individuales + modo aparte para código de respaldo).
 - **MCP y extensión `jarvis-chrome`:**
   - Toda herramienta en `src/servidor/mcp-remoto.ts` debe declarar explícitamente `annotations.readOnlyHint`.

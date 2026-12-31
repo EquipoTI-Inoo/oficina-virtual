@@ -6,7 +6,7 @@
  * cambios. El equipo los carga, sube versiones y los envía desde el proyecto. Cada pedido de cambios
  * es un rebote (KPI). Las piezas de contenido (posts, blogs) siguen en su propio flujo.
  */
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { LuExternalLink, LuFileText, LuImage, LuLink, LuMonitorSmartphone, LuPencil, LuPlus, LuSend, LuTrash2, LuUpload } from "react-icons/lu";
 import { api, Enlace, fDiaHora, fDiaMes, leerSesion, type ProblemaApi, useConsulta, useNavegacion, type S, comoCliente, rolCliente } from "../base";
 import { Aviso, Cabecera, Cargando, ErrorCarga, Estructura, Etiqueta, Modal, ModalPedirCambios, useAviso, usePortal, confirmar } from "../componentes";
@@ -136,6 +136,45 @@ function DetalleEntregable({ volver }: { volver?: string }) {
   const { params } = useNavegacion();
   const { sesion } = usePortal();
   const { datos: d, error, recargar, setDatos } = useConsulta<Detalle>(`/entregables/${params.id}`);
+  const [anchoVisor, setAnchoVisor] = useState<number>(() => {
+    if (typeof window === "undefined") return 64;
+    const g = Number(window.localStorage.getItem("inoo.visor.ancho"));
+    return Number.isFinite(g) && g >= 40 && g <= 78 ? g : 64;
+  });
+  const contenedorRef = useRef<HTMLDivElement>(null);
+  const fijarAncho = (pct: number) => {
+    const v = Math.max(40, Math.min(78, Math.round(pct)));
+    setAnchoVisor(v);
+    try {
+      window.localStorage.setItem("inoo.visor.ancho", String(v));
+    } catch {
+      /* sin almacenamiento */
+    }
+  };
+  const iniciarArrastre = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!contenedorRef.current) return;
+    e.preventDefault();
+    const rect = contenedorRef.current.getBoundingClientRect();
+    const mover = (ev: PointerEvent) => {
+      if (rect.width <= 0) return;
+      fijarAncho(((ev.clientX - rect.left) / rect.width) * 100);
+    };
+    const soltar = () => {
+      window.removeEventListener("pointermove", mover);
+      window.removeEventListener("pointerup", soltar);
+    };
+    window.addEventListener("pointermove", mover);
+    window.addEventListener("pointerup", soltar);
+  };
+  const teclarDivisor = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      fijarAncho(anchoVisor - 4);
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      fijarAncho(anchoVisor + 4);
+    }
+  };
   if (error) return <ErrorCarga error={error} reintentar={error.status === 404 ? undefined : recargar} />;
   if (!d || !sesion) return <Cargando />;
   const esEquipo = sesion.usuario.tipo === "EQUIPO" && !comoCliente();
@@ -147,7 +186,7 @@ function DetalleEntregable({ volver }: { volver?: string }) {
         ← {volver ? "Entregables por revisar" : "Volver al proyecto"}
       </Enlace>
       <Cabecera antetitulo={`${d.servicioTitulo}${d.etapaNombre ? ` · ${d.etapaNombre}` : ""}`} titulo={d.titulo} bajada={d.descripcion ?? undefined} accion={<EtiquetaEntregable e={d} />} />
-      <div className="con-lateral">
+      <div className="visor-dividido" ref={contenedorRef} style={{ ["--visor-pct" as string]: `${anchoVisor}%` }}>
         <div className="pila">
           <section className="tarjeta" style={{ padding: 16, display: "grid", gap: 12 }}>
             <div className="fila entre" style={{ flexWrap: "wrap", gap: 8 }}>
@@ -167,6 +206,20 @@ function DetalleEntregable({ volver }: { volver?: string }) {
           {puedeDecidir && <DecisionCliente id={d.id} titulo={d.titulo} alDecidir={setDatos} />}
           {esEquipo && <AccionesEquipo d={d} alCambiar={setDatos} />}
         </div>
+        <div
+          className="divisor-visor"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Ajustar ancho del visor"
+          aria-valuemin={40}
+          aria-valuemax={78}
+          aria-valuenow={anchoVisor}
+          tabIndex={0}
+          title="Arrastra para ajustar (doble clic para restablecer)"
+          onPointerDown={iniciarArrastre}
+          onKeyDown={teclarDivisor}
+          onDoubleClick={() => fijarAncho(64)}
+        />
         <aside className="pila">
           <div className="tarjeta" style={{ padding: "20px 18px", display: "grid", gap: 12 }}>
             <h3 className="tarjeta-titulo" style={{ fontSize: "var(--t-md)" }}>Historial</h3>

@@ -468,6 +468,7 @@ function CostosIa() {
 const CANALES = ["INSTAGRAM", "FACEBOOK", "LINKEDIN", "TIKTOK", "YOUTUBE", "BLOG", "WEB"] as const;
 
 export function NuevoCliente({ abierto, alCerrar, alCrear }: { abierto: boolean; alCerrar: () => void; alCrear: (id: string) => void }) {
+  const [paso, setPaso] = useState<1 | 2 | 3>(1);
   const [nombre, setNombre] = useState("");
   const [limite, setLimite] = useState("25");
   const [canales, setCanales] = useState<string[]>(["INSTAGRAM"]);
@@ -557,125 +558,190 @@ export function NuevoCliente({ abierto, alCerrar, alCrear }: { abierto: boolean;
       setContacto({ nombre: "", email: "", cargo: "" });
       setIngreso({});
       setResponsableProyectos("");
+      setPaso(1);
       alCrear(c.id);
     } catch (x) {
       const p = x as ProblemaApi;
-      setErr(p.errores?.length ? errores(x) : { nombre: p.titulo });
+      const mapa = p.errores?.length ? errores(x) : { nombre: p.titulo };
+      setErr(mapa);
       setMotivos(p.errores?.length ? p.errores.map((y) => y.mensaje) : [[p.titulo, p.detalle].filter(Boolean).join(". ") || "No pudimos crear el cliente"]);
+      const campos = Object.keys(mapa);
+      if (campos.some((k) => k === "nombre" || k.startsWith("contacto.") || k === "driveUrl")) setPaso(1);
+      else if (campos.some((k) => k.startsWith("ingreso."))) setPaso(2);
+      else setPaso(3);
     } finally {
       setCreando(false);
     }
   };
+  const cerrarModal = () => {
+    setPaso(1);
+    alCerrar();
+  };
+  const irAPaso = (destino: 1 | 2 | 3) => {
+    if (destino > 1 && nombre.trim().length < 2) {
+      setErr((prev) => ({ ...prev, nombre: "Escribe el nombre de la marca" }));
+      setPaso(1);
+      return;
+    }
+    setPaso(destino);
+  };
   return (
-    <Modal abierto={abierto} alCerrar={alCerrar} etiqueta="Nuevo cliente">
+    <Modal abierto={abierto} alCerrar={cerrarModal} etiqueta="Nuevo cliente">
       <form onSubmit={crear} noValidate style={{ display: "grid", gap: 14 }}>
         <h2 style={{ fontSize: "var(--t-2xl)", fontWeight: 600 }}>Nuevo cliente</h2>
-        <p className="texto-xs texto-muted">Al crearlo, n8n prepara su carpeta en Drive. Si indicas su responsable, le enviamos el acceso al portal. Luego contrata sus servicios desde la ficha.</p>
-        <details className="desde-transcripcion">
-          <summary><LuSparkles size={14} /> Completar desde la transcripción de la venta</summary>
-          <div className="campo">
-            <label htmlFor="nc-transcripcion">Transcripción de la reunión</label>
-            <div className="entrada">
-              <textarea id="nc-transcripcion" rows={5} value={transcripcion} placeholder="Pega lo que se dijo en la reunión de venta (Meet, Zoom…)" onChange={(e) => setTranscripcion(e.target.value)} aria-invalid={!!err.transcripcion} />
-            </div>
-            <Contador largo={transcripcion.length} max={LIMITE_TEXTO_LARGO} />
-            <Ayuda error={err.transcripcion} texto="Llenamos la marca, el responsable, el ingreso y el alcance prometido. Nada se guarda hasta que crees el cliente." />
-          </div>
-          <button type="button" className="boton" disabled={leyendo || transcripcion.trim().length < 120} onClick={() => void completar()}>
-            <LuSparkles size={14} /> {leyendo ? "Leyendo la reunión…" : "Completar el formulario"}
-          </button>
-          {aviso && <p className="texto-xs" role="status" style={{ color: "var(--c-exito)" }}>{aviso}</p>}
-        </details>
-        <div className="campo">
-          <label htmlFor="nc-nombre">Nombre de la marca</label>
-          <div className="entrada">
-            <input id="nc-nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} aria-invalid={!!err.nombre} />
-          </div>
-          <Ayuda error={err.nombre} />
-        </div>
-        <div className="campo">
-          <label htmlFor="nc-contacto-nombre">Responsable del cliente</label>
-          <div className="entrada">
-            <input id="nc-contacto-nombre" placeholder="Nombre" value={contacto.nombre} onChange={(e) => setContacto({ ...contacto, nombre: e.target.value })} aria-invalid={!!err["contacto.nombre"]} />
-          </div>
-          <Ayuda error={err["contacto.nombre"]} />
-          <div className="entrada">
-            <input id="nc-contacto-email" type="email" placeholder="Correo (recibe el acceso al portal)" value={contacto.email} onChange={(e) => setContacto({ ...contacto, email: e.target.value })} aria-invalid={!!err["contacto.email"]} />
-          </div>
-          <Ayuda error={err["contacto.email"]} />
-          <div className="entrada">
-            <input id="nc-contacto-cargo" placeholder="Cargo (opcional)" value={contacto.cargo} onChange={(e) => setContacto({ ...contacto, cargo: e.target.value })} />
-          </div>
-        </div>
-        <div className="campo">
-          <label htmlFor="nc-aniversario">Empezamos a trabajar juntos el (opcional)</label>
-          <div className="entrada">
-            <input id="nc-aniversario" type="date" value={aniversario} onChange={(e) => setAniversario(e.target.value)} />
-          </div>
-          <Ayuda texto="Cada año, ese día el portal le saluda por el aniversario." />
-        </div>
-        <div className="campo">
-          <label htmlFor="nc-carpeta">Carpeta de Drive que ya tiene (opcional)</label>
-          <div className="entrada">
-            <input id="nc-carpeta" value={carpeta} placeholder="https://drive.google.com/drive/folders/…" onChange={(e) => setCarpeta(e.target.value)} aria-invalid={!!err.driveUrl} />
-          </div>
-          <Ayuda error={err.driveUrl} texto="Si el cliente ya tiene su carpeta, pega el enlace y no se crea otra. Si lo dejas vacío, se crea sola." />
-        </div>
-        {/* 13 nov (auditoría): sin «límite de IA»: la IA ya no es visible para el cliente. */}
-        <div className="campo">
-          <span className="rotulo" id="nc-canales">Canales</span>
-          <div className="chips" role="group" aria-labelledby="nc-canales">
-            {CANALES.map((c) => (
-              <button type="button" key={c} className="chip" aria-pressed={canales.includes(c)} onClick={() => setCanales((l) => (l.includes(c) ? l.filter((x) => x !== c) : [...l, c]))}>
-                {canales.includes(c) && <LuCheck size={14} />} {c.charAt(0) + c.slice(1).toLowerCase()}
+        <nav className="pasos-wizard" aria-label="Pasos para crear cliente">
+          {([
+            [1, "1. Marca y contacto"],
+            [2, "2. Ingreso y archivos"],
+            [3, "3. Equipo y proyectos"],
+          ] as const).map(([n, etiqueta]) => (
+            <button
+              key={n}
+              type="button"
+              className={`paso-wizard${paso === n ? " activo" : ""}`}
+              aria-current={paso === n ? "step" : undefined}
+              onClick={() => irAPaso(n)}
+            >
+              {etiqueta}
+            </button>
+          ))}
+        </nav>
+        {paso === 1 && (
+          <>
+            <p className="texto-xs texto-muted">Al crearlo, n8n prepara su carpeta en Drive. Si indicas su responsable, le enviamos el acceso al portal. Luego contrata sus servicios desde la ficha.</p>
+            <details className="desde-transcripcion">
+              <summary><LuSparkles size={14} /> Completar desde la transcripción de la venta</summary>
+              <div className="campo">
+                <label htmlFor="nc-transcripcion">Transcripción de la reunión</label>
+                <div className="entrada">
+                  <textarea id="nc-transcripcion" rows={5} value={transcripcion} placeholder="Pega lo que se dijo en la reunión de venta (Meet, Zoom…)" onChange={(e) => setTranscripcion(e.target.value)} aria-invalid={!!err.transcripcion} />
+                </div>
+                <Contador largo={transcripcion.length} max={LIMITE_TEXTO_LARGO} />
+                <Ayuda error={err.transcripcion} texto="Llenamos la marca, el responsable, el ingreso y el alcance prometido. Nada se guarda hasta que crees el cliente." />
+              </div>
+              <button type="button" className="boton" disabled={leyendo || transcripcion.trim().length < 120} onClick={() => void completar()}>
+                <LuSparkles size={14} /> {leyendo ? "Leyendo la reunión…" : "Completar el formulario"}
               </button>
-            ))}
-          </div>
-        </div>
-        <div style={{ display: "grid", gap: 14, borderTop: "1px solid var(--c-borde)", paddingTop: 14 }}>
-          <div>
-            <h3 className="tarjeta-titulo" style={{ fontSize: "var(--t-lg)" }}>Ingreso del cliente</h3>
-            <p className="texto-xs texto-muted">Lo que se habló en la venta. Cada servicio pide sus datos; solo lo ve el equipo.</p>
-          </div>
-          {formulario ? (
-            <>
-              <CamposFormulario campos={formulario.campos.filter((c) => c.tipo !== "ARCHIVOS")} valores={ingreso} errores={erroresIngreso} soloLectura={false} alCambiar={(k, v) => setIngreso((r) => ({ ...r, [k]: v }))} />
-              <ArchivosPendientes archivos={archivosTraspaso} cambiar={setArchivosTraspaso} />
-            </>
-          ) : (
-            <Cargando />
-          )}
-          {Object.keys(erroresIngreso).length > 0 && <Ayuda error="Completa el ingreso: revisa los campos marcados." />}
-        </div>
-        {/* 20 nov: el responsable operativo se elige siempre; tú quedas como «Creado por». */}
-        <div className="campo">
-          <label htmlFor="nc-responsable-proyectos">Responsable operativo (quién lleva el proyecto){conProyecto.length > 0 && <span className="texto-primario"> *</span>}</label>
-          <select id="nc-responsable-proyectos" className="input" value={responsableProyectos} onChange={(e) => setResponsableProyectos(e.target.value)} aria-invalid={!!(err.responsableProyectosId || err.responsableOperativoId)} style={{ height: 38 }}>
-            <option value="">{conProyecto.length > 0 ? "Elige a una persona" : "Sin definir todavía"}</option>
-            {equipo.datos?.datos.map((u) => <option key={u.id} value={u.id}>{u.nombre}</option>)}
-          </select>
-          <Ayuda error={err.responsableProyectosId || err.responsableOperativoId}
-            texto={conProyecto.length > 0 ? `Se crean ${conProyecto.length === 1 ? "el proyecto" : `${conProyecto.length} proyectos`} de ${conProyecto.join(", ")} a su cargo, y queda en el equipo de cada uno.` : "Entra al equipo de los proyectos del cliente. Tú quedas registrado como quien hizo el alta."} />
-        </div>
-        {conProyecto.length > 0 && (
-          <div className="campo">
-            <span className="rotulo" id="nc-tipo-proyecto">Cómo crear {conProyecto.length === 1 ? "el proyecto" : "los proyectos"}</span>
-            <div className="chips" role="radiogroup" aria-labelledby="nc-tipo-proyecto">
-              <button type="button" role="radio" className="chip" aria-checked={!personalizados} aria-pressed={!personalizados} onClick={() => setPersonalizados(false)}>Predeterminado</button>
-              <button type="button" role="radio" className="chip" aria-checked={personalizados} aria-pressed={personalizados} onClick={() => setPersonalizados(true)}>Personalizado</button>
+              {aviso && <p className="texto-xs" role="status" style={{ color: "var(--c-exito)" }}>{aviso}</p>}
+            </details>
+            <div className="campo">
+              <label htmlFor="nc-nombre">Nombre de la marca</label>
+              <div className="entrada">
+                <input id="nc-nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} aria-invalid={!!err.nombre} />
+              </div>
+              <Ayuda error={err.nombre} />
             </div>
-            <Ayuda texto={personalizados ? "Tableros vacíos, sin la plantilla del servicio: armas tus grupos y columnas. No aparecen en «Mis proyectos» del cliente." : "Con las etapas de la plantilla de cada servicio. El cliente los ve en su portal y se le piden los requerimientos."} />
-          </div>
+            <div className="campo">
+              <label htmlFor="nc-contacto-nombre">Responsable del cliente</label>
+              <div className="entrada">
+                <input id="nc-contacto-nombre" placeholder="Nombre" value={contacto.nombre} onChange={(e) => setContacto({ ...contacto, nombre: e.target.value })} aria-invalid={!!err["contacto.nombre"]} />
+              </div>
+              <Ayuda error={err["contacto.nombre"]} />
+              <div className="entrada">
+                <input id="nc-contacto-email" type="email" placeholder="Correo (recibe el acceso al portal)" value={contacto.email} onChange={(e) => setContacto({ ...contacto, email: e.target.value })} aria-invalid={!!err["contacto.email"]} />
+              </div>
+              <Ayuda error={err["contacto.email"]} />
+              <div className="entrada">
+                <input id="nc-contacto-cargo" placeholder="Cargo (opcional)" value={contacto.cargo} onChange={(e) => setContacto({ ...contacto, cargo: e.target.value })} />
+              </div>
+            </div>
+            <div className="campo">
+              <label htmlFor="nc-aniversario">Empezamos a trabajar juntos el (opcional)</label>
+              <div className="entrada">
+                <input id="nc-aniversario" type="date" value={aniversario} onChange={(e) => setAniversario(e.target.value)} />
+              </div>
+              <Ayuda texto="Cada año, ese día el portal le saluda por el aniversario." />
+            </div>
+            <div className="campo">
+              <label htmlFor="nc-carpeta">Carpeta de Drive que ya tiene (opcional)</label>
+              <div className="entrada">
+                <input id="nc-carpeta" value={carpeta} placeholder="https://drive.google.com/drive/folders/…" onChange={(e) => setCarpeta(e.target.value)} aria-invalid={!!err.driveUrl} />
+              </div>
+              <Ayuda error={err.driveUrl} texto="Si el cliente ya tiene su carpeta, pega el enlace y no se crea otra. Si lo dejas vacío, se crea sola." />
+            </div>
+            {/* 13 nov (auditoría): sin «límite de IA»: la IA ya no es visible para el cliente. */}
+            <div className="campo">
+              <span className="rotulo" id="nc-canales">Canales</span>
+              <div className="chips" role="group" aria-labelledby="nc-canales">
+                {CANALES.map((c) => (
+                  <button type="button" key={c} className="chip" aria-pressed={canales.includes(c)} onClick={() => setCanales((l) => (l.includes(c) ? l.filter((x) => x !== c) : [...l, c]))}>
+                    {canales.includes(c) && <LuCheck size={14} />} {c.charAt(0) + c.slice(1).toLowerCase()}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="fila" style={{ justifyContent: "flex-end", gap: 8 }}>
+              <button type="button" className="boton" onClick={cerrarModal}>Cancelar</button>
+              <button type="button" className="boton boton--primario" onClick={() => irAPaso(2)}>Siguiente: Ingreso</button>
+            </div>
+          </>
         )}
-        {motivos.length > 0 && (
-          <div role="alert" style={{ border: "1px solid var(--c-alerta)", borderRadius: 12, padding: "10px 14px", display: "grid", gap: 4 }}>
-            <strong className="texto-sm" style={{ color: "var(--c-alerta)" }}>No se creó el cliente:</strong>
-            {[...new Set(motivos)].map((m) => <span key={m} className="texto-sm">· {m}</span>)}
-          </div>
+        {paso === 2 && (
+          <>
+            <div style={{ display: "grid", gap: 14 }}>
+              <div>
+                <h3 className="tarjeta-titulo" style={{ fontSize: "var(--t-lg)" }}>Ingreso del cliente</h3>
+                <p className="texto-xs texto-muted">Lo que se habló en la venta. Cada servicio pide sus datos; solo lo ve el equipo.</p>
+              </div>
+              {formulario ? (
+                <>
+                  <CamposFormulario campos={formulario.campos.filter((c) => c.tipo !== "ARCHIVOS")} valores={ingreso} errores={erroresIngreso} soloLectura={false} alCambiar={(k, v) => setIngreso((r) => ({ ...r, [k]: v }))} />
+                  <ArchivosPendientes archivos={archivosTraspaso} cambiar={setArchivosTraspaso} />
+                </>
+              ) : (
+                <Cargando />
+              )}
+              {Object.keys(erroresIngreso).length > 0 && <Ayuda error="Completa el ingreso: revisa los campos marcados." />}
+            </div>
+            <div className="fila entre" style={{ gap: 8 }}>
+              <button type="button" className="boton" onClick={() => setPaso(1)}>Anterior</button>
+              <button type="button" className="boton boton--primario" onClick={() => setPaso(3)}>Siguiente: Equipo</button>
+            </div>
+          </>
         )}
-        <button className="boton boton--primario" disabled={creando}>
-          <LuPlus size={16} /> {creando ? "Creando…" : "Crear cliente"}
-        </button>
+        {paso === 3 && (
+          <>
+            {/* 20 nov: el responsable operativo se elige siempre; tú quedas como «Creado por». */}
+            <div className="campo">
+              <label htmlFor="nc-responsable-proyectos">Responsable operativo (quién lleva el proyecto){conProyecto.length > 0 && <span className="texto-primario"> *</span>}</label>
+              <select id="nc-responsable-proyectos" className="input" value={responsableProyectos} onChange={(e) => setResponsableProyectos(e.target.value)} aria-invalid={!!(err.responsableProyectosId || err.responsableOperativoId)} style={{ height: 38 }}>
+                <option value="">{conProyecto.length > 0 ? "Elige a una persona" : "Sin definir todavía"}</option>
+                {equipo.datos?.datos.map((u) => <option key={u.id} value={u.id}>{u.nombre}</option>)}
+              </select>
+              <Ayuda error={err.responsableProyectosId || err.responsableOperativoId}
+                texto={conProyecto.length > 0 ? `Se crean ${conProyecto.length === 1 ? "el proyecto" : `${conProyecto.length} proyectos`} de ${conProyecto.join(", ")} a su cargo, y queda en el equipo de cada uno.` : "Entra al equipo de los proyectos del cliente. Tú quedas registrado como quien hizo el alta."} />
+            </div>
+            {conProyecto.length > 0 && (
+              <div className="campo">
+                <span className="rotulo" id="nc-tipo-proyecto">Cómo crear {conProyecto.length === 1 ? "el proyecto" : "los proyectos"}</span>
+                <div className="chips" role="radiogroup" aria-labelledby="nc-tipo-proyecto">
+                  <button type="button" role="radio" className="chip" aria-checked={!personalizados} aria-pressed={!personalizados} onClick={() => setPersonalizados(false)}>Predeterminado</button>
+                  <button type="button" role="radio" className="chip" aria-checked={personalizados} aria-pressed={personalizados} onClick={() => setPersonalizados(true)}>Personalizado</button>
+                </div>
+                <Ayuda texto={personalizados ? "Tableros vacíos, sin la plantilla del servicio: armas tus grupos y columnas. No aparecen en «Mis proyectos» del cliente." : "Con las etapas de la plantilla de cada servicio. El cliente los ve en su portal y se le piden los requerimientos."} />
+              </div>
+            )}
+            <div className="fila-suave" style={{ display: "grid", gap: 4, padding: "12px 14px", borderRadius: 12 }}>
+              <strong className="texto-sm">Resumen</strong>
+              <span className="texto-xs texto-muted">Marca: {nombre || "—"}</span>
+              <span className="texto-xs texto-muted">Contacto: {contacto.nombre || contacto.email ? [contacto.nombre, contacto.email].filter(Boolean).join(" · ") : "Sin contacto inicial"}</span>
+              <span className="texto-xs texto-muted">Servicios: {marcados.length ? marcados.join(", ") : "Ninguno marcado"}</span>
+              <span className="texto-xs texto-muted">Archivos de traspaso: {archivosTraspaso.length}</span>
+            </div>
+            {motivos.length > 0 && (
+              <div role="alert" style={{ border: "1px solid var(--c-alerta)", borderRadius: 12, padding: "10px 14px", display: "grid", gap: 4 }}>
+                <strong className="texto-sm" style={{ color: "var(--c-alerta)" }}>No se creó el cliente:</strong>
+                {[...new Set(motivos)].map((m) => <span key={m} className="texto-sm">· {m}</span>)}
+              </div>
+            )}
+            <div className="fila entre" style={{ gap: 8 }}>
+              <button type="button" className="boton" onClick={() => setPaso(2)}>Anterior</button>
+              <button className="boton boton--primario" disabled={creando}>
+                <LuPlus size={16} /> {creando ? "Creando…" : "Crear cliente"}
+              </button>
+            </div>
+          </>
+        )}
       </form>
     </Modal>
   );

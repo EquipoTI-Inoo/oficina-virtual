@@ -5,7 +5,13 @@
 {$DOMINIO_PORTAL} {
 	# Abierto a internet con su propio ingreso. La clave de caddy-extra queda solo en n8n y NocoDB.
 	encode gzip
-	reverse_proxy portal:3000
+	# 17-dic-2026: webhook de Kommo para el agente TDM (puente en el host, red interna de Docker).
+	handle_path /tdm/* {
+		reverse_proxy 172.18.0.1:8650
+	}
+	handle {
+		reverse_proxy portal:3000
+	}
 }
 
 {$DOMINIO_N8N} {

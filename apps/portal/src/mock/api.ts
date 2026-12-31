@@ -218,6 +218,7 @@ interface Estado {
   comunicados: { id: string; titulo: string; mensaje: string; areas: string[]; hasta: string | null; activo: boolean; creadoEn: string; autor: string | null }[];
   encuestas: { id: string; pregunta: string; tipo: "OPCIONES" | "TEXTO"; opciones: string[]; fechaLimite: string | null; activa: boolean; creadoEn: string; respuestas: Record<string, string> }[];
   accesosBoveda: { id: string; usuarioId: string; clienteId: string | null; nombre: string; usuario: string | null; url: string | null; secretoCifrado: string; actualizadoEn: string }[];
+  usoBoveda: { id: string; usuarioId: string; accesoId: string | null; accesoNombre: string | null; accion: string; origen: "PORTAL" | "JARVIS"; sesionJarvisId: string | null; creadoEn: string }[];
   bibliotecaJarvis: { id: string; espacio: string; botId: string; botNombre: string; sesionId: string | null; titulo: string; contenido: string; creadoPorId: string; creadoEn: string }[];
   eventosAgenda: D.EventoAgendaDemo[];
   /** 26 nov: lo que el portal guarda de los eventos del calendario del equipo (responsable, cliente y menciones). */
@@ -322,7 +323,7 @@ function estadoInicial(): Estado {
     sesionesCerradas: new Map(),
     dosPasos: new Map(),
     botsJarvis: structuredClone(D.BOTS_JARVIS_INICIALES),
-    skillsJarvis: [], botSkill: [], usosSkill: [], conectoresJarvis: [], botConector: [], rutinasJarvis: [], automatizacionesJarvis: [], ejecucionesJarvis: [], bibliotecaJarvis: [], conexiones: {}, skillsCatalogo: skillsCatalogoIniciales(), skillsPersona: [], conectoresCatalogo: conectoresCatalogoIniciales(), conectoresPersona: {}, estadosConexion: {}, bovedas: {}, accesosBoveda: [], importacionesMonday: [], historialMonday: [], archivosTablero: [], videosDrive: {}, comentariosArchivo: [], actualizacionesTablero: [], avisosEquipo: [], solicitudesRrhh: [], asistencias: [], fichasRrhh: {}, fotosEquipo: {}, logosClientes: {}, videosBienvenida: [], comunicados: [], encuestas: [], resumenAvance: { activos: new Set(), usos: [] }, marcas: [{ id: "00000000-0000-4000-8058-000000000001", clienteId: D.uid(2, 1), nombre: "Casa Oliva Spa", activa: true }], carpetas: [],
+    skillsJarvis: [], botSkill: [], usosSkill: [], conectoresJarvis: [], botConector: [], rutinasJarvis: [], automatizacionesJarvis: [], ejecucionesJarvis: [], bibliotecaJarvis: [], conexiones: {}, skillsCatalogo: skillsCatalogoIniciales(), skillsPersona: [], conectoresCatalogo: conectoresCatalogoIniciales(), conectoresPersona: {}, estadosConexion: {}, bovedas: {}, accesosBoveda: [], usoBoveda: [], importacionesMonday: [], historialMonday: [], archivosTablero: [], videosDrive: {}, comentariosArchivo: [], actualizacionesTablero: [], avisosEquipo: [], solicitudesRrhh: [], asistencias: [], fichasRrhh: {}, fotosEquipo: {}, logosClientes: {}, videosBienvenida: [], comunicados: [], encuestas: [], resumenAvance: { activos: new Set(), usos: [] }, marcas: [{ id: "00000000-0000-4000-8058-000000000001", clienteId: D.uid(2, 1), nombre: "Casa Oliva Spa", activa: true }], carpetas: [],
     eventosAgenda: structuredClone(D.EVENTOS_AGENDA_INICIALES),
     eventosEquipo: {},
     dominiosCliente: {},
@@ -6425,18 +6426,44 @@ ruta("POST", "/me/boveda/borrar", async (ctx, _p, _q, req) => {
   bovedasAbiertasMock.delete(ctx.usuario.id);
   return null;
 });
+const registrarUsoBovedaMock = (
+  ctx: Ctx,
+  d: { accesoId?: string | null; accesoNombre?: string | null; accion: string; origen?: "PORTAL" | "JARVIS"; sesionJarvisId?: string | null },
+) => {
+  E.usoBoveda.unshift({
+    id: nuevoId(47),
+    usuarioId: ctx.usuario.id,
+    accesoId: d.accesoId ?? null,
+    accesoNombre: d.accesoNombre ?? null,
+    accion: d.accion,
+    origen: d.origen ?? "PORTAL",
+    sesionJarvisId: d.sesionJarvisId ?? null,
+    creadoEn: new Date().toISOString(),
+  });
+};
+
 ruta("POST", "/me/boveda/sesion", async (ctx, _p, _q, req) => {
   duena(ctx);
   bovedaMock(ctx);
   const b = await cuerpo<{ llave?: unknown }>(req);
   if (!(typeof b.llave === "string" && /^[A-Za-z0-9_-]{43}$/.test(b.llave))) validar([{ campo: "llave", mensaje: "Llave inválida" }]);
   bovedasAbiertasMock.set(ctx.usuario.id, Date.now() + 30 * 60_000);
+  registrarUsoBovedaMock(ctx, { accion: "ABRIR_SESION_JARVIS" });
   return null;
 });
 ruta("DELETE", "/me/boveda/sesion", (ctx) => {
   duena(ctx);
-  bovedasAbiertasMock.delete(ctx.usuario.id);
+  if (bovedasAbiertasMock.delete(ctx.usuario.id)) registrarUsoBovedaMock(ctx, { accion: "CERRAR_SESION_JARVIS" });
   return null;
+});
+ruta("GET", "/me/boveda/historial", (ctx) => {
+  duena(ctx);
+  return {
+    datos: E.usoBoveda
+      .filter((x) => x.usuarioId === ctx.usuario.id)
+      .slice(0, 50)
+      .map(({ usuarioId: _u, ...rest }) => rest),
+  };
 });
 ruta("GET", "/me/boveda/accesos", (ctx, _p, q) => {
   duena(ctx);
@@ -6456,11 +6483,13 @@ ruta("POST", "/me/boveda/accesos", async (ctx, _p, _q, req) => {
   validar(validarAccesoBoveda(b));
   const a = { id: nuevoId(46), usuarioId: ctx.usuario.id, clienteId: clienteDeAcceso(ctx, b.clienteId), nombre: (b.nombre as string).trim(), usuario: textoOpcional(b.usuario), url: textoOpcional(b.url), secretoCifrado: b.secretoCifrado as string, actualizadoEn: new Date().toISOString() };
   E.accesosBoveda.push(a);
+  registrarUsoBovedaMock(ctx, { accesoId: a.id, accesoNombre: a.nombre, accion: "CREAR_ACCESO" });
   return { __status: 201, ...accesoVista(a) };
 });
 ruta("GET", "/me/boveda/accesos/:id", (ctx, p) => {
   duena(ctx);
   const a = accesoMock(ctx, p.id);
+  registrarUsoBovedaMock(ctx, { accesoId: a.id, accesoNombre: a.nombre, accion: "VER_SECRETO" });
   return { ...accesoVista(a), secretoCifrado: a.secretoCifrado };
 });
 ruta("PATCH", "/me/boveda/accesos/:id", async (ctx, p, _q, req) => {
@@ -6474,12 +6503,14 @@ ruta("PATCH", "/me/boveda/accesos/:id", async (ctx, p, _q, req) => {
   if (b.clienteId !== undefined) a.clienteId = clienteDeAcceso(ctx, b.clienteId);
   if (typeof b.secretoCifrado === "string") a.secretoCifrado = b.secretoCifrado;
   a.actualizadoEn = new Date().toISOString();
+  registrarUsoBovedaMock(ctx, { accesoId: a.id, accesoNombre: a.nombre, accion: "EDITAR_ACCESO" });
   return accesoVista(a);
 });
 ruta("DELETE", "/me/boveda/accesos/:id", (ctx, p) => {
   duena(ctx);
   const a = accesoMock(ctx, p.id);
   E.accesosBoveda = E.accesosBoveda.filter((x) => x !== a);
+  registrarUsoBovedaMock(ctx, { accesoId: null, accesoNombre: a.nombre, accion: "BORRAR_ACCESO" });
   return null;
 });
 ruta("GET", "/me/boveda/accesos/:id/secreto", (ctx) => {

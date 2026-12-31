@@ -9,7 +9,7 @@
 
 import { etapasDesdePlantilla, plantillaPara, type CodigoServicio, type EstadoEtapa } from "../dominio/servicios";
 import { fechaLimite, plantillaRequerimiento, type Campo } from "../dominio/requerimientos";
-import { diasNoLaborables, FERIADOS_PERU_2026 } from "../dominio/calendario";
+import { diasNoLaborables, FERIADOS_PERU } from "../dominio/calendario";
 import type { Area } from "../dominio/ia-equipo";
 import { EMPLEADO_DEMO } from "./inoowork-demo";
 import type { Nivel, PermisosPersonalizados } from "../dominio/accesos";
@@ -155,7 +155,7 @@ export interface AvisoDemo {
   visibleDesde: string;
 }
 const semanaAntes = (f: string) => new Date(Date.parse(`${f}T12:00:00Z`) - 7 * 86_400_000).toISOString().slice(0, 10);
-export const AVISOS_INICIALES: AvisoDemo[] = FERIADOS_PERU_2026.map((f, i) => ({
+export const AVISOS_INICIALES: AvisoDemo[] = FERIADOS_PERU.map((f, i) => ({
   id: uid(26, i + 1), clienteId: null, tipo: "FERIADO", titulo: f.nombre, mensaje: null, fechaInicio: f.fecha, fechaFin: f.fecha, visibleDesde: semanaAntes(f.fecha),
 }));
 /** Días que no cuentan como hábiles con los avisos iniciales (los usan las fechas de los datos de prueba). */

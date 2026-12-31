@@ -5193,19 +5193,67 @@ ruta("POST", "/me/boveda/borrar", async (ctx, _p, _q, cuerpo) => {
   return null;
 });
 
+type AccionUsoBoveda =
+  | "CREAR_ACCESO"
+  | "EDITAR_ACCESO"
+  | "BORRAR_ACCESO"
+  | "VER_SECRETO"
+  | "ABRIR_SESION_JARVIS"
+  | "CERRAR_SESION_JARVIS"
+  | "JARVIS_LEYO";
+
+async function registrarUsoBoveda(
+  ctx: Ctx,
+  d: { accesoId?: string | null; accesoNombre?: string | null; accion: AccionUsoBoveda; origen: "PORTAL" | "JARVIS"; sesionJarvisId?: string | null },
+) {
+  await ctx.c.query(
+    "INSERT INTO uso_boveda (usuario_id, acceso_id, acceso_nombre, accion, origen, sesion_jarvis_id) VALUES ($1, $2, $3, $4, $5, $6)",
+    [ctx.u.usuarioId, d.accesoId ?? null, d.accesoNombre ?? null, d.accion, d.origen, d.sesionJarvisId ?? null],
+  );
+}
+
 ruta("POST", "/me/boveda/sesion", async (ctx, _p, _q, cuerpo) => {
   exigirDuena(ctx);
   await exigirBovedaDb(ctx);
   const b = await cuerpo();
   if (!(typeof b.llave === "string" && /^[A-Za-z0-9_-]{43}$/.test(b.llave))) validacion([{ campo: "llave", mensaje: "Llave inválida" }]);
   bovedasAbiertas.set(ctx.u.usuarioId, { llave: b.llave as string, vence: Date.now() + MIN_BOVEDA_ABIERTA * 60_000 });
+  await registrarUsoBoveda(ctx, { accion: "ABRIR_SESION_JARVIS", origen: "PORTAL" });
   return null;
 });
 
 ruta("DELETE", "/me/boveda/sesion", async (ctx) => {
   exigirDuena(ctx);
-  bovedasAbiertas.delete(ctx.u.usuarioId);
+  const estaba = bovedasAbiertas.delete(ctx.u.usuarioId);
+  if (estaba) await registrarUsoBoveda(ctx, { accion: "CERRAR_SESION_JARVIS", origen: "PORTAL" });
   return null;
+});
+
+ruta("GET", "/me/boveda/historial", async (ctx) => {
+  exigirDuena(ctx);
+  const { rows } = await ctx.c.query<{
+    id: string;
+    acceso_id: string | null;
+    acceso_nombre: string | null;
+    accion: AccionUsoBoveda;
+    origen: "PORTAL" | "JARVIS";
+    sesion_jarvis_id: string | null;
+    creado_en: Date;
+  }>(
+    "SELECT id, acceso_id, acceso_nombre, accion, origen, sesion_jarvis_id, creado_en FROM uso_boveda WHERE usuario_id = $1 ORDER BY creado_en DESC LIMIT 50",
+    [ctx.u.usuarioId],
+  );
+  return {
+    datos: rows.map((x) => ({
+      id: x.id,
+      accesoId: x.acceso_id,
+      accesoNombre: x.acceso_nombre,
+      accion: x.accion,
+      origen: x.origen,
+      sesionJarvisId: x.sesion_jarvis_id,
+      creadoEn: iso(x.creado_en)!,
+    })),
+  };
 });
 
 ruta("GET", "/me/boveda/accesos", async (ctx, _p, q) => {
@@ -5230,13 +5278,17 @@ ruta("POST", "/me/boveda/accesos", async (ctx, _p, _q, cuerpo) => {
     "INSERT INTO acceso_boveda (usuario_id, cliente_id, datos_cifrados, secreto_cifrado) VALUES ($1, $2, $3, $4) RETURNING id",
     [ctx.u.usuarioId, cliente, cifrarBoveda(datosAcceso(b)), b.secretoCifrado],
   );
-  return { __status: 201, ...accesoVistaDb(await accesoDb(ctx, rows[0].id)) };
+  const vista = accesoVistaDb(await accesoDb(ctx, rows[0].id));
+  await registrarUsoBoveda(ctx, { accesoId: vista.id, accesoNombre: vista.nombre, accion: "CREAR_ACCESO", origen: "PORTAL" });
+  return { __status: 201, ...vista };
 });
 
 ruta("GET", "/me/boveda/accesos/:id", async (ctx, p) => {
   exigirDuena(ctx);
   const a = await accesoDb(ctx, p.id);
-  return { ...accesoVistaDb(a), secretoCifrado: a.secreto_cifrado };
+  const vista = accesoVistaDb(a);
+  await registrarUsoBoveda(ctx, { accesoId: vista.id, accesoNombre: vista.nombre, accion: "VER_SECRETO", origen: "PORTAL" });
+  return { ...vista, secretoCifrado: a.secreto_cifrado };
 });
 
 ruta("PATCH", "/me/boveda/accesos/:id", async (ctx, p, _q, cuerpo) => {
@@ -5250,13 +5302,17 @@ ruta("PATCH", "/me/boveda/accesos/:id", async (ctx, p, _q, cuerpo) => {
     "UPDATE acceso_boveda SET cliente_id = $2, datos_cifrados = $3, secreto_cifrado = coalesce($4, secreto_cifrado), actualizado_en = now() WHERE id = $1",
     [a.id, cliente, cifrarBoveda(datosAcceso(b, previo)), typeof b.secretoCifrado === "string" ? b.secretoCifrado : null],
   );
-  return accesoVistaDb(await accesoDb(ctx, a.id));
+  const vista = accesoVistaDb(await accesoDb(ctx, a.id));
+  await registrarUsoBoveda(ctx, { accesoId: vista.id, accesoNombre: vista.nombre, accion: "EDITAR_ACCESO", origen: "PORTAL" });
+  return vista;
 });
 
 ruta("DELETE", "/me/boveda/accesos/:id", async (ctx, p) => {
   exigirDuena(ctx);
   const a = await accesoDb(ctx, p.id);
+  const nombre = accesoVistaDb(a).nombre;
   await ctx.c.query("DELETE FROM acceso_boveda WHERE id = $1", [a.id]);
+  await registrarUsoBoveda(ctx, { accesoId: null, accesoNombre: nombre, accion: "BORRAR_ACCESO", origen: "PORTAL" });
   return null;
 });
 
@@ -5268,7 +5324,9 @@ ruta("GET", "/me/boveda/accesos/:id/secreto", async (ctx, p) => {
   // Los chats son del área: este pasa a ser solo de la dueña (lo que lee Jarvis puede quedar escrito en él).
   await ctx.c.query("UPDATE sesion_jarvis SET privada_de = $2 WHERE sesion_id = $1", [ctx.u.jarvis!.sesionId, ctx.u.usuarioId]);
   try {
-    return await descifrarConLlaveCruda(llave, a.secreto_cifrado);
+    const secreto = await descifrarConLlaveCruda(llave, a.secreto_cifrado);
+    await registrarUsoBoveda(ctx, { accesoId: a.id, accesoNombre: accesoVistaDb(a).nombre, accion: "JARVIS_LEYO", origen: "JARVIS", sesionJarvisId: ctx.u.jarvis!.sesionId });
+    return secreto;
   } catch {
     throw new ErrorApi(409, "BOVEDA_CERRADA", "No pude abrir ese acceso", "Cierra y vuelve a abrir tu bóveda en el portal.");
   }

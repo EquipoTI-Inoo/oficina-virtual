@@ -27,9 +27,12 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_APP_USER: ${POSTGRES_APP_USER:-}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:-}
     volumes:
       - ../../database/migraciones:/migraciones:ro
       - ./iniciar-migraciones.sh:/docker-entrypoint-initdb.d/01_migraciones.sh:ro
+      - ./iniciar-rol-app.sh:/docker-entrypoint-initdb.d/02_rol_app.sh:ro
       # Base de NocoDB y esquema de n8n, en el mismo Postgres.
       - ./iniciar-otros.sql:/docker-entrypoint-initdb.d/09_otros.sql:ro
       - postgres-datos:/var/lib/postgresql/data
@@ -62,7 +65,7 @@ services:
       # Importar de Monday (10 nov): clave de un admin de Monday, solo lectura; se borra al terminar.
       MONDAY_API_TOKEN: ${MONDAY_API_TOKEN:-}
       SESION_SECRETO: ${SESION_SECRETO}
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      DATABASE_URL: postgres://${POSTGRES_APP_USER:-${POSTGRES_USER}}:${POSTGRES_APP_PASSWORD:-${POSTGRES_PASSWORD}}@postgres:5432/${POSTGRES_DB}
       PORTAL_URL: https://${DOMINIO_PORTAL}
       COGNITO_REGION: ${COGNITO_REGION}
       COGNITO_POOL_CLIENTES: ${COGNITO_POOL_CLIENTES}
@@ -171,6 +174,7 @@ services:
       DRIVE_CLIENT_SECRET: ${DRIVE_CLIENT_SECRET:-}
       DRIVE_REFRESH_TOKEN: ${DRIVE_REFRESH_TOKEN:-}
       RESPALDO_ALERTA_WEBHOOK_URL: ${RESPALDO_ALERTA_WEBHOOK_URL:-}
+      RESPALDO_CIFRADO_CLAVE: ${RESPALDO_CIFRADO_CLAVE:-}
     entrypoint: ["/bin/sh", "-c", "apk add --no-cache postgresql16-client sqlite >/dev/null && exec node /app/respaldar.mjs"]
     # 23 nov: también la base de InooWork (solo lectura).
     volumes: [./respaldos:/respaldos, ./respaldo/respaldar.mjs:/app/respaldar.mjs:ro, /opt/inoo/inoowork:/inoowork:ro]

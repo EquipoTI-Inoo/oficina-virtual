@@ -86,6 +86,13 @@ export function pruebasBoveda(nombre: string, manejar: Manejador, reiniciar: () 
       assert.equal((await llamar("DELETE", "/me/boveda/sesion", DIEGO)).status, 204);
       assert.equal((await llamar("GET", "/me/boveda", DIEGO)).json.abierta, false);
 
+      const hist = (await llamar("GET", "/me/boveda/historial", DIEGO)).json.datos;
+      const acciones = hist.map((x: any) => x.accion);
+      for (const esperada of ["CREAR_ACCESO", "VER_SECRETO", "ABRIR_SESION_JARVIS"]) {
+        assert.ok(acciones.includes(esperada), `falta ${esperada} en historial: ${acciones.join(",")}`);
+      }
+      assert.equal((await llamar("GET", "/me/boveda/historial", CAMILA)).json.datos.length, 0, "solo ve su propio historial");
+
       // Olvidé mi clave: se borra todo para empezar de nuevo.
       assert.equal((await llamar("POST", "/me/boveda/borrar", DIEGO, { confirmacion: "borrar" })).status, 422);
       assert.equal((await llamar("POST", "/me/boveda/borrar", DIEGO, { confirmacion: "BORRAR" })).status, 204);
@@ -127,6 +134,8 @@ export function pruebasBoveda(nombre: string, manejar: Manejador, reiniciar: () 
 
           await llamar("DELETE", "/me/boveda/sesion", DIEGO);
           assert.equal((await comoHermes(`/me/boveda/accesos/${a.id}/secreto`)).json.codigo, "BOVEDA_CERRADA", "cerrada otra vez");
+          const histJ = (await llamar("GET", "/me/boveda/historial", DIEGO)).json.datos;
+          assert.ok(histJ.some((x: any) => x.accion === "JARVIS_LEYO" && x.origen === "JARVIS"), "registra JARVIS_LEYO");
         } finally {
           globalThis.fetch = antes.fetch;
           if (antes.hermes === undefined) delete process.env.JARVIS_HERMES;

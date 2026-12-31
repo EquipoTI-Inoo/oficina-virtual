@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { diasNoLaborables, FERIADOS_PERU_2026 } from "../../src/dominio/calendario";
+import { diasNoLaborables, FERIADOS_PERU } from "../../src/dominio/calendario";
 import { correrFecha as correrSinFeriados, diasAtraso as atrasoSinFeriados, diasParaVencer as paraVencerSinFeriados, fechaLimite as limiteSinFeriados, semaforoRequerimiento } from "../../src/dominio/requerimientos";
 import { diasAtrasoRevision as atrasoRevisionSinFeriados } from "../../src/dominio/revision";
 import { uid } from "../../src/mock/datos";
@@ -17,7 +17,7 @@ const USUARIOS_CRM = uid(19, 1);
 const CATALOGO = uid(19, 2);
 const CRM = uid(4, 3);
 // Los feriados (8 de octubre: Combate de Angamos) no cuentan como días hábiles.
-const FERIADOS = diasNoLaborables(FERIADOS_PERU_2026.map((f) => ({ tipo: "FERIADO", fechaInicio: f.fecha, fechaFin: f.fecha })));
+const FERIADOS = diasNoLaborables(FERIADOS_PERU.map((f) => ({ tipo: "FERIADO", fechaInicio: f.fecha, fechaFin: f.fecha })));
 const diasAtraso = (limite: string, hasta: string) => atrasoSinFeriados(limite, hasta, FERIADOS);
 const fechaLimite = (desde: string, dias: number) => limiteSinFeriados(desde, dias, FERIADOS);
 const correrFecha = (fecha: string, n: number) => correrSinFeriados(fecha, n, FERIADOS);

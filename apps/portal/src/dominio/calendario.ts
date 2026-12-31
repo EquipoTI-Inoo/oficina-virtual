@@ -22,6 +22,27 @@ export const FERIADOS_PERU_2026: { fecha: string; nombre: string }[] = [
   { fecha: "2026-12-25", nombre: "Navidad" },
 ];
 
+export const FERIADOS_PERU_2027: { fecha: string; nombre: string }[] = [
+  { fecha: "2027-01-01", nombre: "Año Nuevo" },
+  { fecha: "2027-03-25", nombre: "Jueves Santo" },
+  { fecha: "2027-03-26", nombre: "Viernes Santo" },
+  { fecha: "2027-05-01", nombre: "Día del Trabajo" },
+  { fecha: "2027-06-07", nombre: "Batalla de Arica y Día de la Bandera" },
+  { fecha: "2027-06-29", nombre: "San Pedro y San Pablo" },
+  { fecha: "2027-07-23", nombre: "Día de la Fuerza Aérea del Perú" },
+  { fecha: "2027-07-28", nombre: "Fiestas Patrias" },
+  { fecha: "2027-07-29", nombre: "Fiestas Patrias" },
+  { fecha: "2027-08-06", nombre: "Batalla de Junín" },
+  { fecha: "2027-08-30", nombre: "Santa Rosa de Lima" },
+  { fecha: "2027-10-08", nombre: "Combate de Angamos" },
+  { fecha: "2027-11-01", nombre: "Día de Todos los Santos" },
+  { fecha: "2027-12-08", nombre: "Inmaculada Concepción" },
+  { fecha: "2027-12-09", nombre: "Batalla de Ayacucho" },
+  { fecha: "2027-12-25", nombre: "Navidad" },
+];
+
+export const FERIADOS_PERU = [...FERIADOS_PERU_2026, ...FERIADOS_PERU_2027];
+
 /** Todas las fechas (AAAA-MM-DD) de los rangos [inicio, fin] de los avisos que cierran la agencia. */
 export function diasNoLaborables(avisos: { tipo: string; fechaInicio: string; fechaFin: string; clienteId?: string | null }[]): Set<string> {
   const dias = new Set<string>();

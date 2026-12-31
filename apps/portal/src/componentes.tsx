@@ -1,7 +1,7 @@
 "use client";
 import { createContext, Fragment, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  LuBell, LuChartNoAxesColumnIncreasing, LuChevronRight, LuChevronsUpDown, LuCircleAlert, LuCircleCheck, LuHouse, LuLayers, LuLogOut, LuMenu, LuSquareKanban, LuUserRound, LuExternalLink, LuBot, LuEye, LuIdCard,
+  LuBell, LuChartNoAxesColumnIncreasing, LuChevronRight, LuChevronsUpDown, LuCircleAlert, LuCircleCheck, LuCircleHelp, LuHouse, LuLayers, LuLogOut, LuMenu, LuSquareKanban, LuUserRound, LuExternalLink, LuBot, LuEye, LuIdCard,
   LuSparkles, LuUsers, LuX, LuCalendarDays, LuInstagram, LuVideo, LuMegaphone, LuGlobe, LuSquareUser,
   LuUserCog, LuNetwork, LuBuilding2, LuVault, LuCoins, LuPalette, LuPlug, LuLifeBuoy, LuWallet, LuClipboardList, LuCalendarOff, LuPartyPopper, LuSearch, LuFileCheck, LuLayoutDashboard, LuListChecks, LuClock, LuSun, LuMoon, LuMonitor, LuPanelLeftClose, LuPanelLeftOpen,
   LuKeyRound,
@@ -11,6 +11,7 @@ import {
   LuHeartHandshake,
 } from "react-icons/lu";
 import { Avatar, LogoCliente } from "./fotos";
+import { TourGuiado } from "./tour";
 import { pideAccion } from "./dominio/por-revisar";
 import { fDiaHora, api, cambiarClienteActivo, cerrarSesion, clienteActivo, entrarComoCliente, salirDeVistaCliente, Enlace, fCorta, fHoyLargo, leerSesion, useConsulta, useNavegacion, type S, ProblemaApi, comoCliente, rolCliente, cuentaActiva } from "./base";
 
@@ -904,6 +905,7 @@ export function Estructura({ espacio, migas, children, flotante }: { espacio: "c
   const comoCliente = espacio === "cliente" && me.datos?.usuario.tipo === "EQUIPO";
   const [campanaAbierta, setCampanaAbierta] = useState(false);
   const [buscando, setBuscando] = useState(false);
+  const [tourAbierto, setTourAbierto] = useState(false);
   useEffect(() => {
     if (espacio !== "equipo") return;
     const atajo = (e: KeyboardEvent) => {
@@ -954,6 +956,9 @@ export function Estructura({ espacio, migas, children, flotante }: { espacio: "c
               </button>
                 {campanaAbierta && <ListaNotificaciones alCerrar={() => setCampanaAbierta(false)} />}
               </span>
+              <button className="campana" aria-label="Recorrido guiado" title="Recorrido guiado" onClick={() => setTourAbierto(true)}>
+                <LuCircleHelp size={18} />
+              </button>
               <MenuCuenta sesion={me.datos} espacio={espacio} />
             </div>
           </div>
@@ -981,6 +986,7 @@ export function Estructura({ espacio, migas, children, flotante }: { espacio: "c
         </div>
       )}
       <HostConfirmar />
+      <TourGuiado espacio={espacio} abierto={tourAbierto} alCerrar={() => setTourAbierto(false)} />
     </ContextoPortal.Provider>
   );
 }

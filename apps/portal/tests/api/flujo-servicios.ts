@@ -164,7 +164,7 @@ export function pruebasServicios(nombre: string, manejar: Manejador, reiniciar: 
       await reiniciar();
       assert.equal((await llamar("GET", "/avisos", VALERIA)).status, 403);
       const lista = (await llamar("GET", "/avisos", DIEGO)).json.datos;
-      assert.ok(lista.some((a: any) => a.tipo === "FERIADO" && a.fechaInicio === "2026-12-25"));
+      assert.ok(lista.some((a: any) => a.tipo === "FERIADO" && a.fechaInicio === "2027-12-25"));
       assert.equal((await llamar("POST", "/avisos", DIEGO, { tipo: "FERIADO", titulo: "x", clienteId: CASA_OLIVA })).status, 422);
       const cierre = await llamar("POST", "/avisos", DIEGO, { tipo: "NO_LABORABLE", titulo: "Cierre por aniversario de Inoo", fechaInicio: "2026-10-19", fechaFin: "2026-10-20" });
       assert.deepEqual([cierre.status, cierre.json.visibleDesde], [201, "2026-10-12"]);

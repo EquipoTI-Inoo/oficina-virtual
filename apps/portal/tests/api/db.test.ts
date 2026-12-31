@@ -57,7 +57,7 @@ import { reiniciarTablerosSimulados } from "../../src/servidor/tableros";
 import { usarFetchIngreso } from "../../src/servidor/sesion-inoowork";
 import { usarFetchInooWork } from "../../src/servidor/inoowork";
 import { PLANTILLAS_REQUERIMIENTO } from "../../src/dominio/requerimientos";
-import { FERIADOS_PERU_2026 } from "../../src/dominio/calendario";
+import { FERIADOS_PERU } from "../../src/dominio/calendario";
 import { CATALOGO_SERVICIOS, PLANTILLAS } from "../../src/dominio/servicios";
 import { BORRADOR, CASA_OLIVA, crearLlamar, DIEGO, MARTIN_LECTOR, NATIVA, pruebasFlujoPiezas, TU_RITUAL, VALERIA } from "./flujo-piezas";
 
@@ -171,6 +171,7 @@ before(async () => {
   await db.exec(sql("migraciones/0085_jornada_abierta_por_dia.sql"));
   await db.exec(sql("migraciones/0086_logo_cliente.sql"));
   await db.exec(sql("migraciones/0087_conexion_ia.sql"));
+  await db.exec(sql("migraciones/0088_feriados_2027_y_auditoria_boveda.sql"));
   // Todo lo que no es catálogo cargado por el esquema se vacía y se vuelve a sembrar en cada prueba.
   const { rows } = await db.query<{ t: string }>(
     "SELECT string_agg(format('%I', tablename), ', ') AS t FROM pg_tables WHERE schemaname = 'public' AND tablename NOT IN ('conector_catalogo', 'servicio', 'transicion_pieza', 'tarifa_modelo', 'plantilla_proyecto', 'etapa_plantilla', 'plantilla_requerimiento')",
@@ -243,8 +244,8 @@ describe("catálogo: la migración 0005 y src/dominio/servicios.ts dicen lo mism
     );
     assert.deepEqual(rows, CATALOGO_SERVICIOS.map((s) => ({ codigo: s.codigo, nombre: s.nombre, modalidad: s.modalidad, variantes: s.variantes })));
   });
-  test("feriados de Perú 2026 (0011 y src/dominio/calendario.ts)", async () => {
-    assert.deepEqual(feriadosMigracion, FERIADOS_PERU_2026);
+  test("feriados de Perú 2026–2027 (0011, 0088 y src/dominio/calendario.ts)", async () => {
+    assert.deepEqual(feriadosMigracion, FERIADOS_PERU);
   });
   test("plantillas de requerimiento (0008 y src/dominio/requerimientos.ts)", async () => {
     const { rows } = await db.query<{ codigo: string; nombre: string; descripcion: string; servicios: string[]; diasHabiles: number; campos: unknown }>(
